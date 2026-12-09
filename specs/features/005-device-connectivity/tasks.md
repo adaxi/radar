@@ -53,6 +53,10 @@ Design: ./design.md (Approved)
   - Covers: R6.1, R6.2
   - Depends on: T5
   - Do: SNTP + `Date` header fallback; POSIX TZ from config.
+  - Progress 2026-12-10: service half done — the device `config` carries `tz_posix`, derived
+    from the zone's real transitions (`service/src/settings/tz.ts`) and checked against
+    glibc for 8 zones incl. half-hour and southern ones (`test/settings/tz.test.ts`).
+    **Remaining:** SNTP + `setenv("TZ")`/`tzset()` in firmware, hardware check.
   - Verify: `firmware/test/test_tz` (native: DST switch for Europe/Brussels); status
     screen shows correct local time.
 

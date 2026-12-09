@@ -79,7 +79,8 @@ stateDiagram-v2
 
 - **Covers:** R6
 - SNTP (`pool.ntp.org`, plus the service's `Date` header as fallback). POSIX TZ string
-  comes from the service config (it converts `Europe/Brussels` → `CET-1CEST,M3.5.0,M10.5.0/3`).
+  comes from the service config as `tz_posix` (it converts `Europe/Brussels` →
+  `<+01>-1<+02>,M3.5.0/2,M10.5.0/3`; numeric names are always valid POSIX).
 
 ## Error handling
 | Situation | Behaviour |

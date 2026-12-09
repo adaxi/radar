@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
+import { posixTz } from "./tz.js";
 
 // The device configuration document (arch D7, 007 R4.1). One JSON document per device,
 // assembled from general settings + each screen type's own schema (007 R4.2).
@@ -134,6 +135,8 @@ export function deviceConfig(doc: ConfigDoc, registry: ScreenTypeRegistry) {
   const g = doc.general;
   return {
     timezone: g.timezone,
+    // The firmware's C library wants a POSIX rule, not a zone name (005 R6.2).
+    tz_posix: posixTz(g.timezone),
     brightness: g.brightness,
     max_current_a: g.max_current_a,
     night: g.night,
