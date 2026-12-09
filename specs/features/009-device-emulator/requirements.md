@@ -1,6 +1,6 @@
 # 009 Device emulator — Requirements
 
-Status: Draft
+Status: Approved
 Last updated: 2026-12-09
 
 ## Summary
@@ -60,3 +60,4 @@ that I can debug screens and behaviour.
 
 ## Changelog
 - 2026-12-09 — Drafted from owner request ("an emulated device to test views from my browser").
+- 2026-12-09 — Approved.

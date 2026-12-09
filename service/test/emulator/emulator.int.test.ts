@@ -1,0 +1,109 @@
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+
+// 009 R1–R4 in a real browser.
+// Reads the emulator's test hook (src/emulator/main.ts).
+const emu = <T>(page: Page, fn: string) => page.evaluate<T>(`window.__radarEmu.${fn}`);
+
+/** Any lit pixel in the rectangle — i.e. something is drawn there. */
+const litIn = (page: Page, x0: number, y0: number, x1: number, y1: number) =>
+  page.evaluate<boolean>(
+    `(() => { for (let x = ${x0}; x < ${x1}; x++) for (let y = ${y0}; y < ${y1}; y++) if (window.__radarEmu.pixel(x, y)) return true; return false; })()`,
+  );
+
+describe("browser emulator", () => {
+  let t: TestDb;
+  let s: Running;
+  let browser: Browser;
+
+  const signedIn = async (): Promise<BrowserContext> => {
+    const ctx = await browser.newContext({ baseURL: s.baseUrl });
+    const page = await ctx.newPage();
+    await page.goto("/signin");
+    await page.getByLabel("Secret").fill(ADMIN_SECRET);
+    await page.getByLabel("Your name").fill("Owner");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("**/");
+    await page.close();
+    return ctx;
+  };
+
+  const openEmulator = async (ctx: BrowserContext) => {
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/emulator");
+    await expect.poll(() => emu<string | undefined>(page, "pairCode()"), { timeout: 10_000 }).toMatch(/^[A-Z0-9]{6}$/);
+    return { page, errors };
+  };
+
+  beforeAll(async () => {
+    t = await startDb();
+    s = await startServer(t.db);
+    browser = await chromium.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+    await s?.app.close();
+    await stopDb(t);
+  });
+
+  it("is admin only (R4.1)", async () => {
+    const ctx = await browser.newContext({ baseURL: s.baseUrl });
+    const page = await ctx.newPage();
+    await page.goto("/emulator");
+    expect(page.url()).toContain("/signin");
+    await ctx.close();
+  });
+
+  it("pairs like a device, draws the hello screen, and comes back as the same device after a reload (R1.1–R1.3, R2)", async () => {
+    const ctx = await signedIn();
+    const { page, errors } = await openEmulator(ctx);
+    const code = (await emu<string>(page, "pairCode()"))!;
+    // The pairing code is drawn on the panel itself (R2.5).
+    await expect.poll(() => litIn(page, 0, 36, 128, 50)).toBe(true);
+
+    const id = await s.gateway.claim(code, "Emulator");
+    expect(id).toMatch(/^dev_/);
+    await expect.poll(() => emu<string>(page, "connection()")).toBe("online");
+    await expect.poll(() => emu<string | null>(page, "current()")).toBe("hello");
+    // The hello screen's "radar" title sits at rows 12–25 (see the golden in test/render).
+    await expect.poll(() => litIn(page, 30, 12, 98, 26)).toBe(true);
+    expect(s.gateway.connected(id!)?.fw).toMatch(/^emulator-/);
+
+    const hw = await emu<string>(page, "hwId()");
+    await page.reload();
+    await expect.poll(() => emu<string | undefined>(page, "deviceId()")).toBe(id);
+    expect(await emu<string>(page, "hwId()")).toBe(hw);
+    expect(errors).toEqual([]);
+
+    // Forget pairing → a new device with a new code (R1.4).
+    await page.getByRole("button", { name: "Forget pairing" }).click();
+    await expect.poll(() => emu<string>(page, "connection()")).toBe("pairing");
+    expect(await emu<string>(page, "hwId()")).not.toBe(hw);
+    await ctx.close();
+  });
+
+  it("controls: next, go offline / reconnect; two profiles are two devices (R1.5, R3.2)", async () => {
+    const a = await signedIn();
+    const b = await signedIn();
+    const ea = await openEmulator(a);
+    const eb = await openEmulator(b);
+    expect(await emu<string>(ea.page, "hwId()")).not.toBe(await emu<string>(eb.page, "hwId()"));
+    const ida = (await s.gateway.claim((await emu<string>(ea.page, "pairCode()"))!, "A"))!;
+    await s.gateway.claim((await emu<string>(eb.page, "pairCode()"))!, "B");
+    await expect.poll(() => emu<string>(ea.page, "connection()")).toBe("online");
+
+    await ea.page.getByRole("button", { name: "Go offline" }).click();
+    await expect.poll(() => s.gateway.isOnline(ida)).toBe(false);
+    await expect.poll(() => emu<number>(ea.page, "pixel(127, 0)")).not.toBe(0); // offline dot (next frame)
+    await ea.page.getByRole("button", { name: "Reconnect" }).click();
+    await expect.poll(() => s.gateway.isOnline(ida)).toBe(true);
+
+    await ea.page.getByRole("button", { name: "Next screen" }).click();
+    expect(await emu<string | null>(ea.page, "current()")).toBe("hello"); // only one screen: stays
+    await a.close();
+    await b.close();
+  });
+});

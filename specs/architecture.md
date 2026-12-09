@@ -129,7 +129,7 @@ its length.
 
 | Direction | Message | Purpose |
 |-----------|---------|---------|
-| D→S | `hello {hw_id, fw, caps}` | Start of session (must arrive within 10 s); token is in the upgrade header |
+| D→S | `hello {hw_id, fw, caps}` | Start of session (must arrive within 10 s); token is in the upgrade header (`Authorization: Bearer`), or for browsers in the subprotocol list `["radar.v1", "token.<t>"]` |
 | S→D | `hello.ok {device_id, server_time}` | Token accepted; full sync follows |
 | S→D | `auth.invalid` | Token unknown/revoked or presented by other hardware → device deletes it; pairing follows |
 | S→D | `pair.code {code, expires_at}` / `pair.ok {device_id, token}` | 007 R3.4, R3.5; a new code replaces an expired one while connected |
@@ -220,5 +220,6 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Service language changed from Go to TypeScript (D1, D2, D9 added).
 - 2026-12-09 — Data sources updated after verification: adsb.fi replaces airplanes.live (now key-only).
+- 2026-12-09 — Browser emulator (009): token may travel as a WebSocket subprotocol; rotation rules live in `service/src/shared/rotation.ts` with shared scenarios in `testdata/rotation/`.
 - 2026-12-09 — From 007/T2–T4: D2 uses an escape-by-default `html` template instead of @kitajs/html; protocol gains `hello.ok` / `auth.invalid` and one binary frame per `screen.put`; fake device lives in `service/`.
 - 2026-12-09 — Approved.

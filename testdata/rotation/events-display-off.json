@@ -1,0 +1,10 @@
+{
+  "name": "events arriving while the display is off for the night are dropped, not saved for later",
+  "covers": ["006 R6.4"],
+  "config": { "display_off": true },
+  "steps": [
+    { "at": 0, "put": [{ "id": "w" }], "playlist": ["w"], "expect": "w" },
+    { "at": 1000, "put": [{ "id": "ev1", "class": "event" }], "expect": "w" },
+    { "at": 2000, "expect": "w" }
+  ]
+}

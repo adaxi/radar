@@ -24,12 +24,12 @@ export const GeneralSettings = z
         label: z.string().max(32).default("").meta({ title: "Place name", description: "Optional, shown small on screens" }),
       })
       .prefault({})
-      .meta({ title: "Location" }),
+      .meta({ title: "Location", widget: "map" }),
     timezone: z
       .string()
       .refine(isTimeZone, "Unknown time zone")
       .default("Europe/Brussels")
-      .meta({ title: "Time zone", description: "e.g. Europe/Brussels" }),
+      .meta({ title: "Time zone", widget: "timezone" }),
     units: z
       .enum(["metric", "imperial"])
       .default("metric")

@@ -5,7 +5,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { Config } from "./config.js";
 import { FirmwareReleases } from "./firmware/releases.js";
-import { DeviceGateway, type GatewayOptions } from "./gateway/gateway.js";
+import { DEVICE_PROTOCOL, DeviceGateway, deviceToken, type GatewayOptions } from "./gateway/gateway.js";
 import { ProviderCache } from "./providers/cache.js";
 import { ScreenPusher } from "./screens/pusher.js";
 import { createRegistry, type ScreenTypeRegistry } from "./screens/registry.js";
@@ -40,7 +40,14 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   await app.register(fastifyCookie);
   await app.register(fastifyFormbody);
   await app.register(fastifyMultipart);
-  await app.register(fastifyWebsocket, { options: { maxPayload: 64 * 1024 } });
+  await app.register(fastifyWebsocket, {
+    options: {
+      maxPayload: 64 * 1024,
+      // Browsers can't set headers on a WebSocket, so the emulator sends its token as a
+      // subprotocol next to "radar.v1" (009 design, arch §6).
+      handleProtocols: (protocols: Set<string>) => (protocols.has(DEVICE_PROTOCOL) ? DEVICE_PROTOCOL : false),
+    },
+  });
 
   const devices = new DeviceRepo(db);
   const gateway = new DeviceGateway({ devices, log: app.log, now, ...deps.gateway });
@@ -63,7 +70,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
 
   // Device link (arch §6). The device authenticates with its token in the upgrade request.
   app.get("/device/ws", { websocket: true }, (socket, req) => {
-    gateway.handleConnection(socket, req.headers.authorization);
+    gateway.handleConnection(socket, deviceToken(req.headers));
   });
 
   const firmware = new FirmwareReleases(db, config.dataDir, config.firmwarePublicKey);

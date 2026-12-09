@@ -1,0 +1,11 @@
+{
+  "name": "expired screens are skipped; stale-styled ones stay",
+  "covers": ["001 R2.3", "006 R5.3"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "a", "expires_at": 15000 }, { "id": "b" }, { "id": "f", "expires_at": 5000, "stale_style": true }], "playlist": ["a", "b", "f"], "expect": "a" },
+    { "at": 10000, "expect": "b" },
+    { "at": 20000, "expect": "f" },
+    { "at": 30000, "expect": "b" },
+    { "at": 31000, "put": [{ "id": "b", "expires_at": 31000 }], "expect": "f" }
+  ]
+}

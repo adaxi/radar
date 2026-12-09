@@ -34,6 +34,8 @@ Design: ./design.md (Approved)
   - Depends on: T2
   - Do: arch §5 rules; playlist order; durations; flight-priority flag; stale overlay;
     on-device status screen.
+  - Must pass every scenario in `testdata/rotation/` — the same files the browser emulator
+    passes (009 NFR1). Read them with ArduinoJson in the native test.
   - Verify: `firmware/test/test_rotation` (native, fake clock): normal cycle order;
     priority enter < 1 frame; priority exit resumes; followed screens in priority cycle;
     event preempts once; expired skipped; empty → status screen; flag off.

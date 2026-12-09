@@ -1,0 +1,15 @@
+{
+  "name": "a plane overhead interrupts at once; followed flights join the priority cycle; the normal cycle resumes with the interrupted screen",
+  "covers": ["001 R3.1", "001 R3.2", "001 R3.3", "006 R3.2"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "w" }, { "id": "c" }, { "id": "fol", "with_priority": true }], "playlist": ["w", "c", "fol"], "expect": "w" },
+    { "at": 10000, "expect": "c" },
+    { "at": 12000, "put": [{ "id": "p1", "class": "priority" }], "expect": "p1" },
+    { "at": 13000, "put": [{ "id": "p2", "class": "priority" }], "expect": "p1" },
+    { "at": 22000, "expect": "p2" },
+    { "at": 32000, "expect": "fol" },
+    { "at": 42000, "expect": "p1" },
+    { "at": 45000, "del": ["p1", "p2"], "expect": "c" },
+    { "at": 55000, "expect": "fol" }
+  ]
+}

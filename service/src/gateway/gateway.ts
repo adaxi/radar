@@ -34,6 +34,17 @@ type Session = {
   connectedAt: number;
 };
 
+export const DEVICE_PROTOCOL = "radar.v1";
+
+/** The device token from `Authorization: Bearer …` (firmware) or a `token.…` subprotocol (browser emulator). */
+export function deviceToken(headers: Record<string, string | string[] | undefined>): string | undefined {
+  const auth = headers.authorization;
+  const bearer = typeof auth === "string" ? /^Bearer\s+(\S+)$/i.exec(auth)?.[1] : undefined;
+  if (bearer) return bearer;
+  const protocols = String(headers["sec-websocket-protocol"] ?? "").split(",").map((p) => p.trim());
+  return protocols.find((p) => p.startsWith("token."))?.slice("token.".length) || undefined;
+}
+
 type DeviceListener = (device: ConnectedDevice) => void;
 type MessageListener = (deviceId: string, msg: DeviceMessage) => void;
 
@@ -87,9 +98,8 @@ export class DeviceGateway {
     return true;
   }
 
-  handleConnection(socket: WebSocket, authorization: string | undefined): void {
+  handleConnection(socket: WebSocket, token: string | undefined): void {
     const session: Session = { socket, caps: [], badTimes: [], alive: true, connectedAt: this.now() };
-    const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
 
     const helloTimer = setTimeout(() => socket.close(4000, "hello timeout"), this.opts.helloTimeoutMs);
     const pingTimer = setInterval(() => {

@@ -1,0 +1,11 @@
+{
+  "name": "with flight priority off, plane screens are ordinary entries at the front",
+  "covers": ["001 R3.4"],
+  "config": { "flight_priority": false },
+  "steps": [
+    { "at": 0, "put": [{ "id": "w" }], "playlist": ["w"], "expect": "w" },
+    { "at": 5000, "put": [{ "id": "p1", "class": "priority" }], "expect": "w" },
+    { "at": 10000, "expect": "p1" },
+    { "at": 20000, "expect": "w" }
+  ]
+}

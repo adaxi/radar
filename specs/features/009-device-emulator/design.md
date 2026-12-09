@@ -1,7 +1,7 @@
 # 009 Device emulator — Design
 
-Status: Draft
-Requirements: ./requirements.md (Draft)
+Status: Approved
+Requirements: ./requirements.md (Approved)
 Architecture: ../../architecture.md
 Last updated: 2026-12-09
 
@@ -51,7 +51,8 @@ flowchart LR
   `ImageData`, apply brightness as a multiplier, draw it scaled with smoothing off, then
   overlay a precomputed mask that leaves a round dot per pixel (LED look, R2.1).
 - Vertical slide transition 300 ms, same easing as the firmware (R2.3).
-- Night schedule and brightness from the received `config` (R2.4).
+- Night schedule and brightness from the received `config` (R2.4). On a monitor, very low
+  levels are raised to 25 % so the virtual panel stays readable; "display off" is black.
 - Device-drawn screens (pairing code, status, offline dot) are drawn with the same 5×7
   font, shipped to the browser as a tiny JSON glyph table generated from
   `assets/fonts/glcd-5x7.bdf` (R2.5).
@@ -98,3 +99,5 @@ flowchart LR
 
 ## Changelog
 - 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.
+- 2026-12-09 — Built: 25 % brightness floor on screen; browser modules served from `/static/web/` with `no-cache` + ETag; test hook `window.__radarEmu`.

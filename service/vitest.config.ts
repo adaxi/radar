@@ -15,6 +15,7 @@ export default defineConfig({
         test: {
           name: "int",
           include: ["test/**/*.int.test.ts"],
+          globalSetup: ["test/build-web.ts"],
           testTimeout: 120_000,
           hookTimeout: 180_000,
         },

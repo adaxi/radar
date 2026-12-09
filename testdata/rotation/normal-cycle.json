@@ -1,0 +1,13 @@
+{
+  "name": "normal screens cycle in playlist order with their own durations, wrapping around",
+  "covers": ["001 R2.1", "001 R2.2"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "a" }, { "id": "b", "duration_ms": 5000 }, { "id": "c" }], "playlist": ["a", "b", "c"], "expect": "a" },
+    { "at": 9999, "expect": "a" },
+    { "at": 10000, "expect": "b" },
+    { "at": 15000, "expect": "c" },
+    { "at": 25000, "expect": "a" },
+    { "at": 26000, "playlist": ["c", "a"], "expect": "a" },
+    { "at": 35000, "expect": "c" }
+  ]
+}

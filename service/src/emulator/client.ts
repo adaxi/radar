@@ -1,0 +1,213 @@
+import type { ScreenMeta, ServiceMessage } from "../protocol/messages.js";
+
+// The emulator's stand-in for the firmware `net` task (009 R1, R3.3): speaks the device
+// protocol (arch §6) from the browser and keeps the received screens and configuration.
+
+export type StoredScreen = { meta: ScreenMeta; layers: Uint16Array[] };
+
+export type DeviceConfig = {
+  timezone?: string;
+  brightness?: number;
+  night?: { enabled: boolean; start: string; end: string; brightness: number; off: boolean };
+  rotation?: { duration_s: number; flight_priority: boolean; order: string[] };
+};
+
+export type Connection = "connecting" | "pairing" | "online" | "offline";
+
+const HW_KEY = "radar-emulator-hw-id";
+const TOKEN_KEY = "radar-emulator-token";
+
+function store(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined; // private mode etc.: the emulator still works, just forgets on reload
+  }
+}
+
+async function inflate(data: Uint8Array): Promise<Uint16Array> {
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint16Array(await new Response(stream).arrayBuffer()); // little-endian, as sent
+}
+
+export class EmulatorClient {
+  connection: Connection = "connecting";
+  deviceId: string | undefined;
+  pairCode: { code: string; expiresAt: number } | undefined;
+  readonly screens = new Map<string, StoredScreen>();
+  playlist: string[] = [];
+  config: DeviceConfig = {};
+  configVersion: number | undefined;
+  readonly log: string[] = [];
+  onChange: () => void = () => {};
+
+  private ws: WebSocket | undefined;
+  private pendingPut: ScreenMeta | undefined;
+  private backoffMs = 1000;
+  private timer: number | undefined;
+  private manualOffline = false;
+  private readonly startedAt = Date.now();
+  private memoryHwId: string | undefined;
+  private memoryToken: string | undefined;
+
+  constructor(
+    private readonly url: string,
+    readonly fw: string,
+  ) {}
+
+  /** Stable per browser profile (009 R1.3). */
+  get hwId(): string {
+    const s = store();
+    let id = s?.getItem(HW_KEY) ?? this.memoryHwId;
+    if (!id) {
+      const bytes = crypto.getRandomValues(new Uint8Array(5));
+      id = `e0${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+      s?.setItem(HW_KEY, id);
+      this.memoryHwId = id;
+    }
+    return id;
+  }
+
+  private get token(): string | undefined {
+    return store()?.getItem(TOKEN_KEY) ?? this.memoryToken;
+  }
+
+  private set token(t: string | undefined) {
+    this.memoryToken = t;
+    const s = store();
+    if (t) s?.setItem(TOKEN_KEY, t);
+    else s?.removeItem(TOKEN_KEY);
+  }
+
+  connect(): void {
+    this.manualOffline = false;
+    window.clearTimeout(this.timer);
+    this.ws?.close();
+    this.connection = "connecting";
+    const protocols = ["radar.v1", ...(this.token ? [`token.${this.token}`] : [])];
+    const ws = new WebSocket(this.url, protocols);
+    ws.binaryType = "arraybuffer";
+    this.ws = ws;
+    ws.onopen = () => {
+      this.backoffMs = 1000;
+      this.send({ type: "hello", hw_id: this.hwId, fw: this.fw, caps: ["scroll", "slide", "emulator"] });
+    };
+    ws.onmessage = (ev) => void this.receive(ev.data as string | ArrayBuffer);
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.connection = "offline";
+      this.changed();
+      if (!this.manualOffline) {
+        // Shorter cap than the firmware's 5 min: this is a dev tool (009 design).
+        this.timer = window.setTimeout(() => this.connect(), this.backoffMs);
+        this.backoffMs = Math.min(this.backoffMs * 2, 30_000);
+      }
+    };
+    this.changed();
+  }
+
+  /** Simulates going offline (009 R3.2). */
+  disconnect(): void {
+    this.manualOffline = true;
+    window.clearTimeout(this.timer);
+    this.ws?.close();
+    this.connection = "offline";
+    this.changed();
+  }
+
+  /** Behave like a brand-new device (009 R1.4). */
+  forget(): void {
+    this.token = undefined;
+    store()?.removeItem(HW_KEY);
+    this.memoryHwId = undefined;
+    this.deviceId = undefined;
+    this.screens.clear();
+    this.playlist = [];
+    this.config = {};
+    this.configVersion = undefined;
+    this.connect();
+  }
+
+  sendStatus(screen: string | null): void {
+    this.send({
+      type: "status",
+      fw: this.fw,
+      uptime_s: Math.floor((Date.now() - this.startedAt) / 1000),
+      reset_reason: "emulator",
+      ...(screen ? { screen } : {}),
+    });
+  }
+
+  private send(msg: Record<string, unknown>): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  }
+
+  private note(line: string): void {
+    this.log.unshift(`${new Date().toLocaleTimeString()} ${line}`);
+    this.log.length = Math.min(this.log.length, 50);
+  }
+
+  private changed(): void {
+    this.onChange();
+  }
+
+  private async receive(data: string | ArrayBuffer): Promise<void> {
+    if (typeof data !== "string") {
+      const meta = this.pendingPut;
+      this.pendingPut = undefined;
+      if (!meta) return;
+      try {
+        const bytes = new Uint8Array(data);
+        const layers: Uint16Array[] = [];
+        let offset = 0;
+        for (const l of meta.layers) {
+          layers.push(await inflate(bytes.subarray(offset, offset + l.bytes)));
+          offset += l.bytes;
+        }
+        this.screens.set(meta.id, { meta, layers });
+      } catch {
+        this.note(`could not decode ${meta.id}`);
+      }
+      return this.changed();
+    }
+    const msg = JSON.parse(data) as ServiceMessage;
+    switch (msg.type) {
+      case "pair.code":
+        this.connection = "pairing";
+        this.pairCode = { code: msg.code, expiresAt: msg.expires_at };
+        break;
+      case "pair.ok":
+        this.token = msg.token;
+        this.note(`paired as ${msg.device_id}`);
+        break;
+      case "auth.invalid":
+        this.token = undefined;
+        this.note("token refused: pairing again");
+        break;
+      case "hello.ok":
+        this.connection = "online";
+        this.deviceId = msg.device_id;
+        this.pairCode = undefined;
+        break;
+      case "config":
+        this.config = msg.doc as DeviceConfig;
+        this.configVersion = msg.version;
+        this.note(`config v${msg.version}`);
+        break;
+      case "screen.put":
+        this.pendingPut = msg.screen;
+        return;
+      case "screen.del":
+        this.screens.delete(msg.id);
+        break;
+      case "playlist":
+        this.playlist = msg.ids;
+        break;
+      case "cmd":
+        this.send({ type: "ack", id: msg.id, ok: false, err: "not supported by the emulator" });
+        this.note(`command ${msg.name} (not supported)`);
+        break;
+    }
+    this.changed();
+  }
+}

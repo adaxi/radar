@@ -9,7 +9,7 @@ import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
 import type { SettingsService } from "../settings/service.js";
 import type { DeviceRepo } from "../store/devices.js";
 import type { DeviceRow } from "../store/schema.js";
-import { STATIC } from "./assets.js";
+import { STATIC, webModule } from "./assets.js";
 import type { SafeHtml } from "./html.js";
 import { FailureLimiter } from "./rateLimit.js";
 import { SESSION_TTL_MS, type Session, type SessionStore } from "./sessions.js";
@@ -50,6 +50,14 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const secure = deps.config.publicUrl.startsWith("https://");
   const configSchema = buildConfigSchema(deps.registry);
   const formSchema = toJsonSchema(configSchema);
+
+  app.get<{ Params: { "*": string } }>("/static/web/*", async (req, reply) => {
+    const mod = webModule(req.params["*"]);
+    if (!mod) return send(reply, views.notFoundPage(), 404);
+    reply.header("cache-control", "no-cache").header("etag", mod.etag);
+    if (req.headers["if-none-match"] === mod.etag) return reply.code(304).send();
+    return reply.type("text/javascript; charset=utf-8").send(mod.body);
+  });
 
   app.get<{ Params: { file: string } }>("/static/:file", async (req, reply) => {
     const file = STATIC[req.params.file];
@@ -243,6 +251,8 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       return reply.redirect(`/d/${device.id}/settings?saved=1`, 303);
     },
   );
+
+  app.get("/emulator", { preHandler: requireAdmin }, async (_req, reply) => send(reply, views.emulatorPage()));
 
   // ---- Firmware releases (008 R1.1) -------------------------------------------------
 

@@ -20,6 +20,8 @@ export type JsonSchema = {
   maxItems?: number;
   pattern?: string;
   writeOnly?: boolean;
+  /** Custom UI from `meta({ widget })`: "timezone" (007 R4.8), "map" (007 R4.9). */
+  widget?: string;
 };
 
 export type FieldErrors = Record<string, string>;
@@ -56,6 +58,22 @@ function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: 
   if (s.type === "boolean") {
     return html`<label class="check"><input type="hidden" name="${path}" value="false"><input type="checkbox" id="${id}" name="${path}" value="true"${value === true ? html` checked` : ""}${invalid}> ${label(s, key)}</label>${hint}${errorFor(path, errors)}`;
   }
+  if (s.widget === "timezone") {
+    // Every IANA zone, grouped by region; typing jumps to a match (007 R4.8).
+    const zones = new Set(Intl.supportedValuesOf("timeZone"));
+    zones.add("UTC");
+    if (typeof value === "string" && value) zones.add(value);
+    const groups = new Map<string, string[]>();
+    for (const z of [...zones].sort()) {
+      const region = z.includes("/") ? z.slice(0, z.indexOf("/")) : "Other";
+      groups.set(region, [...(groups.get(region) ?? []), z]);
+    }
+    const opts = [...groups].map(
+      ([region, list]) =>
+        html`<optgroup label="${region}">${list.map((z) => html`<option value="${z}"${z === value ? html` selected` : ""}>${z.replace(/_/g, " ")}</option>`)}</optgroup>`,
+    );
+    return html`<label for="${id}">${label(s, key)}</label><select id="${id}" name="${path}"${invalid}>${opts}</select>${hint}${errorFor(path, errors)}`;
+  }
   if (s.enum) {
     const opts = s.enum.map((o) => html`<option value="${o}"${o === value ? html` selected` : ""}>${o}</option>`);
     return html`<label for="${id}">${label(s, key)}</label><select id="${id}" name="${path}"${invalid}>${opts}</select>${hint}${errorFor(path, errors)}`;
@@ -86,6 +104,10 @@ function node(s: JsonSchema, path: string, key: string, value: unknown, errors: 
       node(child, path ? `${path}.${k}` : k, k, get(value, k), errors, !(s.required ?? []).includes(k), depth + 1),
     );
     if (depth === 0) return html`${inner}`;
+    if (s.widget === "map") {
+      // Progressive enhancement: the inputs work alone; /static/web/web-client/map.js adds the map (007 R4.9, R4.10).
+      return html`<fieldset class="stack"><legend>${label(s, key)}</legend><div class="map" data-map-for="${path}" hidden></div><p class="muted map-hint" hidden>Click the map or drag the marker to set the location.</p>${inner}</fieldset>`;
+    }
     return depth === 1
       ? html`<section class="card stack" id="${fid(path)}"><h2>${label(s, key)}</h2>${s.description ? html`<p class="muted">${s.description}</p>` : ""}${errorFor(path, errors)}${inner}</section>`
       : html`<fieldset class="stack"><legend>${label(s, key)}</legend>${inner}</fieldset>`;

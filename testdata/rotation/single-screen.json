@@ -1,0 +1,9 @@
+{
+  "name": "a lone screen keeps showing without restarting",
+  "covers": ["001 R2.1"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "a" }], "playlist": ["a"], "expect": "a" },
+    { "at": 10000, "expect": "a" },
+    { "at": 20000, "expect": "a" }
+  ]
+}

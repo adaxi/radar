@@ -1,16 +1,16 @@
 # 009 Device emulator — Tasks
 
-Status: Draft
-Design: ./design.md (Draft)
+Status: Approved
+Design: ./design.md (Approved)
 
-- [ ] **T1 — Shared rotation module and scenarios**
+- [x] **T1 — Shared rotation module and scenarios**
   - Covers: R2.2, NFR1
   - Depends on: 007/T4
   - Do: `src/shared/rotation.ts` (pure, injected clock); scenario format and files in
     `testdata/rotation/` covering arch §5 cases.
   - Verify: `test/shared/rotation.test.ts` runs every scenario file.
 
-- [ ] **T2 — Browser build and token subprotocol**
+- [x] **T2 — Browser build and token subprotocol**
   - Covers: R1.1, NFR2
   - Depends on: T1
   - Do: `tsconfig.web.json` → `dist/web/`; serve with content-hash URLs; gateway accepts
@@ -18,7 +18,7 @@ Design: ./design.md (Draft)
   - Verify: `test/gateway/pairing.int.test.ts` case for subprotocol auth; built modules load
     in Playwright without console errors.
 
-- [ ] **T3 — Emulator page: connect, store, draw, rotate**
+- [x] **T3 — Emulator page: connect, store, draw, rotate**
   - Covers: R1.1–R1.5, R2.1–R2.5
   - Depends on: T2
   - Do: `/emulator` (admin), protocol client with localStorage id/token, screen store,
@@ -27,7 +27,7 @@ Design: ./design.md (Draft)
   - Verify: Playwright `test/emulator/emulator.int.test.ts`: pairing code → claim → hello
     pixels on canvas; reload keeps device; forget → new code; two contexts = two devices.
 
-- [ ] **T4 — Inspector, controls and status reports**
+- [x] **T4 — Inspector, controls and status reports**
   - Covers: R3.1–R3.3
   - Depends on: T3
   - Do: inspector list; Next / Pause / Disconnect / Speed / Forget; `status` every 60 s.
@@ -47,3 +47,5 @@ Design: ./design.md (Draft)
 
 ## Changelog
 - 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.
+- 2026-12-09 — T1–T4 done: 9 rotation scenarios in `testdata/rotation/`; `test/emulator/emulator.int.test.ts` (Playwright) and a subprotocol test in `test/gateway/pairing.int.test.ts`. Checked by hand: pairing, hello screen, offline dot, automatic reconnect after a service restart.

@@ -1,8 +1,8 @@
 import type { DeviceRow, FirmwareRow } from "../store/schema.js";
-import { assetUrl } from "./assets.js";
+import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
-export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean } = {}): SafeHtml {
+export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean; head?: SafeHtml } = {}): SafeHtml {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -11,6 +11,7 @@ export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean
 <title>${title} · radar</title>
 <link rel="stylesheet" href="${assetUrl("app.css")}">
 <script src="${assetUrl("htmx.min.js")}" defer></script>
+${opts.head ?? ""}
 </head>
 <body>
 <header class="top">
@@ -63,7 +64,7 @@ export function dashboardPage(devices: DeviceCard[], now: number): SafeHtml {
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
-<p class="muted"><a href="/firmware">Firmware</a></p>
+<p class="muted"><a href="/emulator">Open emulator</a> · <a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now)}
 </section>`,
@@ -155,7 +156,12 @@ ${banner}
   ${form}
   <div class="savebar"><button>Save</button></div>
 </form>`,
-    { signedIn: true },
+    {
+      signedIn: true,
+      head: html`<link rel="stylesheet" href="${assetUrl("leaflet.css")}">
+<script src="${assetUrl("leaflet.js")}" defer></script>
+<script type="module" src="/static/web/web-client/map.js"></script>`,
+    },
   );
 }
 
@@ -195,6 +201,38 @@ ${state.keyError ? html`<p class="banner warn" role="alert">${state.keyError}</p
 </form>
 <h2>Releases</h2>
 <div class="stack">${list}</div>`,
+    { signedIn: true },
+  );
+}
+
+/** Virtual panel in the browser (009). The script does the rest. */
+export function emulatorPage(): SafeHtml {
+  return layout(
+    "Emulator",
+    html`<p><a href="/">← Devices</a></p>
+<h1>Emulator</h1>
+<div id="emulator" class="emulator" data-font="${assetUrl("font-5x7.json")}" data-fw="emulator-${SERVICE_VERSION}">
+  <div class="panel-wrap"><canvas id="panel" width="768" height="384" aria-label="Virtual LED panel"></canvas></div>
+  <div class="controls">
+    <button id="b-next" type="button">Next screen</button>
+    <button id="b-pause" type="button">Pause</button>
+    <button id="b-offline" type="button">Go offline</button>
+    <button id="b-speed" type="button">Speed ×10</button>
+    <button id="b-forget" type="button" class="secondary">Forget pairing</button>
+  </div>
+  <dl class="card facts">
+    <dt>Connection</dt><dd id="i-conn">…</dd>
+    <dt>Device</dt><dd id="i-device">…</dd>
+    <dt>Hardware id</dt><dd><code id="i-hw">…</code></dd>
+    <dt>Showing</dt><dd id="i-screen">…</dd>
+    <dt>Config</dt><dd id="i-config">…</dd>
+    <dt>Clock</dt><dd id="i-speed">…</dd>
+    <dt>Playlist</dt><dd><ol id="i-playlist" class="playlist"></ol></dd>
+  </dl>
+  <details class="card"><summary>Log</summary><pre id="i-log"></pre></details>
+  <p class="muted">This tab is a device: link its pairing code under <a href="/devices/add">Add device</a>.</p>
+</div>
+<script type="module" src="/static/web/emulator/main.js"></script>`,
     { signedIn: true },
   );
 }

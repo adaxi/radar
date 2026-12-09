@@ -1,3 +1,4 @@
+import WebSocket from "ws";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
@@ -94,6 +95,23 @@ describe("device gateway and pairing", () => {
     await imposter.connect(token);
     imposter.hello();
     await imposter.waitFor("auth.invalid");
+  });
+
+  it("accepts the token as a subprotocol, as browsers must send it (009 design)", async () => {
+    const d = device("000000000007");
+    await d.connect();
+    d.hello();
+    const id = await s.gateway.claim((await d.waitFor("pair.code")).code, "Browser");
+    const { token } = await d.waitFor("pair.ok");
+    d.close();
+
+    const ws = new WebSocket(s.wsUrl, ["radar.v1", `token.${token}`]);
+    const first = new Promise<string>((resolve) => ws.once("message", (m) => resolve(m.toString())));
+    await new Promise((r) => ws.once("open", r));
+    expect(ws.protocol).toBe("radar.v1");
+    ws.send(JSON.stringify({ type: "hello", hw_id: "000000000007", fw: "emulator-test" }));
+    expect(JSON.parse(await first)).toMatchObject({ type: "hello.ok", device_id: id });
+    ws.close();
   });
 
   it("closes a connection that never says hello", async () => {

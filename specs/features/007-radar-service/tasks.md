@@ -97,7 +97,7 @@ Design: ./design.md (Approved)
   - Verify: `test/commands/commands.int.test.ts` with fake-device (ack → done, no ack →
     failed, offline → queued then sent).
 
-- [ ] **T11 — Time zone dropdown and map location picker**
+- [x] **T11 — Time zone dropdown and map location picker**
   - Covers: R4.8–R4.10
   - Depends on: T5
   - Do: `widget` meta on schema fields; `<select>` of IANA zones grouped by region; Leaflet
@@ -106,6 +106,8 @@ Design: ./design.md (Approved)
   - Verify: `test/settings/form.test.ts` (zone select contains `Europe/Brussels` selected,
     every option passes validation); Playwright: drag marker → inputs change, type in inputs
     → marker moves, tiles blocked → form still saves.
+  - Done 2026-12-09: `test/settings/form.test.ts`, `test/web/map.int.test.ts` (tests never load
+    real tiles). Checked by eye at 375 px with real OpenStreetMap tiles.
 
 ## Coverage check
 | Requirement | Tasks |

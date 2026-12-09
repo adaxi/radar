@@ -1,0 +1,146 @@
+import { initialRotation, isStale, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
+import { EmulatorClient, type DeviceConfig } from "./client.js";
+import { Panel, type Frame, type GlyphFont } from "./panel.js";
+
+// Emulator page bootstrap (009 R1–R3): wires the protocol client, the shared rotation and
+// the panel, and keeps the inspector up to date.
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+function minutesIn(tz: string | undefined, at: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz ?? "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(at);
+    const n = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    return n("hour") * 60 + n("minute");
+  } catch {
+    return new Date(at).getHours() * 60 + new Date(at).getMinutes();
+  }
+}
+
+function clock(tz: string | undefined, at: number): string {
+  const m = minutesIn(tz, at);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Brightness 0–1 and whether the display is off, from the night schedule (001 R5). */
+function lighting(cfg: DeviceConfig, at: number): { level: number; off: boolean } {
+  const day = (cfg.brightness ?? 60) / 100;
+  const n = cfg.night;
+  if (!n?.enabled) return { level: day, off: false };
+  const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const now = minutesIn(cfg.timezone, at);
+  const [s, e] = [toMin(n.start), toMin(n.end)];
+  const inNight = s <= e ? now >= s && now < e : now >= s || now < e; // window may cross midnight
+  if (!inNight) return { level: day, off: false };
+  return n.off ? { level: 0, off: true } : { level: n.brightness / 100, off: false };
+}
+
+async function start(): Promise<void> {
+  const root = $("emulator");
+  const font = (await (await fetch(root.dataset.font!)).json()) as GlyphFont;
+  const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/device/ws`;
+  const client = new EmulatorClient(wsUrl, root.dataset.fw ?? "emulator");
+  const panel = new Panel($<HTMLCanvasElement>("panel"), font);
+
+  // Virtual clock: rotation and scrolling run on it, so "speed" makes time pass faster (009 R3.2).
+  let speed = 1;
+  let paused = false;
+  let base = Date.now();
+  let realBase = performance.now();
+  const vnow = () => base + (performance.now() - realBase) * speed;
+  const setSpeed = (s: number) => {
+    base = vnow();
+    realBase = performance.now();
+    speed = s;
+  };
+
+  let rot: RotState = initialRotation();
+
+  const frame = (now: number, displayOff: boolean): Frame => {
+    if (client.connection === "pairing" && client.pairCode) return { kind: "pairing", key: `pair:${client.pairCode.code}`, code: client.pairCode.code };
+    if (!client.deviceId) return { kind: "status", key: "connecting", lines: ["radar", "connecting..."] };
+    if (displayOff) return { kind: "blank", key: "off" };
+    const screen = rot.current ? client.screens.get(rot.current) : undefined;
+    if (!screen) {
+      const why = client.connection === "online" ? "no screens yet" : "offline";
+      return { kind: "status", key: "status", lines: [clock(client.config.timezone, now), why] };
+    }
+    return { kind: "screen", key: `s:${screen.meta.id}`, screen, elapsedMs: now - rot.shownAt, stale: isStale(screen.meta, now) };
+  };
+
+  const loop = () => {
+    const now = vnow();
+    const light = lighting(client.config, now);
+    const screens: RotScreen[] = [...client.screens.values()].map((s) => s.meta);
+    const cfg = { flight_priority: client.config.rotation?.flight_priority ?? true, display_off: light.off };
+    if (paused) rot = { ...rot, until: now + 1 };
+    rot = tick(rot, now, screens, client.playlist, cfg);
+    const offline = client.connection === "offline" ? "service" : "none";
+    // A floor keeps very dim settings readable on a monitor; the real panel uses the exact level.
+    panel.render(frame(now, light.off), { brightness: light.off ? 0 : Math.max(light.level, 0.25), offline }, performance.now());
+    requestAnimationFrame(loop);
+  };
+
+  const inspector = () => {
+    const now = vnow();
+    $("i-conn").textContent = client.connection;
+    $("i-device").textContent = client.deviceId ?? "not linked";
+    $("i-hw").textContent = client.hwId;
+    $("i-screen").textContent = rot.current ? `${rot.current} (${Math.max(0, Math.ceil((rot.until - now) / 1000))} s left)` : "status screen";
+    $("i-config").textContent = client.configVersion === undefined ? "none" : `v${client.configVersion}`;
+    $("i-speed").textContent = `×${speed}${paused ? ", paused" : ""}`;
+    const list = $("i-playlist");
+    list.replaceChildren(
+      ...client.playlist.map((id) => {
+        const li = document.createElement("li");
+        li.textContent = id;
+        if (id === rot.current) li.className = "current";
+        return li;
+      }),
+    );
+    $("i-log").textContent = client.log.slice(0, 8).join("\n");
+  };
+
+  $("b-next").onclick = () => (rot = skip(rot));
+  $("b-pause").onclick = () => {
+    paused = !paused;
+    $("b-pause").textContent = paused ? "Resume" : "Pause";
+  };
+  $("b-offline").onclick = () => {
+    if (client.connection === "offline") client.connect();
+    else client.disconnect();
+  };
+  $("b-speed").onclick = () => {
+    setSpeed(speed === 1 ? 10 : 1);
+    $("b-speed").textContent = speed === 1 ? "Speed ×10" : "Speed ×1";
+  };
+  $("b-forget").onclick = () => {
+    rot = initialRotation();
+    client.forget();
+  };
+
+  client.onChange = () => {
+    $("b-offline").textContent = client.connection === "offline" ? "Reconnect" : "Go offline";
+    inspector();
+  };
+  setInterval(inspector, 250);
+  setInterval(() => client.sendStatus(rot.current), 60_000); // like a device (009 R3.3)
+
+  // Test hook (Playwright): read state and pixels without scraping the canvas.
+  Object.assign(window, {
+    __radarEmu: {
+      connection: () => client.connection,
+      deviceId: () => client.deviceId,
+      pairCode: () => client.pairCode?.code,
+      current: () => rot.current,
+      pixel: (x: number, y: number) => panel.pixels[y * 128 + x],
+      hwId: () => client.hwId,
+    },
+  });
+
+  client.connect();
+  requestAnimationFrame(loop);
+}
+
+void start();

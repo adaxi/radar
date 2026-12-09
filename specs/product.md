@@ -106,7 +106,7 @@ Consequences:
 | 006 | Followed flight | `features/006-followed-flight/` | Spec approved · in progress |
 | 007 | radar service (remote management) | `features/007-radar-service/` | Spec approved · in progress |
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | Spec approved · not started |
-| 009 | Device emulator | `features/009-device-emulator/` | Draft · awaiting approval |
+| 009 | Device emulator | `features/009-device-emulator/` | Done |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).

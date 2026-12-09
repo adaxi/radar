@@ -1,0 +1,19 @@
+{
+  // Browser code (emulator, map picker) plus the shared modules it imports.
+  // Compiled to plain ES modules in dist/web/ and served by the service (009 design).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "dist/web"
+  },
+  "include": ["src/shared", "src/emulator", "src/web-client"]
+}

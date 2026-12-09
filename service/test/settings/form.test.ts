@@ -67,6 +67,25 @@ describe("generated form (007 R4.2)", () => {
     expect(out).toContain('<select id="f-general-units" name="general.units">');
   });
 
+  it("offers every IANA time zone in a grouped dropdown, current one selected, all valid (007 R4.8)", () => {
+    const out = renderForm(json, defaultConfig(registry)).value;
+    expect(out).toContain('<select id="f-general-timezone" name="general.timezone">');
+    expect(out).toContain('<optgroup label="Europe">');
+    expect(out).toContain('<option value="Europe/Brussels" selected>Europe/Brussels</option>');
+    expect(out).toContain('<option value="America/New_York">America/New York</option>');
+    const zones = [...out.matchAll(/<option value="([^"]+\/[^"]+|UTC)"/g)].map((m) => m[1]!);
+    expect(zones.length).toBeGreaterThan(300);
+    const tz = schema.shape.general.unwrap().shape.timezone;
+    expect(zones.filter((z) => !tz.safeParse(z).success)).toEqual([]);
+  });
+
+  it("marks the location as a map picker, keeping plain inputs (007 R4.9, R4.10)", () => {
+    const out = renderForm(json, defaultConfig(registry)).value;
+    expect(out).toContain('<div class="map" data-map-for="general.location" hidden></div>');
+    expect(out).toContain('name="general.location.lat"');
+    expect(out).toContain('name="general.location.lon"');
+  });
+
   it("never renders saved Wi-Fi passwords (007 NFR4)", () => {
     const doc = { ...defaultConfig(registry), wifi: [{ ssid: "home", psk: "supersecret" }] };
     const out = renderForm(json, doc).value;

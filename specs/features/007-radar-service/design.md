@@ -146,4 +146,4 @@ See arch §7.
 - 2026-12-09 — DB setting is a `mysql://` URL (`RADAR_DB_URL`); image ~190 MB.
 - 2026-12-09 — From T2–T4: Origin-check CSRF instead of form tokens; pairing codes in memory; re-pairing the same hardware keeps its device id.
 - 2026-12-09 — From T5–T6: forms generated via JSON Schema; device secret format; content-hash asset URLs.
-- 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10).
+- 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10); approved.

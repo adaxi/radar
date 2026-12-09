@@ -1,0 +1,13 @@
+{
+  "name": "takeoff/landing events preempt everything once, then the rotation continues",
+  "covers": ["006 R6.1", "006 R6.2", "006 R6.3", "001 R3.5"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "w" }, { "id": "c" }], "playlist": ["w", "c"], "expect": "w" },
+    { "at": 3000, "put": [{ "id": "ev1", "class": "event", "duration_ms": 30000 }], "expect": "ev1" },
+    { "at": 4000, "put": [{ "id": "p1", "class": "priority" }], "expect": "ev1" },
+    { "at": 33000, "expect": "p1" },
+    { "at": 34000, "del": ["p1"], "expect": "w" },
+    { "at": 44000, "expect": "c" },
+    { "at": 50000, "expect": "c" }
+  ]
+}
