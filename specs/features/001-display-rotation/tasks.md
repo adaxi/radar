@@ -1,0 +1,85 @@
+# 001 Display & screen rotation — Tasks
+
+Status: Approved
+Design: ./design.md (Approved)
+
+- [ ] **T0 — Confirm the board**
+  - Covers: (design prerequisite, arch §11)
+  - Do: identify the exact Wemos S3 module (flash size, PSRAM type/size); confirm the pin
+    map avoids strapping and PSRAM pins; update the pin table and partition layout in
+    design if needed.
+  - Verify: `esptool.py flash_id` + `chip_id` output recorded in `firmware/BOARD.md`.
+
+- [ ] **T1 — Firmware skeleton and panel driver**
+  - Covers: R1.1–R1.3
+  - Depends on: T0
+  - Do: PlatformIO project, partition table (two app slots + LittleFS), HUB75 DMA config
+    (128×64, 1/32, E line, double buffer), boot screen with version.
+  - Progress 2026-12-09: project, partition table, panel init and boot screen written;
+    builds for `lolin_s3`; native test passes. **Remaining:** hardware checks in
+    `firmware/BOARD.md`.
+  - Verify: hardware: boot screen < 3 s after power-on (stopwatch/video); full-colour test
+    pattern correct on every row (no ghosting, E line working); no flicker on phone camera.
+
+- [ ] **T2 — Screen store and drawing**
+  - Covers: R2.3 (store side)
+  - Depends on: T1, 005/T1
+  - Do: screen store in PSRAM (slab allocator), zlib inflate via ROM `tinfl`, RGB565 layer
+    compositing, LittleFS mirror.
+  - Verify: `firmware/test/test_screen_store` (native: put/replace/delete/expiry);
+    hardware: service test screen pixel-identical to the service preview.
+
+- [ ] **T3 — Rotation state machine**
+  - Covers: R2.1–R2.4, R3.1–R3.5
+  - Depends on: T2
+  - Do: arch §5 rules; playlist order; durations; flight-priority flag; stale overlay;
+    on-device status screen.
+  - Verify: `firmware/test/test_rotation` (native, fake clock): normal cycle order;
+    priority enter < 1 frame; priority exit resumes; followed screens in priority cycle;
+    event preempts once; expired skipped; empty → status screen; flag off.
+
+- [ ] **T4 — Transitions and scrolling**
+  - Covers: R4.1, R4.2
+  - Depends on: T3
+  - Do: vertical slide (300 ms) and cut; scroll layers with sub-pixel accumulator;
+    duration extended to finish a scroll loop.
+  - Verify: `firmware/test/test_scroll` (native: positions over time, duration
+    extension); hardware video check of transition length ≤ 500 ms.
+
+- [ ] **T5 — Brightness, night schedule, power cap**
+  - Covers: R5.1–R5.3, NFR1
+  - Depends on: T3, 005/T6
+  - Do: brightness mapping with gamma; night window incl. crossing midnight; panel off;
+    per-screen `max_brightness` from service (service side: current estimate in render).
+  - Verify: `firmware/test/test_night` (native); `service/test/render/current.test.ts`;
+    hardware: all-white screen at max brightness draws ≤ `max_current_a` (USB meter / clamp).
+
+- [ ] **T6 — Watchdog and memory hygiene**
+  - Covers: NFR3, NFR2 (part)
+  - Depends on: T3
+  - Do: task watchdog 30 s on display/rotation/net; heap + PSRAM stats in `status`.
+  - Verify: hardware: test-only command that blocks a task → device restarts and reports
+    reset reason `task_wdt`.
+
+- [ ] **T7 — 30-day soak**
+  - Covers: NFR2
+  - Depends on: M3 complete (plan.md)
+  - Do: run the bench device with all screens enabled for 30 days.
+  - Verify: no unplanned resets in `status`; heap low-water mark stable.
+
+## Coverage check
+| Requirement | Tasks |
+|-------------|-------|
+| R1.1–R1.3 | T1 |
+| R2.1–R2.4 | T3 (T2 for store) |
+| R3.1–R3.5 | T3 |
+| R4.1, R4.2 | T4 |
+| R5.1–R5.3 | T5 |
+| NFR1 | T5 |
+| NFR2 | T6, T7 |
+| NFR3 | T6 |
+| NFR4 | 007/T4 (service renderer) |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.

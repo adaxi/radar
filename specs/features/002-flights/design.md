@@ -1,0 +1,107 @@
+# 002 Flight info — Design
+
+Status: Approved
+Requirements: ./requirements.md (Approved)
+Architecture: ../../architecture.md
+Last updated: 2026-12-09
+
+## Overview
+Screen type `flights` in the service (arch §3). A job polls the ADS-B source for each
+watch area, enriches aircraft with route/airline data, renders one `priority` screen per
+aircraft and pushes it; the device's rotation does the rest (001).
+
+## Polling
+- **Covers:** R1, R5, NFR1, NFR3
+- Per device: bounding circle `(lat, lon, radius_km)` → adsb.fi open data
+  `/api/v3/lat/{lat}/lon/{lon}/dist/{radius_nm}` (arch §10, sources.md). Devices whose circles overlap share one
+  query using the enclosing circle, filtered per device afterwards (NFR3).
+- Interval from config, default 10 s, never faster than the provider limit; a global
+  token bucket serialises all calls to the provider (R1.2).
+- Filters (R1.3, R1.4): drop `alt_baro == "ground"`, drop outside `[min_alt, max_alt]`,
+  drop aircraft without callsign *and* without hex. Distance by haversine; sort nearest
+  first (R1.5).
+- Failure: 3 consecutive errors → exponential backoff 20 s … 5 min, switch to the
+  fallback provider (adsb.lol) while the primary is backing off (R5.1). adsb.lol allows
+  only 500 requests/day without a key, so the fallback polls every 3 min (90 s with a
+  free key in `RADAR_ADSBLOL_KEY`).
+- Latency budget (NFR1): ≤ 10 s poll + ≤ 2 s render/push (005 R4.6) → ≤ 12 s.
+
+## Enrichment
+- **Covers:** R2, R4
+- Callsign → adsbdb `/v0/callsign/{cs}`: airline (name, ICAO, IATA), origin and
+  destination (IATA, name, lat/lon). Cached in `cache` until local midnight (R4.1).
+- Flight number shown = airline IATA + numeric part of callsign when the airline is
+  known (e.g. `BEL3PL` → keep `BEL3PL`; `BEL2093` → `SN2093`); else the raw callsign.
+- Aircraft type from the ADS-B `t` field (e.g. `A20N` → shown as `A320neo` via a small
+  ICAO-type → display-name table; unknown codes shown as-is).
+- Route lookup down → screen built with what we have (R4.2, R2.6).
+
+## Freshness
+- **Covers:** R3
+- Each flight screen has `expires_at = last_seen + 30 s` (R3.1). Aircraft gone from the
+  poll → `screen.del` straight away.
+- Each poll re-renders the screen; the diff step (007 R7.3) only pushes it when pixels
+  changed, so altitude/speed updates show as soon as they change (R3.2).
+
+## Screen layout (128×64)
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│ ┌──────┐  SN2093                       (font 8×13, white)      │
+│ │ LOGO │  BRU → LHR                    (font 6×10, amber)      │
+│ │24×24 │                                                       │
+│ └──────┘                                                       │
+│ A320neo                                (font 5×7, grey)        │
+│ 10 975 m   820 km/h   ↗                (font 5×7, cyan)        │
+└────────────────────────────────────────────────────────────────┘
+```
+
+- **Covers:** R2.1–R2.7, R6.3, product NFR (text ≥ 7 px, 001 NFR4)
+- Field priority when space runs out (R2.7): logo → flight number → route → type →
+  altitude → speed. The renderer lays out in this order and drops from the end;
+  text wider than its box becomes a scrolling layer (001 R4.2) instead of being dropped
+  when it's one of the first three.
+- Units from config (m/ft, km/h/kt) (R2.5). Unknown fields omitted (R2.6).
+- Fonts: BDF bitmap fonts (e.g. Spleen / Tom Thumb / 6x10 from X11 misc-fixed, all
+  permissively licensed), no anti-aliasing.
+
+## Airline logos
+- **Covers:** R6
+- Key = airline ICAO. Lookup order: admin-uploaded asset → auto-fetched asset → text.
+- Auto-fetch source: `Jxck-S/airline-logos` on GitHub (owner decision, sources.md):
+  `<folder>/<ICAO>.png`, trying `custom_logos` → `flightaware_logos` → `radarbox_logos`;
+  downloaded once, stored in `/data/assets` (R6.4).
+- Rendering: fit into 24×24 keeping aspect ratio, downscale with area averaging, then
+  quantise to RGB565; dark backgrounds made transparent (R6.3).
+- No logo → airline name, or ICAO code if the name is wider than 24 px … then that slot
+  is used for text (R6.2).
+- Fetch/decode failure → negative cache entry for 1 hour (R6.5).
+
+## Settings (generated form, 007 R4.2)
+`radius_km` (1–100, default 10) · `min_alt_m` (0–15 000, default 0) · `max_alt_m`
+(0–15 000, default 12 000) · `poll_s` (5–60, default 10) · `flight_priority` (bool, default on).
+
+## Error handling
+| Situation | Behaviour |
+|-----------|-----------|
+| Provider returns 429 | Treated as failure; honour `Retry-After` |
+| Same aircraft appears in two overlapping devices | Rendered per device (units may differ), fetched once |
+| Callsign missing | Show ICAO hex + type only |
+
+## Testing strategy
+- **Unit:** filters, distance sort, callsign → flight number mapping, layout priority
+  dropping, logo fit/quantise — with recorded provider JSON fixtures.
+- **Golden images:** render fixtures to PNG and compare with approved snapshots.
+- **Integration:** fake provider server; backoff and fallback switching (R5.1).
+
+## Alternatives considered
+| Option | Why not |
+|--------|---------|
+| OpenSky Network | Now requires OAuth client + credit budget; fine as a third fallback |
+| FlightAware / FR24 APIs | Paid (product constraint) |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.
+- 2026-12-09 — Primary source changed to adsb.fi after verification (sources.md).
+- 2026-12-09 — Airline logo source: Jxck-S/airline-logos (owner decision).

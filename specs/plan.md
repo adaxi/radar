@@ -1,0 +1,74 @@
+# radar — Build plan
+
+Status: Approved
+Last updated: 2026-12-09
+
+The order in which feature tasks are built. Task ids are `<feature>/T<n>`, e.g. `007/T3`
+= task T3 in `features/007-radar-service/tasks.md`. Each milestone ends with something
+that runs end to end.
+
+## M0 — Verify & scaffold
+Check the assumptions the design rests on, and set up the repository.
+
+| Task | What |
+|------|------|
+| 001/T0 | Confirm the exact board (flash, PSRAM, pins) |
+| 002/T0, 004/T0, 006/T0 | Verify data sources, limits, terms; pick airline logo source |
+| 007/T1 | Service skeleton: TypeScript, Fastify, Docker, MySQL, migrations, `/healthz` |
+| 001/T1 | Firmware skeleton: PlatformIO project, partition table, boot screen on the panel |
+
+**Done when:** `docker compose up` gives a healthy service; the panel shows the boot screen.
+
+## M1 — Walking skeleton
+A paired device shows a screen built by the service.
+
+| Task | What |
+|------|------|
+| 007/T2 | Protocol types + device gateway + pairing |
+| 007/T3 | Admin sign-in, device list, add device by pairing code |
+| 007/T4 | Render library + screen store + push (test screen) |
+| 005/T1 | Firmware: WebSocket client, `hello`, pairing, token in NVS (dev Wi-Fi via build flag) |
+| 001/T2 | Firmware: screen store, layer decoding, draw a received screen |
+
+**Done when:** a fresh device shows a pairing code; entering it in the service makes the
+panel show a "Hello" screen rendered by the service.
+
+## M2 — Never lose the device
+Everything needed before the device can leave the owner's hands.
+
+| Task | What |
+|------|------|
+| 005/T2–T6 | Wi-Fi state machine, captive portal, forcing setup mode, offline behaviour, time |
+| 008/T1–T4 | Firmware signing, OTA with rollback, safe mode |
+| 001/T3–T6 | Rotation, transitions, brightness/night, watchdog |
+| 007/T5–T6 | Config documents + generated forms, device secrets |
+
+**Done when:** an OTA that never reaches the service rolls back on its own; the device
+survives router off/on and moving to a new network with only a phone.
+
+## M3 — Screens
+| Task | What |
+|------|------|
+| 003/T1–T2 | Weather (simplest, proves the screen-type pipeline) |
+| 004/T1–T3 | Crypto |
+| 002/T1–T5 | Nearby flights |
+| 006/T1–T5 | Followed flights |
+| 008/T5–T6 | Screen-type gating, asset admin |
+
+**Done when:** all screens rotate on the bench device with live data.
+
+## M4 — Remote management polish
+| Task | What |
+|------|------|
+| 007/T7–T10 | Config history/revert, status + logs, preview, commands |
+
+## M5 — Soak & handover
+| Task | What |
+|------|------|
+| 001/T7 | 30-day soak on the bench device |
+| 005/T7 | Usability check: a non-technical person sets up Wi-Fi from the panel |
+| — | Pair at home, hand over, give the recipient their device secret |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.

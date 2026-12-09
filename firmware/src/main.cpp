@@ -1,0 +1,57 @@
+#include <Arduino.h>
+#include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+
+#include "layout.h"
+#include "pins.h"
+
+namespace {
+
+MatrixPanel_I2S_DMA* display = nullptr;
+
+void initPanel() {
+  HUB75_I2S_CFG::i2s_pins gpio = {pins::R1, pins::G1, pins::B1, pins::R2, pins::G2,
+                                  pins::B2, pins::A,  pins::B,  pins::C,  pins::D,
+                                  pins::E,  pins::LAT, pins::OE, pins::CLK};
+  HUB75_I2S_CFG cfg(panel::WIDTH, panel::HEIGHT, 1, gpio);
+  cfg.double_buff = true;
+  cfg.i2sspeed = HUB75_I2S_CFG::HZ_10M;  // safe on 20 cm jumpers (arch §11)
+  cfg.clkphase = false;
+
+  display = new MatrixPanel_I2S_DMA(cfg);
+  display->begin();
+  display->setBrightness8(96);
+  display->clearScreen();
+}
+
+// Boot screen, drawn before Wi-Fi starts (001 R1.3).
+void drawBootScreen() {
+  const char* title = "radar";
+  const char* version = "v" FW_VERSION;
+
+  display->clearScreen();
+  display->setTextWrap(false);
+
+  display->setTextSize(2);
+  display->setTextColor(display->color565(255, 170, 0));
+  display->setCursor(ui::centerX(ui::textWidth(title, 2), panel::WIDTH), 20);
+  display->print(title);
+
+  display->setTextSize(1);
+  display->setTextColor(display->color565(120, 120, 120));
+  display->setCursor(ui::centerX(ui::textWidth(version), panel::WIDTH), 44);
+  display->print(version);
+
+  display->flipDMABuffer();
+}
+
+}  // namespace
+
+void setup() {
+  Serial.begin(115200);
+  initPanel();
+  drawBootScreen();
+  Serial.printf("radar %s booted in %lu ms, PSRAM %u bytes\n", FW_VERSION, millis(),
+                ESP.getPsramSize());
+}
+
+void loop() { delay(1000); }

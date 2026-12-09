@@ -1,0 +1,9 @@
+{"ac":[
+{"hex":"44cdc5","type":"adsb_icao","flight":"BEL4GV  ","r":"OO-SNE","t":"A320","desc":"AIRBUS A-320","alt_baro":"ground","gs":12.8,"true_heading":64.69,"squawk":"1000","category":"A3","lat":50.905873,"lon":4.488697,"nic":8,"rc":186,"seen_pos":0.301,"version":2,"nac_p":9,"nac_v":1,"sil":3,"sil_type":"perhour","sda":2,"alert":0,"spi":0,"mlat":[],"tisb":[],"messages":471,"seen":0.0,"rssi":-6.3}
+]
+,"msg": "No error"
+,"now": 1796841010000
+,"total": 1
+,"ctime": 1796841010000
+,"ptime": 0
+}

@@ -1,0 +1,69 @@
+# 008 Remote updates & new screens — Tasks
+
+Status: Approved
+Design: ./design.md (Approved)
+
+- [ ] **T1 — Signing tool and firmware upload**
+  - Covers: R1.1, NFR1
+  - Depends on: 007/T3
+  - Do: `tools/sign-firmware` (keygen + sign SHA-256 with Ed25519); upload page (admin
+    only) that verifies against `RADAR_FW_PUBKEY`; `firmware_releases` + `/data/firmware`.
+  - Verify: `tools/test/sign.test.ts`; `test/firmware/upload.int.test.ts` (bad signature
+    rejected, good one listed).
+
+- [ ] **T2 — OTA flow**
+  - Covers: R1.2–R1.6, NFR2, NFR3
+  - Depends on: T1, 005/T1
+  - Do: service: per-device target version (any user), `cmd ota`, authenticated download,
+    progress/result display. Firmware: `ota` task, update window, urgent flag, streaming
+    write, SHA-256 + Ed25519 verify, report progress.
+  - Verify: `test/firmware/rollout.int.test.ts` with fake-device; hardware: install now
+    < 15 min; corrupted image rejected; power pulled mid-download → old firmware runs.
+
+- [ ] **T3 — Rollback guarantee**
+  - Covers: R2.1–R2.4
+  - Depends on: T2
+  - Do: enable app rollback; mark valid after first service reply; 10-min deadline;
+    report `rolled_back_from`; CI runs 005 native tests on every firmware build.
+  - Verify: hardware: (a) build with wrong service URL → rolls back within 10 min;
+    (b) build that panics at boot → rolls back; service shows red notice.
+
+- [ ] **T4 — Safe mode for bad configuration**
+  - Covers: R3.1–R3.3
+  - Depends on: T3, 005/T5
+  - Do: crash counter; `config.pending` / `config.good`; revert after 3 crashes; safe mode
+    after 6.
+  - Verify: `firmware/test/test_crash_counter` (native); hardware: config that triggers a
+    deliberate crash (test-only flag) → reverts; still crashing → safe mode, OTA still works.
+
+- [ ] **T5 — Screen-type gating and capabilities**
+  - Covers: R4.1–R4.4
+  - Depends on: 007/T4, 007/T5
+  - Do: `minFirmware` + `caps` check in settings; disabled toggle with reason; build
+    errors logged and screen omitted.
+  - Verify: `test/screens/gating.int.test.ts` (old firmware can't enable; failing type
+    doesn't affect others); adding a dummy type shows its settings with no other changes.
+
+- [ ] **T6 — Asset store and admin**
+  - Covers: R5.1–R5.3
+  - Depends on: 007/T4
+  - Do: `assets` table + files; admin page to upload/replace by key; weekly refresh of
+    auto-fetched assets, uploaded ones never overwritten.
+  - Verify: `test/assets/assets.int.test.ts` (upload replaces, refresh skips uploaded,
+    next build uses new logo).
+
+## Coverage check
+| Requirement | Tasks |
+|-------------|-------|
+| R1.1 | T1 |
+| R1.2–R1.6 | T2 |
+| R2.1–R2.4 | T3 |
+| R3.1–R3.3 | T4 |
+| R4.1–R4.4 | T5 |
+| R5.1–R5.3 | T6 |
+| NFR1 | T1, T2 |
+| NFR2, NFR3 | T2 |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.

@@ -1,0 +1,38 @@
+# Local development / example deployment: radar service + MySQL.
+# Copy .env.example to .env and fill in the secrets first.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: radar
+      MYSQL_USER: radar
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uradar", "-p${MYSQL_PASSWORD}"]
+      interval: 5s
+      retries: 20
+
+  radar:
+    build: ./service
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # MySQL is only reachable on the compose network, so fetching its RSA key without TLS
+      # is acceptable here. For a remote database, use TLS instead: ?ssl={"rejectUnauthorized":true}
+      RADAR_DB_URL: mysql://radar:${MYSQL_PASSWORD}@mysql:3306/radar?allowPublicKeyRetrieval=true
+      RADAR_PUBLIC_URL: ${RADAR_PUBLIC_URL:-http://localhost:8080}
+      RADAR_ADMIN_SECRET: ${RADAR_ADMIN_SECRET:?set RADAR_ADMIN_SECRET in .env}
+      RADAR_COINGECKO_KEY: ${RADAR_COINGECKO_KEY:-}
+      RADAR_ADSBLOL_KEY: ${RADAR_ADSBLOL_KEY:-}
+    volumes:
+      - radar-data:/data
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql-data:
+  radar-data:

@@ -1,0 +1,112 @@
+# 007 radar service — Tasks
+
+Status: Approved
+Design: ./design.md (Approved)
+
+- [x] **T1 — Service skeleton**
+  - Covers: R1.1–R1.6, NFR5
+  - Do: `service/` with TypeScript strict, Fastify, Zod-validated env, Kysely + `mysql2`,
+    migration runner on start, `/healthz`, Dockerfile (multi-stage, non-root),
+    `docker-compose.yml` with MySQL, Vitest + ESLint, CI workflow.
+  - Verify: `test/health.int.test.ts` (empty DB → migrated, `/healthz` 200; DB down → 503);
+    `docker compose up` healthy; RSS < 200 MB idle.
+
+- [ ] **T2 — Protocol and device gateway with pairing**
+  - Covers: R3.3–R3.6
+  - Depends on: T1
+  - Do: `protocol/` message types (arch §6) with Zod parsers; `/device/ws` with token auth;
+    unpaired `hello` → pairing code (6 chars, 15 min); `pair.ok`; revoke closes socket;
+    `tools/fake-device`.
+  - Verify: `test/gateway/pairing.int.test.ts` (code issued, expires after 15 min, pairing
+    issues token, revoked token → back to pairing); malformed-message test.
+
+- [ ] **T3 — Admin sign-in and device list**
+  - Covers: R2.1, R2.7, R3.1, R3.2, NFR1, NFR3
+  - Depends on: T2
+  - Do: sign-in page (secret + display name), session cookie, CSRF, rate limit; dashboard
+    with device cards; "Add device" by pairing code; mobile CSS.
+  - Verify: `test/web/signin.int.test.ts` (wrong secret, rate limit after 5 tries);
+    `test/web/devices.int.test.ts`; Playwright phone-viewport smoke test.
+
+- [ ] **T4 — Render library and screen push**
+  - Covers: R7.1–R7.4, 001 NFR4
+  - Depends on: T2
+  - Do: `render/` canvas (RGB565), BDF font loader + text drawing, layer encoding (zlib),
+    scroll layers; screen-type registry; job scheduler; provider cache (in-memory LRU +
+    `cache` table); diff and `screen.put`/`screen.del`; built-in `hello` test screen.
+  - Verify: `test/render/*.test.ts` golden images (text ≥ 7 px, no anti-aliasing);
+    `test/screens/push.int.test.ts` (only changed screens sent; disabled types not sent;
+    two devices share one provider call).
+
+- [ ] **T5 — Configuration documents and generated forms**
+  - Covers: R4.1–R4.5, NFR4
+  - Depends on: T3, T4
+  - Do: config schema = general + each screen type's Zod settings + Wi-Fi list + followed
+    flights; form generator; server-side validation; save → `config` message + rebuild;
+    write-only secret fields.
+  - Verify: `test/config/form.test.ts` (schema → fields), `test/config/save.int.test.ts`
+    (invalid rejected, saved version delivered < 60 s, offline device gets it on reconnect),
+    Wi-Fi password never rendered back.
+
+- [ ] **T6 — Device secrets and scoped sessions**
+  - Covers: R2.2–R2.6, NFR2
+  - Depends on: T3
+  - Do: generate/show-once device secret, hashed storage, `secret_version`, scope
+    `device:<id>` sessions with full rights on that device, 30-day sliding sessions,
+    regenerate.
+  - Verify: `test/web/device-secret.int.test.ts` (scoped access only to own device,
+    regenerate kills existing sessions, cookie lifetime).
+
+- [ ] **T7 — Config history, revert and conflict warning**
+  - Covers: R4.6, R4.7
+  - Depends on: T5, T6
+  - Do: `config_versions` history page with author + diff; restore; optimistic locking
+    on save.
+  - Verify: `test/config/history.int.test.ts` (restore creates new version; concurrent
+    save → warning, nothing overwritten).
+
+- [ ] **T8 — Device status and logs**
+  - Covers: R5.1, R5.2, R5.4
+  - Depends on: T2, T3
+  - Do: store `status` and `log` messages; device page; log filter; 7-day purge job;
+    offline threshold alert on dashboard.
+  - Verify: `test/status/status.int.test.ts` with fake-device; purge job test; offline
+    after threshold shown.
+
+- [ ] **T9 — Live preview**
+  - Covers: R5.3
+  - Depends on: T4, T8
+  - Do: `status_now` command; render current screen as PNG ×4 on the device page.
+  - Verify: `test/status/preview.int.test.ts` (PNG matches pushed screen bitmap).
+
+- [ ] **T10 — Remote commands**
+  - Covers: R6.1–R6.3
+  - Depends on: T8
+  - Do: reboot, test pattern, show screen, setup mode (with warning dialog); `commands`
+    table, queue for 10 min when offline, live state.
+  - Verify: `test/commands/commands.int.test.ts` with fake-device (ack → done, no ack →
+    failed, offline → queued then sent).
+
+## Coverage check
+| Requirement | Tasks |
+|-------------|-------|
+| R1.1–R1.6 | T1 |
+| R2.1, R2.7 | T3 |
+| R2.2–R2.6 | T6 |
+| R3.1, R3.2 | T3 |
+| R3.3–R3.6 | T2 |
+| R4.1–R4.5 | T5 |
+| R4.6, R4.7 | T7 |
+| R5.1, R5.2, R5.4 | T8 |
+| R5.3 | T9 |
+| R6.1–R6.3 | T10 |
+| R7.1–R7.4 | T4 |
+| NFR1, NFR3 | T3 |
+| NFR2 | T6 |
+| NFR4 | T5 |
+| NFR5 | T1 |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.
+- 2026-12-09 — T1 done: unit + MySQL integration tests pass; compose stack healthy at ~60 MB RSS, image 191 MB.

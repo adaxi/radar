@@ -1,0 +1,101 @@
+# 001 Display & screen rotation — Design
+
+Status: Approved
+Requirements: ./requirements.md (Approved)
+Architecture: ../../architecture.md
+Last updated: 2026-12-09
+
+## Overview
+The device drives the panel with `ESP32-HUB75-MatrixPanel-DMA` (arch D5), keeps a store
+of screens received from the service, and runs the rotation state machine (arch §5).
+All pixels come pre-rendered from the service; the device composites layers, scrolls,
+transitions and applies brightness.
+
+## Panel driver
+- **Covers:** R1, NFR4
+- Config: 128×64, 1/32 scan → `mxconfig.mx_height = 64`, address lines A–E, double
+  buffering on, colour depth 8 bits/channel reduced to 6 if refresh drops below 120 Hz.
+- Framebuffer in internal RAM via the DMA driver; screen bitmaps and decompression
+  buffers in PSRAM.
+- I2S/LCD clock starts at 10 MHz (safe on 20 cm jumpers, arch §11), tunable via config.
+- Refresh ≥ 120 Hz → no visible flicker, also on phone cameras at normal brightness (R1.2).
+- Boot screen (built into firmware): "radar" logo + firmware version, drawn before Wi-Fi
+  starts → < 1 s after power-on (R1.3).
+
+**Pin map (draft — confirm against the exact board, arch §11):** avoid strapping pins
+0, 3, 45, 46 and octal-PSRAM pins 35–37. Candidate set:
+
+| HUB75 | GPIO | HUB75 | GPIO |
+|-------|------|-------|------|
+| R1 | 4 | R2 | 7 |
+| G1 | 5 | G2 | 15 |
+| B1 | 6 | B2 | 16 |
+| A | 18 | B | 8 |
+| C | 9 | D | 10 |
+| E | 11 | CLK | 12 |
+| LAT | 13 | OE | 14 |
+
+GPIO 0 is kept free for the BOOT button (005 R3.5).
+
+## Screen store
+- **Covers:** R2.3, R2.4
+- Map `id → screen` (arch §4) in PSRAM, mirrored to LittleFS (005 R5.1).
+- A screen is **eligible** if `now < expires_at`; if expired and `stale_style` is set it
+  stays eligible with a stale overlay (a dim diagonal stripe in the corner, 006 R5.3).
+- Expired screens without `stale_style` are deleted locally.
+
+## Rotation
+- **Covers:** R2, R3
+- Implements arch §5. Inputs: screen store, `playlist` (order of normal screens),
+  config (durations default 10 s, `flight_priority` flag).
+- `flight_priority = false` → `priority` screens are treated as `normal` and placed at
+  the front of the playlist (R3.4).
+- New `priority` screen arrives → the current screen is cut short and the priority cycle
+  starts immediately (R3.1 — within one display frame of receipt, well under 1 s).
+- Last `priority` screen deleted/expired → resume the normal cycle where it left off (R3.3).
+- `event` screens preempt everything (incl. priority) once; see 006 design (R3.5).
+- No eligible screen → **status screen** rendered on-device: time (from NTP), Wi-Fi /
+  service state (R2.4). This is the only screen the device draws itself besides setup.
+
+## Transitions and scrolling
+- **Covers:** R4
+- Default transition: **vertical slide**, 300 ms, ease-out (R4.1). Alternative `cut`
+  selectable in config. The display task renders into the back buffer and flips.
+- Scrolling layers move at `px_per_s` (sub-pixel accumulator, integer draw). When a
+  scroll completes a full loop the screen's duration is extended to finish it, so text
+  is never cut off mid-word (R4.2).
+
+## Brightness and night
+- **Covers:** R5, NFR1
+- Config: `brightness` 0–100, `night {start, end, brightness, off}`; evaluated each
+  minute against local time (005 time zone).
+- Mapping: percent → driver brightness 0–255 with a gamma curve so low values remain
+  visible.
+- **Power cap (NFR1):** `max_current_a` in config (set to the supply's rating). The
+  service knows every bitmap, so it computes each screen's worst-case current
+  (sum of channel duty × ~20 mA per lit LED at full brightness, measured coefficient)
+  and sends `max_brightness` per screen; the device uses `min(configured, max_brightness)`.
+- `off` → panel blanked via OE, display task idles (R5.3).
+
+## Reliability
+- **Covers:** NFR2, NFR3
+- Task watchdog (30 s) on `display`, `rotation`, `net` (NFR3).
+- Heap/PSRAM fragmentation guard: screen bitmaps use a fixed-size slab allocator
+  (16 KB slots) so long uptimes don't fragment memory (NFR2).
+
+## Testing strategy
+- **Unit (native):** rotation state machine with a fake clock: priority enter/exit,
+  event preemption, expiry, stale overlay, empty → status screen, flag off.
+- **On hardware:** flicker check with phone camera, slide transition timing, scroll of a
+  long text, night window crossing midnight, power draw with an all-white screen at the cap.
+- **Soak:** 30-day run on the owner's bench device before handover, tracking heap in status.
+
+## Alternatives considered
+| Option | Why not |
+|--------|---------|
+| SmartMatrix library | Less active ESP32-S3 support |
+| Rotation decided by the service | Would stall when the service is unreachable (005 R5) |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Approved.

@@ -1,0 +1,218 @@
+# radar — System architecture
+
+Status: Approved
+Requirements: product.md and features/*/requirements.md (all Approved)
+Last updated: 2026-12-09
+
+Cross-cutting design shared by every feature. Feature `design.md` files refer to the
+sections here (e.g. "arch §4") instead of repeating them.
+
+## 1. Overview
+
+```mermaid
+flowchart LR
+  subgraph Home["Recipient's home"]
+    D["Device<br/>ESP32-S3 + 128×64 panel"]
+    P["Phone<br/>(setup, config)"]
+  end
+  subgraph Host["Owner's host (Docker)"]
+    S["radar service<br/>TypeScript / Node.js, single container"]
+    DB[("MySQL")]
+    V[("Volume<br/>firmware, assets")]
+  end
+  subgraph Ext["Free data sources"]
+    F["ADS-B / routes"]
+    W["Open-Meteo"]
+    C["CoinGecko"]
+  end
+  D -- "WSS (outbound only)" --> S
+  P -- HTTPS --> S
+  O["Owner browser"] -- HTTPS --> S
+  S --> DB
+  S --> V
+  S --> F & W & C
+```
+
+The service fetches data, **renders every screen to pixels**, and pushes them to the
+device. The device stores screens, runs the rotation, drives the panel, and reports
+status. (product.md "System overview")
+
+## 2. Key decisions
+
+| # | Decision | Why | Alternatives rejected |
+|---|----------|-----|-----------------------|
+| D1 | **Service in TypeScript on Node.js 22 LTS**: Fastify (HTTP) + `ws` (device gateway), `mysql2` + Kysely (typed SQL, migrations), Zod (validation and settings schemas), Vitest | Owner's choice; one language for UI and backend; strong typing for the protocol (types shared with test tools) | Go (initial proposal, replaced by owner decision); Python |
+| D2 | **Web UI server-rendered** (TSX templates via `@kitajs/html` + htmx), no client-side framework | Phone-friendly, forms generated from screen-type Zod schemas (007 R4.2), little moving parts | SPA (React/Vue: extra build, API surface to secure) |
+| D9 | **Own pixel renderer in pure TypeScript** (BDF bitmap fonts, RGB565 buffer); `sharp` only to decode/resize logos | Pixel-exact text without anti-aliasing at 128×64; no native canvas dependency | `node-canvas` / `skia-canvas` (anti-aliased text, native build) |
+| D3 | **Device ↔ service over one WebSocket (WSS)**, opened by the device | Outbound only (005 R4.1); push in < 2 s (005 R4.6); one container, no broker | MQTT (needs a broker container); HTTP polling (latency, battery of requests) |
+| D4 | **Service renders screens as bitmaps**; device only composites layers and scrolls | New screen types need no firmware (008 R4.1); pixel-perfect preview for free (007 R5.3) | Device-side layout templates (firmware churn) |
+| D5 | **Firmware: PlatformIO + Arduino-ESP32 (ESP-IDF 5 underneath)** with `ESP32-HUB75-MatrixPanel-DMA` | Mature HUB75 DMA driver with ESP32-S3 + 1/32 scan support; IDF features (OTA rollback, NVS) still available | Pure ESP-IDF (more boilerplate for the same result) |
+| D6 | **App-level Ed25519 signature on firmware**, no Secure Boot | Secure Boot burns eFuses irreversibly — one mistake bricks a device we can't reach | Secure Boot v2 |
+| D7 | **Config as versioned JSON documents** in MySQL | History + revert (007 R4.6) and optimistic locking (R4.7) are trivial; schema evolves with screen types | One column per setting |
+| D8 | **Pairing code is the only way to link a device** — the owner pairs at home before handover | One mechanism covers 007 R3.3 and R3.4 | Baking tokens in at flash time |
+
+## 3. Service components
+
+```
+service/src/main.ts        config from env (Zod-validated), wires everything
+service/src/web/           Fastify routes + TSX views (htmx), sign-in, settings forms
+service/src/gateway/       WebSocket endpoint for devices, sessions, message routing
+service/src/protocol/      message types shared with the fake device and tests
+service/src/screens/       screen-type registry; one folder per type (settings + build)
+service/src/render/        canvas 128×64, BDF fonts, images, layer encoding (D9)
+service/src/providers/     data source clients with shared cache + rate limiting
+service/src/firmware/      release store, signature check, rollout state
+service/src/store/         Kysely repositories + migrations
+service/src/jobs/          scheduler: polls providers, rebuilds screens, expiry, cleanup
+firmware/                  PlatformIO project (D5)
+tools/                     sign-firmware, fake-device (TypeScript)
+```
+
+**Screen type interface** (D4, 008 R4):
+
+```ts
+interface ScreenType<S extends z.ZodTypeAny> {
+  id: string;                                  // "crypto"
+  minFirmware: string;                         // semver, 008 R4.3
+  settings: S;                                 // Zod schema → settings form (007 R4.2)
+  build(dev: DeviceContext<z.infer<S>>): Promise<Screen[]>; // fetch via providers + render
+}
+```
+
+Adding a screen type = adding a folder under `screens/` that registers itself, then
+redeploying the container. Nothing changes on devices.
+
+## 4. Screen model
+
+A **screen** is what the device stores and shows:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | Stable id, e.g. `flight:4CA7B3`, `crypto:0`, `followed:SN2093` |
+| `class` | `normal` · `priority` · `event` (see §5) |
+| `with_priority` | `true` → also shown in the priority cycle (followed flights, 006 R3.2) |
+| `duration_ms` | How long it shows per turn |
+| `expires_at` | Absolute UTC time; device drops it after this (001 R2.3, staleness) |
+| `stale_style` | Optional: instead of dropping, overlay a "stale" marker (006 R5.3) |
+| `layers[]` | 1–4 layers: `{x, y, w, h, bitmap, scroll?: {px_per_s}}` |
+
+**Bitmaps** are RGB565, zlib-compressed. The device inflates with the inflater built
+into ESP32 ROM (miniz `tinfl`). A typical screen is 2–6 KB compressed, 16 KB raw.
+
+**Scrolling** (001 R4.2): the service renders long text into a layer wider than its box;
+the device scrolls it horizontally at `px_per_s`. This is the only animation the device
+does besides transitions.
+
+## 5. Rotation (device side)
+
+The device decides *when* each screen shows; the service decides *what* screens exist.
+
+```
+if an `event` screen is pending  → show it once for its duration (006 R6), then continue
+elif any `priority` screen exists → cycle [priority screens + with_priority screens] (001 R3, 006 R3.2)
+else                              → cycle `normal` screens in playlist order (001 R2)
+skip expired screens; if nothing is left → status screen (001 R2.4)
+```
+
+Nearby flights are `priority` screens: the service puts them while the aircraft is in
+the watch area and deletes them when it leaves (or they expire after 30 s, 002 R3.1).
+Takeoff/landing are `event` screens (006 R6).
+
+## 6. Device ↔ service protocol
+
+One WebSocket at `wss://<service>/device/ws`, opened by the device.
+Header `Authorization: Bearer <device token>` (or none while unpaired).
+Control messages are JSON text frames; bitmaps are binary frames referenced by id.
+
+| Direction | Message | Purpose |
+|-----------|---------|---------|
+| D→S | `hello {hw_id, fw, token?}` | Start of session; unpaired devices get a pairing code |
+| S→D | `pair.code {code, expires}` / `pair.ok {token}` | 007 R3.4, R3.5 |
+| S→D | `config {version, doc}` | Device-relevant config (rotation, brightness, night, tz, Wi-Fi list) |
+| S→D | `screen.put {screen}` + binary layers | Add/replace a screen (005 R4.6) |
+| S→D | `screen.del {id}` | Remove a screen |
+| S→D | `playlist {ids[]}` | Order of normal screens |
+| S→D | `cmd {id, name, args}` | reboot, test pattern, show screen, setup mode, ota (007 R6, 008 R1) |
+| D→S | `ack {id, ok, err?}` | Result of config/cmd (007 R6.3) |
+| D→S | `status {...}` every 60 s | fw, rssi, ssid, uptime, heap, reset reason, current screen (007 R5) |
+| D→S | `log {lvl, msg, t}` batched | 007 R5.2 |
+| both | ping/pong every 20 s | Dead-connection detection |
+
+On (re)connect the service sends a full sync (config + all current screens), so the
+device never needs a diff history. Reconnect backoff: 1 s → 5 min (005 R5.2).
+
+## 7. Persistence (MySQL)
+
+| Table | Content |
+|-------|---------|
+| `devices` | id, name, hw_id, token_hash, secret_hash, secret_version, fw_current, fw_target, last_seen |
+| `config_versions` | device_id, version, doc (JSON), author_name, created_at — newest = current |
+| `followed_flights` | device_id, flight_no, date, state, last_data (JSON), expires_at |
+| `device_status` | latest status JSON per device |
+| `device_logs` | device_id, t, level, msg — purged after 7 days |
+| `commands` | device_id, name, args, created_by, state, result |
+| `firmware_releases` | version, notes, file path, sha256, signature, min_hw |
+| `assets` | kind (airline_logo, coin_logo, icon), key, file path, source, fetched_at |
+| `cache` | provider, key, value (JSON), expires_at — route lookups, etc. |
+| `sessions` | browser sessions: scope (admin / device_id), display_name, secret_version, expires |
+
+Files (firmware images, asset originals) live on the mounted volume `/data` (007 R1.3).
+
+## 8. Security
+
+- TLS everywhere; the service runs behind the owner's reverse proxy (007 R1.6, NFR1).
+- **Admin secret** from env `RADAR_ADMIN_SECRET`. **Device secrets** (web sign-in, 007 R2)
+  and **device tokens** (firmware auth, 005 R4.2) are separate random 256-bit values,
+  stored as SHA-256 hashes (they're high-entropy, so a slow hash isn't needed).
+- Regenerating a device secret bumps `secret_version`; sessions with an older version
+  are rejected (007 R2.5).
+- Sign-in rate limit: 5 attempts / minute / IP, exponential lockout (007 NFR3).
+- Firmware: Ed25519 signature over the image's SHA-256; public key compiled into
+  firmware; private key stays with the owner, never on the server (008 NFR1, D6).
+- The device pins the service's TLS CA bundle (Mozilla bundle in firmware).
+
+## 9. Firmware structure
+
+| Task | Core | Role |
+|------|------|------|
+| `display` | 1 | HUB75 DMA refresh is hardware; this task composites the current screen, scroll, transitions at 60 fps |
+| `rotation` | 1 | §5 state machine, brightness/night schedule |
+| `net` | 0 | Wi-Fi manager (005), WebSocket client, message handling |
+| `ota` | 0 | Download, verify, flash, rollback marking (008) |
+| `health` | 0 | Task watchdog, crash-loop counter, status reports |
+
+Storage: **NVS** (encrypted) for Wi-Fi list, token, service URL, counters; **LittleFS**
+for the last config and screens (005 R5.1).
+
+Flash layout (assumes 16 MB flash + PSRAM, see §11): `nvs` · `otadata` · `app0` 3 MB ·
+`app1` 3 MB · `littlefs` ~9 MB.
+
+## 10. Data sources (free; all calls made by the service)
+
+| Need | Primary | Fallback | Notes |
+|------|---------|----------|-------|
+| Aircraft near a point | adsb.fi open data `/api/v3/lat/{lat}/lon/{lon}/dist/{nm}` | adsb.lol `/v2/point/...` (500/day without key → 3-min polling while on fallback) | No key; 1 req/s; readsb JSON incl. callsign, type, alt, gs (see sources.md) |
+| Callsign → airline + route | adsbdb `/v0/callsign/{cs}` | adsb.lol `routeset` | Cached per callsign for the day (002 R4) |
+| Followed flight live position | adsb.fi `/api/v2/callsign/{cs}` | adsb.lol | Flight number (IATA) → ICAO callsign via adsbdb airline lookup |
+| Followed flight schedule times | Optional free-tier key (e.g. AeroDataBox) | none → times omitted | 006 R2.4 is "when available" |
+| Weather | Open-Meteo `/v1/forecast?current=temperature_2m` | — | No key |
+| Crypto prices + logos | CoinGecko `/api/v3/coins/markets` (works keyless; optional free demo key) | — | One call covers all coins of all devices |
+| Airline logos | Open-source logo set, license-checked; admin upload (008 R5.2) | Text fallback (002 R6.2) | Rendered to fixed size by the service |
+
+Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
+
+## 11. Risks & assumptions
+
+| Risk | Mitigation |
+|------|------------|
+| Exact board variant unknown (flash/PSRAM size, octal PSRAM pins) | Confirm module before pin mapping; octal-PSRAM GPIO 35–37 and strapping pins (0, 3, 45, 46) excluded from HUB75 |
+| Free ADS-B sources change terms or disappear | Provider interface with fallback; flights degrade gracefully (002 R5) |
+| Bad firmware cuts off the device | IDF app rollback + "valid only after service contact" (008 R2), D6 |
+| Service down → content stale | Device keeps last screens until expiry (005 R5); status screen otherwise |
+| HUB75 timing on long DuPont wires | 20 cm jumpers OK at lower clock; driver clock configurable |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Service language changed from Go to TypeScript (D1, D2, D9 added).
+- 2026-12-09 — Data sources updated after verification: adsb.fi replaces airplanes.live (now key-only).
+- 2026-12-09 — Approved.

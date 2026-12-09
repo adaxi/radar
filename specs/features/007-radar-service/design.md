@@ -1,0 +1,127 @@
+# 007 radar service — Design
+
+Status: Approved
+Requirements: ./requirements.md (Approved)
+Architecture: ../../architecture.md
+Last updated: 2026-12-09
+
+## Overview
+One Node.js process written in TypeScript (arch D1) serving the web UI, the device
+WebSocket gateway, and background jobs that fetch data and build screens. Packaged as a
+small Docker image.
+
+## Hosting
+- **Covers:** R1, NFR5
+- Image: multi-stage build — `node:22-alpine` compiles TypeScript (`tsc`) and prunes dev
+  dependencies; runtime stage `node:22-alpine` with only `dist/`, production
+  `node_modules`, fonts and static files; runs as non-root. Roughly 190 MB.
+- Environment:
+
+| Variable | Example | Purpose |
+|----------|---------|---------|
+| `RADAR_DB_URL` | `mysql://radar:pw@mysql:3306/radar?allowPublicKeyRetrieval=true` | MySQL (R1.3); extra `mysql2` options as query parameters, e.g. `ssl` for a remote DB |
+| `RADAR_PUBLIC_URL` | `https://radar.example.com` | Links, QR codes, device URL |
+| `RADAR_ADMIN_SECRET` | 32+ random chars | Admin sign-in (R2.1) |
+| `RADAR_DATA_DIR` | `/data` | Volume for firmware + assets (R1.3) |
+| `RADAR_FW_PUBKEY` | base64 Ed25519 public key | Verify uploads before offering them (008) |
+| `RADAR_COINGECKO_KEY` etc. | | Free data-source keys |
+
+- Environment parsed and validated with Zod at start; bad config → clear error and exit.
+- Migrations: Kysely `Migrator` with migration files shipped in the image, run on start (R1.4).
+- `GET /healthz` → 200 when DB reachable (R1.5). Trusts `X-Forwarded-*` from the proxy (R1.6).
+- Example `docker-compose.yml` with MySQL shipped in the repo.
+- Footprint target: < 200 MB RSS with a handful of devices (`--max-old-space-size=256`).
+
+## Access
+- **Covers:** R2, NFR2–NFR4
+- Sign-in page asks for **secret** + **display name** (R2.4). Admin secret → scope `admin`;
+  a device secret → scope `device:<id>` (R2.1–R2.3).
+- Session cookie: `HttpOnly; Secure; SameSite=Lax`, 30 days sliding (R2.6), stored in
+  `sessions` with `secret_version` (R2.5, arch §8).
+- Device secrets: 24 chars base32, shown **once** when generated, then only the hash is
+  kept (NFR2, NFR4). Admin can regenerate (R2.5).
+- Rate limit on `/signin` per IP (NFR3, arch §8). CSRF token on every form.
+- Mobile-first layout, plain CSS, htmx for partial updates (R2.7).
+
+## Devices and pairing
+- **Covers:** R3
+- Admin dashboard: device cards with name, online dot, last seen, firmware (R3.1, R3.2, R5.4).
+- Pairing (arch D8): unpaired device connects → gateway creates a 6-character code
+  (no ambiguous characters), 15-min expiry (R3.5), shows it on the panel. Admin enters
+  the code under "Add device" → device row created, token issued via `pair.ok` (R3.3, R3.4).
+- Revoke: clears `token_hash`, closes the socket → device returns to pairing (R3.6).
+
+## Configuration
+- **Covers:** R4
+- Config document per device (JSON), validated against a schema assembled from:
+  general settings (location, tz, units, brightness, night schedule, rotation) +
+  each screen type's `Settings()` (arch §3) + Wi-Fi list + followed flights (R4.1, R4.2).
+- Forms are generated from the schema: number with min/max, text, select, list of items,
+  lat/lon picker (a small Leaflet map, optional; plain fields always work).
+- Save = new row in `config_versions` with `author_name` (R4.6). Form carries the
+  version it was loaded from; if the current version is newer → "Someone else changed
+  this, review their change" with a diff, no silent overwrite (R4.7).
+- Invalid values: server-side validation, field-level messages, nothing saved (R4.3).
+- After save: gateway sends the device-relevant part as `config`; jobs rebuild affected
+  screens immediately (R4.4). If offline, nothing special: the full sync on reconnect
+  delivers it (R4.5, arch §6).
+- History page: list of versions, author, time, diff; "Restore" creates a new version
+  equal to an old one (R4.6).
+- Wi-Fi passwords in config are write-only: the form shows "••• (saved)" (NFR4).
+
+## Status, logs, preview
+- **Covers:** R5
+- `status` messages update `device_status` and `devices.last_seen` (R5.1).
+- Logs stored in `device_logs`, shown newest first with a level filter; purged after 7 days (R5.2).
+- Preview: the service already has every screen as a bitmap; the device reports the
+  current screen id in `status`, and on "Refresh" the service sends a `cmd status_now`
+  and renders that screen enlarged ×4 as PNG (R5.3).
+- Offline alert: dashboard card turns red after the configured threshold (R5.4).
+
+## Commands
+- **Covers:** R6
+- Buttons: Reboot, Test pattern, Show screen ▸ (list), Setup mode (confirm dialog with the
+  warning text, R6.2). Stored in `commands`; sent when online, else queued for 10 min.
+- State shown live (htmx polling every 2 s while pending): queued → sent → done/failed (R6.3).
+
+## Screen building
+- **Covers:** R7
+- `jobs` scheduler runs each screen type's `Build` per device at the type's refresh
+  interval, and on demand after config changes.
+- Providers sit behind a shared cache keyed by request (R7.4): two devices asking for
+  BTC in EUR → one CoinGecko call.
+- Each build result is diffed with the last one; only changed screens are sent
+  (`screen.put` / `screen.del`, R7.3). Only enabled screens are built (R7.2).
+
+## Data model
+See arch §7.
+
+## Error handling
+| Situation | Behaviour |
+|-----------|-----------|
+| DB unreachable at start | Retry for 60 s, then exit non-zero (container restarts) |
+| DB lost while running | `/healthz` 503; device sockets stay up, config saves fail with a message |
+| Provider down | Screen type returns error → screen omitted, logged (008 R4.4) |
+| Device sends malformed message | Log + ignore; 10 in a minute → close socket |
+
+## Testing strategy
+- **Unit (Vitest):** Zod schema validation, form generation, optimistic locking, secret/session
+  versioning, pairing code expiry.
+- **Integration:** MySQL in Docker (`testcontainers` for Node, Vitest): migrations from empty, config history,
+  restore.
+- **Gateway:** fake device client (`tools/fake-device`, TypeScript, shares `protocol/` types) that pairs, receives config/screens, acks commands —
+  also reused to test firmware-independent flows end-to-end.
+- **UI:** a handful of Playwright checks on a phone viewport for sign-in and settings.
+
+## Alternatives considered
+| Option | Why not |
+|--------|---------|
+| Accounts + email | Postponed by user decision; session table already scoped, easy to add later |
+| Separate frontend app | More to build and secure; htmx is enough here |
+| Redis for cache | One more container; MySQL `cache` table + in-memory LRU is enough |
+
+## Changelog
+- 2026-12-09 — Draft created.
+- 2026-12-09 — Switched to TypeScript / Node.js (arch D1).
+- 2026-12-09 — Approved.
+- 2026-12-09 — DB setting is a `mysql://` URL (`RADAR_DB_URL`); image ~190 MB.
