@@ -41,9 +41,22 @@ export interface ConfigVersionsTable {
   created_at: ColumnType<Date, never, never>;
 }
 
+export interface FirmwareReleasesTable {
+  version: string;
+  notes: string;
+  file: string;
+  size: number;
+  sha256: string;
+  signature: string;
+  uploaded_by: string;
+  created_at: ColumnType<Date, never, never>;
+}
+export type FirmwareRow = Selectable<FirmwareReleasesTable>;
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
   sessions: SessionsTable;
   config_versions: ConfigVersionsTable;
+  firmware_releases: FirmwareReleasesTable;
 }

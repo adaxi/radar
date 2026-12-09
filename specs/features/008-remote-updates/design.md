@@ -30,7 +30,7 @@ sequenceDiagram
 ```
 
 - **Covers:** R1, NFR1–NFR3
-- Signing tool: `tools/sign-firmware` (TypeScript, Node's built-in Ed25519 in `node:crypto`), run on the owner's machine; private key never
+- Signing tool: `service/tools/sign-firmware.ts` (TypeScript, Node's built-in Ed25519 in `node:crypto`), run on the owner's machine; private key never
   uploaded (arch D6). The service re-verifies so a bad upload is rejected early.
 - Progress messages: `ota.progress {pct}` every 10 % (R1.5); shown on the device page.
 - "Install now" = `urgent: true` (R1.6). Rolling back to an older version is the same flow

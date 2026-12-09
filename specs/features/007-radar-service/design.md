@@ -75,6 +75,18 @@ small Docker image.
   paths. Screen types carry a `title` for their section. A saved document is re-parsed
   through today's schema on load, so new screen types get defaults (008 R4.2).
 - Static files are served under content-hash URLs (`/static/app.css?v=…`) with a long cache.
+- **Time zone (R4.8):** the schema marks the field with `meta({ widget: "timezone" })`; the
+  form renders a `<select>` of `Intl.supportedValuesOf("timeZone")` grouped by region
+  (`<optgroup>` Europe, America, …), current value selected. Browsers already jump to an
+  option when you type its start; no extra JS. Validation stays the same refine.
+- **Map picker (R4.9, R4.10):** the location fieldset is marked `meta({ widget: "map" })`.
+  The form renders the lat/lon inputs as usual plus a `<div class="map">` that a small
+  script (`/static/map.js`) turns into a Leaflet map: marker draggable, click to move,
+  inputs ↔ marker kept in sync, circle = `screens.flights.settings.radius_km` when that
+  type exists. Leaflet (BSD-2) is served from the service (npm `leaflet`, content-hash URL);
+  tiles come from OpenStreetMap (`tile.openstreetmap.org`, attribution shown) — the only
+  third-party request the UI makes. If Leaflet or tiles fail, the inputs keep working
+  (progressive enhancement, R4.10).
 
 ## Status, logs, preview
 - **Covers:** R5
@@ -134,3 +146,4 @@ See arch §7.
 - 2026-12-09 — DB setting is a `mysql://` URL (`RADAR_DB_URL`); image ~190 MB.
 - 2026-12-09 — From T2–T4: Origin-check CSRF instead of form tokens; pairing codes in memory; re-pairing the same hardware keeps its device id.
 - 2026-12-09 — From T5–T6: forms generated via JSON Schema; device secret format; content-hash asset URLs.
+- 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10).

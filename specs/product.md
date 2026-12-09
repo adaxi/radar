@@ -50,6 +50,7 @@ Consequences:
 - Wi-Fi setup and moving to a new network without cable or tools (005).
 - A self-hosted web service where owner and recipient configure the device (007).
 - Remote firmware updates and adding new screen types remotely (008).
+- A device emulator in the browser, for testing and showing screens without hardware (009).
 
 **Out of scope (non-goals)**
 - Receiving ADS-B radio signals locally (no SDR; data comes from the internet).
@@ -105,6 +106,7 @@ Consequences:
 | 006 | Followed flight | `features/006-followed-flight/` | Spec approved · in progress |
 | 007 | radar service (remote management) | `features/007-radar-service/` | Spec approved · in progress |
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | Spec approved · not started |
+| 009 | Device emulator | `features/009-device-emulator/` | Draft · awaiting approval |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).
@@ -136,3 +138,4 @@ Consequences:
 ## Changelog
 - 2026-12-09 — Draft created; reworked for a remote, unattended device.
 - 2026-12-09 — Approved.
+- 2026-12-09 — Feature 009 (device emulator) added at owner request.

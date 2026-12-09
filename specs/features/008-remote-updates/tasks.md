@@ -3,13 +3,16 @@
 Status: Approved
 Design: ./design.md (Approved)
 
-- [ ] **T1 — Signing tool and firmware upload**
+- [x] **T1 — Signing tool and firmware upload**
   - Covers: R1.1, NFR1
   - Depends on: 007/T3
   - Do: `tools/sign-firmware` (keygen + sign SHA-256 with Ed25519); upload page (admin
     only) that verifies against `RADAR_FW_PUBKEY`; `firmware_releases` + `/data/firmware`.
   - Verify: `tools/test/sign.test.ts`; `test/firmware/upload.int.test.ts` (bad signature
     rejected, good one listed).
+  - Done 2026-12-09: `service/tools/sign-firmware.ts` (keygen refuses to overwrite a key);
+    `test/firmware/sign.test.ts`, `test/firmware/upload.int.test.ts`. Uploads are disabled
+    with a message when `RADAR_FW_PUBKEY` isn't set; images over 3 MB are refused.
 
 - [ ] **T2 — OTA flow**
   - Covers: R1.2–R1.6, NFR2, NFR3
@@ -67,3 +70,4 @@ Design: ./design.md (Approved)
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-09 — T1 done.

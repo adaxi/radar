@@ -28,6 +28,7 @@ services:
       RADAR_ADMIN_SECRET: ${RADAR_ADMIN_SECRET:?set RADAR_ADMIN_SECRET in .env}
       RADAR_COINGECKO_KEY: ${RADAR_COINGECKO_KEY:-}
       RADAR_ADSBLOL_KEY: ${RADAR_ADSBLOL_KEY:-}
+      RADAR_FW_PUBKEY: ${RADAR_FW_PUBKEY:-}
     volumes:
       - radar-data:/data
     ports:

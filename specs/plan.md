@@ -34,7 +34,7 @@ A paired device shows a screen built by the service.
 panel show a "Hello" screen rendered by the service.
 
 **Status 2026-12-09:** service side done (007/T2–T4) and proven with the fake device.
-005/T1 and 001/T2 wait for the board. From M2, 007/T5–T6 are done too.
+005/T1 and 001/T2 wait for the board. From M2, 007/T5–T6 and 008/T1 are done too.
 
 ## M2 — Never lose the device
 Everything needed before the device can leave the owner's hands.
@@ -45,6 +45,8 @@ Everything needed before the device can leave the owner's hands.
 | 008/T1–T4 | Firmware signing, OTA with rollback, safe mode |
 | 001/T3–T6 | Rotation, transitions, brightness/night, watchdog |
 | 007/T5–T6 | Config documents + generated forms, device secrets |
+| 007/T11 | Time zone dropdown, map location picker |
+| 009/T1–T4 | Device emulator in the browser (no board needed) |
 
 **Done when:** an OTA that never reaches the service rolls back on its own; the device
 survives router off/on and moving to a new network with only a phone.

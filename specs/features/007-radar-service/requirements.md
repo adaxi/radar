@@ -76,6 +76,9 @@ web page, so that I never need physical access to it.
 5. WHILE the device is offline, the service SHALL keep the change and deliver it when the device reconnects.
 6. The service SHALL record who changed which setting and when, and let users revert to a previous configuration.
 7. IF two users edit the same device at the same time, THEN the service SHALL warn the second saver rather than silently overwrite.
+8. The time zone SHALL be chosen from a dropdown of all IANA time zones (e.g. `Europe/Brussels`), searchable by typing, with the current zone preselected.
+9. The location SHALL be selectable on a map: clicking or dragging a marker sets latitude and longitude, and the map shows the flight watch radius around it. The latitude/longitude fields SHALL stay editable for exact values.
+10. IF the map can't load (e.g. map tiles unreachable), THEN the latitude/longitude fields SHALL still work on their own.
 
 ### R5 — Device status
 **User story:** As the owner, I want to see how the device is doing, so that I can spot and
@@ -118,3 +121,4 @@ fix common problems remotely.
 - 2026-12-09 — Draft created (replaces the on-device settings page from the old 005 R2).
 - 2026-12-09 — Accounts replaced by admin + per-device shared secrets (R2); several devices (R3); service builds screens (R7); any user may trigger setup mode.
 - 2026-12-09 — Approved.
+- 2026-12-09 — Owner request: time zone dropdown (R4.8), map location picker (R4.9, R4.10). Approved by owner.

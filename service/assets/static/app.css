@@ -87,3 +87,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .savebar button { width: 100%; }
 .secret code { font-size: 1.25rem; letter-spacing: 0.05em; overflow-wrap: anywhere; }
 .stack > * { margin: 0; }
+textarea {
+  font: inherit; padding: 10px 12px; border-radius: 8px; width: 100%;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
+input[type="file"] { padding: 8px; }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }

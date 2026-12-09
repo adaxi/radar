@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import { newDeviceSecret, normaliseDeviceSecret, safeEqual, sha256 } from "../crypto.js";
+import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
 import type { DeviceGateway } from "../gateway/gateway.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody } from "../settings/form.js";
@@ -23,6 +24,7 @@ export type WebDeps = {
   gateway: DeviceGateway;
   settings: SettingsService;
   registry: ScreenTypeRegistry;
+  firmware: FirmwareReleases;
   now?: () => number;
 };
 
@@ -241,6 +243,50 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       return reply.redirect(`/d/${device.id}/settings?saved=1`, 303);
     },
   );
+
+  // ---- Firmware releases (008 R1.1) -------------------------------------------------
+
+  app.get<{ Querystring: { uploaded?: string } }>("/firmware", { preHandler: requireAdmin }, async (req, reply) =>
+    send(
+      reply,
+      views.firmwarePage(await deps.firmware.list(), { uploaded: req.query.uploaded, keyError: deps.firmware.keyError }),
+    ),
+  );
+
+  app.post("/firmware", { preHandler: requireAdmin }, async (req, reply) => {
+    const fields: Record<string, string> = {};
+    let image: Buffer = Buffer.alloc(0);
+    let tooLarge = false;
+    try {
+      for await (const part of req.parts({ limits: { fileSize: MAX_IMAGE_BYTES + 1, files: 2, fields: 10 } })) {
+        if (part.type === "file") {
+          const data = await part.toBuffer();
+          if (part.fieldname === "image") {
+            image = data;
+            tooLarge = part.file.truncated;
+          } else if (part.fieldname === "signature_file") {
+            fields.signature_file = data.toString("utf8");
+          }
+        } else {
+          fields[part.fieldname] = String(part.value);
+        }
+      }
+    } catch {
+      tooLarge = true;
+    }
+    const render = async (error: string, code: number) =>
+      send(reply, views.firmwarePage(await deps.firmware.list(), { error, keyError: deps.firmware.keyError }), code);
+    if (tooLarge) return render("The image is larger than an app slot (3 MB).", 413);
+    const result = await deps.firmware.upload({
+      version: fields.version ?? "",
+      notes: fields.notes ?? "",
+      image,
+      signature: (fields.signature || fields.signature_file || "").trim(),
+      uploadedBy: req.session!.displayName,
+    });
+    if (!result.ok) return render(result.error, 400);
+    return reply.redirect(`/firmware?uploaded=${encodeURIComponent(result.release.version)}`, 303);
+  });
 
   app.setNotFoundHandler((_req, reply) => send(reply, views.notFoundPage(), 404));
 }

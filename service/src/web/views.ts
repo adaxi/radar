@@ -1,4 +1,4 @@
-import type { DeviceRow } from "../store/schema.js";
+import type { DeviceRow, FirmwareRow } from "../store/schema.js";
 import { assetUrl } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
@@ -63,6 +63,7 @@ export function dashboardPage(devices: DeviceCard[], now: number): SafeHtml {
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
+<p class="muted"><a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now)}
 </section>`,
@@ -154,6 +155,46 @@ ${banner}
   ${form}
   <div class="savebar"><button>Save</button></div>
 </form>`,
+    { signedIn: true },
+  );
+}
+
+function bytes(n: number): string {
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(2)} MB` : `${Math.round(n / 1024)} KB`;
+}
+
+export function firmwarePage(
+  releases: FirmwareRow[],
+  state: { error?: string | undefined; uploaded?: string | undefined; keyError?: string | undefined },
+): SafeHtml {
+  const list = releases.length
+    ? html`${releases.map(
+        (r) => html`<div class="card stack">
+  <div class="row"><strong>${r.version}</strong><span class="muted">${bytes(r.size)} · ${r.uploaded_by}</span></div>
+  ${r.notes ? html`<p>${r.notes}</p>` : ""}
+  <small><code>sha256 ${r.sha256.slice(0, 16)}…</code></small>
+</div>`,
+      )}`
+    : html`<p class="muted">No firmware uploaded yet.</p>`;
+  return layout(
+    "Firmware",
+    html`<p><a href="/">← Devices</a></p>
+<h1>Firmware</h1>
+${state.uploaded ? html`<p class="banner ok" role="status">Uploaded ${state.uploaded}.</p>` : ""}
+${state.keyError ? html`<p class="banner warn" role="alert">${state.keyError}</p>` : ""}
+<form method="post" action="/firmware" enctype="multipart/form-data" class="card stack">
+  <h2>Upload a release</h2>
+  ${state.error ? html`<p class="error" role="alert">${state.error}</p>` : ""}
+  <label>Version <input name="version" required placeholder="e.g. 0.2.0" autocomplete="off"></label>
+  <label>Firmware image (.bin) <input name="image" type="file" accept=".bin" required></label>
+  <label>Signature (.sig) <input name="signature_file" type="file" accept=".sig"></label>
+  <label>…or paste the signature <input name="signature" autocomplete="off" placeholder="base64 from the .sig file"></label>
+  <small>Sign on your own machine: <code>npx tsx tools/sign-firmware.ts sign firmware.bin radar-firmware.key</code></small>
+  <label>Release notes <textarea name="notes" rows="3"></textarea></label>
+  <button${state.keyError ? html` disabled` : ""}>Upload</button>
+</form>
+<h2>Releases</h2>
+<div class="stack">${list}</div>`,
     { signedIn: true },
   );
 }

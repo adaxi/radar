@@ -1,0 +1,49 @@
+# 009 Device emulator — Tasks
+
+Status: Draft
+Design: ./design.md (Draft)
+
+- [ ] **T1 — Shared rotation module and scenarios**
+  - Covers: R2.2, NFR1
+  - Depends on: 007/T4
+  - Do: `src/shared/rotation.ts` (pure, injected clock); scenario format and files in
+    `testdata/rotation/` covering arch §5 cases.
+  - Verify: `test/shared/rotation.test.ts` runs every scenario file.
+
+- [ ] **T2 — Browser build and token subprotocol**
+  - Covers: R1.1, NFR2
+  - Depends on: T1
+  - Do: `tsconfig.web.json` → `dist/web/`; serve with content-hash URLs; gateway accepts
+    `token.<t>` subprotocol and answers `radar.v1`; Dockerfile and CI build web assets.
+  - Verify: `test/gateway/pairing.int.test.ts` case for subprotocol auth; built modules load
+    in Playwright without console errors.
+
+- [ ] **T3 — Emulator page: connect, store, draw, rotate**
+  - Covers: R1.1–R1.5, R2.1–R2.5
+  - Depends on: T2
+  - Do: `/emulator` (admin), protocol client with localStorage id/token, screen store,
+    `DecompressionStream` decoding, canvas renderer with LED mask, transitions, scroll,
+    brightness/night, device-drawn pairing/status/offline screens.
+  - Verify: Playwright `test/emulator/emulator.int.test.ts`: pairing code → claim → hello
+    pixels on canvas; reload keeps device; forget → new code; two contexts = two devices.
+
+- [ ] **T4 — Inspector, controls and status reports**
+  - Covers: R3.1–R3.3
+  - Depends on: T3
+  - Do: inspector list; Next / Pause / Disconnect / Speed / Forget; `status` every 60 s.
+  - Verify: Playwright: Next changes current screen id; Disconnect → device offline on the
+    dashboard and offline dot drawn; status `fw` starts with `emulator-` in the device page.
+
+## Coverage check
+| Requirement | Tasks |
+|-------------|-------|
+| R1.1–R1.5 | T3 (T2 for auth) |
+| R2.1, R2.3–R2.5 | T3 |
+| R2.2 | T1, T3 |
+| R3.1–R3.3 | T4 |
+| R4.1 | T3 |
+| NFR1 | T1 |
+| NFR2 | T2 |
+
+## Changelog
+- 2026-12-09 — Draft created.
