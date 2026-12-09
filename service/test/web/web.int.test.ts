@@ -62,6 +62,8 @@ describe("web: sign-in and devices", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Devices");
     expect(page.body).toContain('name="viewport"');
+    // The emulator is a device of its own: it opens in a new tab (009).
+    expect(page.body).toContain('<a href="/emulator" target="_blank" rel="noopener">');
   });
 
   it("ignores an off-site `next` after sign-in", async () => {

@@ -84,7 +84,7 @@ export function dashboardPage(devices: DeviceCard[], now: number, alertMs: numbe
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
-<p class="muted"><a href="/emulator">Open emulator</a> · <a href="/assets">Logos</a> · <a href="/firmware">Firmware</a></p>
+<p class="muted"><a href="/emulator" target="_blank" rel="noopener">Open emulator ↗</a> · <a href="/assets">Logos</a> · <a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now, alertMs)}
 </section>`,
