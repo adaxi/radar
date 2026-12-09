@@ -144,6 +144,22 @@ export function showNow(state: RotState, screen: RotScreen, now: number): RotSta
   return { ...state, current: screen.id, shownAt: now, until: now + screen.duration_ms, pinned: true };
 }
 
+/**
+ * The screen after `current` when browsing by hand (emulator "Next", 009 R3.2): every
+ * eligible screen in turn — planes overhead first, then the playlist — not only the
+ * cycle in force. Events are left out; they play by themselves.
+ */
+export function browseNext(current: string | null, now: number, screens: RotScreen[], playlist: string[]): RotScreen | undefined {
+  const byId = new Map(screens.map((s) => [s.id, s]));
+  const ok = (s: RotScreen | undefined): s is RotScreen => !!s && s.class !== "event" && isEligible(s, now);
+  const priority = screens.filter((s) => s.class === "priority" && ok(s));
+  const normal = playlist.map((id) => byId.get(id)).filter((s): s is RotScreen => ok(s) && s.class === "normal");
+  const all = [...priority, ...normal];
+  if (all.length === 0) return undefined;
+  const i = current === null ? -1 : all.findIndex((s) => s.id === current);
+  return all[(i + 1) % all.length];
+}
+
 /** Skips to the next screen now (emulator "Next" button, 009 R3.2). */
 export function skip(state: RotState): RotState {
   return { ...state, until: 0 };

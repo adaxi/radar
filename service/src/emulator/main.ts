@@ -1,4 +1,4 @@
-import { initialRotation, isStale, showNow, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
+import { browseNext, initialRotation, isStale, showNow, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
 import { EmulatorClient, type DeviceConfig } from "./client.js";
 import { Panel, type Frame, type GlyphFont } from "./panel.js";
 
@@ -104,7 +104,13 @@ async function start(): Promise<void> {
     $("i-log").textContent = client.log.slice(0, 8).join("\n");
   };
 
-  $("b-next").onclick = () => (rot = skip(rot));
+  // Browses every screen, not only the cycle in force (planes overhead keep weather and
+  // crypto waiting on the real panel). The chosen screen holds one turn, then the rules resume.
+  $("b-next").onclick = () => {
+    const now = vnow();
+    const next = browseNext(rot.current, now, [...client.screens.values()].map((s) => s.meta), client.playlist);
+    rot = next ? showNow(rot, next, now) : skip(rot);
+  };
   $("b-pause").onclick = () => {
     paused = !paused;
     $("b-pause").textContent = paused ? "Resume" : "Pause";

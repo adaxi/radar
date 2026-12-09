@@ -70,7 +70,9 @@ flowchart LR
 - **Covers:** R3.1, R3.2
 - Panel on the left (top on phones), a definition list on the right: connection state,
   device id, current screen + seconds left, playlist (current highlighted), config version.
-- Buttons: Next, Pause/Resume, Disconnect/Reconnect, Speed ×1/×10 (the rotation clock is
+- Buttons: Next (browses every screen — planes first, then the playlist — holding the
+  chosen one for a turn, even while planes overhead would keep weather and crypto waiting),
+  Pause/Resume, Disconnect/Reconnect, Speed ×1/×10 (the rotation clock is
   injected, so speed-up is a clock multiplier), Forget pairing.
 
 ## Access

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initialRotation, showNow, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
+import { browseNext, initialRotation, showNow, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
 
 // 009 NFR1: the same scenario files are run by the firmware's native tests (001/T3).
 const DIR = new URL("../../../testdata/rotation/", import.meta.url);
@@ -54,6 +54,21 @@ describe("rotation scenarios (testdata/rotation)", () => {
 });
 
 describe("rotation helpers", () => {
+  it("browseNext() visits every screen, planes first, even while planes take priority (emulator Next)", () => {
+    const screens: RotScreen[] = [
+      { ...DEFAULTS, id: "p1", class: "priority" },
+      { ...DEFAULTS, id: "w" },
+      { ...DEFAULTS, id: "c" },
+      { ...DEFAULTS, id: "old", expires_at: 5 },
+      { ...DEFAULTS, id: "ev", class: "event" },
+    ];
+    const order: string[] = [];
+    let cur: string | null = "p1";
+    for (let i = 0; i < 4; i++) order.push((cur = browseNext(cur, 10, screens, ["w", "old", "c"])!.id));
+    expect(order).toEqual(["w", "c", "p1", "w"]);
+    expect(browseNext(null, 10, [], [])).toBeUndefined();
+  });
+
   it("skip() moves to the next screen on the next tick (emulator Next button)", () => {
     const screens: RotScreen[] = ["a", "b"].map((id) => ({ ...DEFAULTS, id }));
     const cfg = { flight_priority: true, display_off: false };
