@@ -22,7 +22,11 @@ export type JsonSchema = {
   writeOnly?: boolean;
   /** Custom UI from `meta({ widget })`: "timezone" (007 R4.8), "map" (007 R4.9). */
   widget?: string;
+  /** Autocomplete list name, from `meta({ suggest })`; filled by `renderForm`'s suggestions. */
+  suggest?: string;
 };
+
+export type Suggestions = Record<string, { value: string; label: string }[]>;
 
 export type FieldErrors = Record<string, string>;
 export type FormBody = Record<string, string | string[] | undefined>;
@@ -92,8 +96,9 @@ function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: 
   }
   const type = s.pattern === TIME_PATTERN ? "time" : "text";
   const max = s.maxLength !== undefined ? html` maxlength="${s.maxLength}"` : "";
+  const list = s.suggest ? html` list="dl-${s.suggest}" autocomplete="off"` : "";
   const v = typeof value === "string" ? value : "";
-  return html`<label for="${id}">${label(s, key)}</label><input type="${type}" id="${id}" name="${path}" value="${v}"${max}${invalid}>${hint}${errorFor(path, errors)}`;
+  return html`<label for="${id}">${label(s, key)}</label><input type="${type}" id="${id}" name="${path}" value="${v}"${max}${list}${invalid}>${hint}${errorFor(path, errors)}`;
 }
 
 function node(s: JsonSchema, path: string, key: string, value: unknown, errors: FieldErrors, optional: boolean, depth: number): SafeHtml {
@@ -135,8 +140,11 @@ function arrayRow(s: JsonSchema, path: string, item: unknown, errors: FieldError
   return html`<fieldset class="stack row-item"><legend>${legend}</legend>${fields}${remove}</fieldset>`;
 }
 
-export function renderForm(schema: JsonSchema, value: unknown, errors: FieldErrors = {}): SafeHtml {
-  return node(schema, "", "", value, errors, false, 0);
+export function renderForm(schema: JsonSchema, value: unknown, errors: FieldErrors = {}, suggestions: Suggestions = {}): SafeHtml {
+  const lists = Object.entries(suggestions).map(
+    ([name, items]) => html`<datalist id="dl-${name}">${items.map((i) => html`<option value="${i.value}">${i.label}</option>`)}</datalist>`,
+  );
+  return html`${node(schema, "", "", value, errors, false, 0)}${lists}`;
 }
 
 // ---- Parsing ---------------------------------------------------------------

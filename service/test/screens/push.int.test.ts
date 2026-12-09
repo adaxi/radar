@@ -22,7 +22,7 @@ const counter: ScreenType = {
   refreshMs: 3600_000,
   defaultEnabled: true,
   async build(ctx) {
-    const value = await ctx.cache.get("test-upstream", cacheKey, 60_000, async () => {
+    const value = await ctx.providers.cache.get("test-upstream", cacheKey, 60_000, async () => {
       upstreamCalls++;
       await new Promise((r) => setTimeout(r, 50));
       return 42;

@@ -49,6 +49,23 @@ export class Canvas {
     }
   }
 
+  /** Draws an RGBA image with alpha blended over what's there (logos on any background). */
+  drawImage(img: RgbaImage, x: number, y: number): void {
+    for (let iy = 0; iy < img.height; iy++) {
+      for (let ix = 0; ix < img.width; ix++) {
+        const i = (iy * img.width + ix) * 4;
+        const a = (img.data[i + 3] ?? 0) / 255;
+        if (a === 0) continue;
+        const px = x + ix;
+        const py = y + iy;
+        if (px < 0 || py < 0 || px >= this.width || py >= this.height) continue;
+        const [br, bg, bb] = toRgb888(this.get(px, py));
+        const mix = (fg: number, bgc: number) => Math.round(fg * a + bgc * (1 - a));
+        this.set(px, py, rgb(mix(img.data[i] ?? 0, br), mix(img.data[i + 1] ?? 0, bg), mix(img.data[i + 2] ?? 0, bb)));
+      }
+    }
+  }
+
   /** Draws `text` with its top edge at `y` (font ascent below it is the baseline). Returns the advance width. */
   text(font: Font, text: string, x: number, y: number, { color, scale = 1 }: TextOptions): number {
     const baseline = y + font.ascent * scale;
@@ -71,6 +88,9 @@ export class Canvas {
     });
   }
 }
+
+/** Decoded image, 8-bit RGBA, ready to draw (logos, 008 R5). */
+export type RgbaImage = { width: number; height: number; data: Uint8Array };
 
 export function measureText(font: Font, text: string, scale = 1): number {
   let w = 0;

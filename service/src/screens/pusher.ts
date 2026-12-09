@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { FastifyBaseLogger } from "fastify";
 import type { ConnectedDevice, DeviceGateway } from "../gateway/gateway.js";
 import type { LayerMeta, ScreenMeta } from "../protocol/messages.js";
-import { ProviderCache } from "../providers/cache.js";
+import { createProviders, type Providers } from "../providers/index.js";
+import { GeneralSettings, type ConfigDoc } from "../settings/schema.js";
 import { encodeLayer } from "../render/encode.js";
 import type { ScreenTypeRegistry } from "./registry.js";
 import type { Screen, ScreenType } from "./types.js";
@@ -14,6 +15,7 @@ export type DeviceSettingsSource = {
   enabledTypes(deviceId: string, registry: ScreenTypeRegistry): Promise<string[]>;
   settings(deviceId: string, typeId: string): Promise<unknown>;
   durationMs(deviceId: string, typeId: string): Promise<number>;
+  general(deviceId: string): Promise<ConfigDoc["general"]>;
 };
 
 export const defaultSettingsSource = (lookupName: (id: string) => Promise<string>): DeviceSettingsSource => ({
@@ -21,13 +23,14 @@ export const defaultSettingsSource = (lookupName: (id: string) => Promise<string
   enabledTypes: async (_id, registry) => [...registry.values()].filter((t) => t.defaultEnabled).map((t) => t.id),
   settings: async () => ({}),
   durationMs: async () => 10_000,
+  general: async () => GeneralSettings.parse({}),
 });
 
 export type PusherOptions = {
   gateway: DeviceGateway;
   registry: ScreenTypeRegistry;
   log: FastifyBaseLogger;
-  cache?: ProviderCache;
+  providers?: Providers;
   source?: DeviceSettingsSource;
   now?: () => number;
 };
@@ -53,12 +56,12 @@ type DeviceState = {
  */
 export class ScreenPusher {
   private readonly devices = new Map<string, DeviceState>();
-  private readonly cache: ProviderCache;
+  private readonly providers: Providers;
   private readonly now: () => number;
   private source: DeviceSettingsSource;
 
   constructor(private readonly opts: PusherOptions) {
-    this.cache = opts.cache ?? new ProviderCache();
+    this.providers = opts.providers ?? createProviders({});
     this.now = opts.now ?? Date.now;
     this.source = opts.source ?? defaultSettingsSource(async (id) => id);
     opts.gateway.onDeviceReady((d) => void this.start(d));
@@ -152,8 +155,9 @@ export class ScreenPusher {
         fw: state.device.fw,
         caps: state.device.caps,
         settings,
+        general: await this.source.general(deviceId),
         now: this.now(),
-        cache: this.cache,
+        providers: this.providers,
       });
     } catch (err) {
       // A failing type is left out without touching other screens (008 R4.4).

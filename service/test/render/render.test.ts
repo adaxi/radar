@@ -1,30 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ProviderCache } from "../../src/providers/cache.js";
 import { BLACK, Canvas, measureText, rgb, WHITE } from "../../src/render/canvas.js";
-import { encodeLayer, encodePng } from "../../src/render/encode.js";
+import { encodeLayer } from "../../src/render/encode.js";
 import { FONT_5X7, loadFont } from "../../src/render/font.js";
 import { helloScreen } from "../../src/screens/hello.js";
-
-const GOLDEN = new URL("./__golden__/", import.meta.url);
-
-/** Compares with an approved PNG; `UPDATE_GOLDEN=1` rewrites it. */
-function expectGolden(name: string, canvas: Canvas) {
-  const png = encodePng(canvas, 4);
-  const file = new URL(`${name}.png`, GOLDEN);
-  if (process.env.UPDATE_GOLDEN || !existsSync(file)) {
-    mkdirSync(GOLDEN, { recursive: true });
-    writeFileSync(file, png);
-  }
-  expect(png.equals(readFileSync(file)), `${name}.png differs (UPDATE_GOLDEN=1 to accept)`).toBe(true);
-}
+import { screenContext } from "../context.js";
+import { expectGolden } from "../golden.js";
 
 describe("bitmap font", () => {
   const font = loadFont(FONT_5X7);
 
-  it("has printable ASCII with a 6 px advance", () => {
-    expect(font.glyphs.size).toBe(95);
+  it("has printable ASCII plus currency and degree signs, 6 px advance", () => {
+    expect(font.glyphs.size).toBe(99); // printable ASCII + € £ ¥ °
     expect(measureText(font, "radar")).toBe(30);
     expect(measureText(font, "radar", 2)).toBe(60);
   });
@@ -57,30 +44,14 @@ describe("encoding", () => {
   });
 
   it("a full panel compresses to a few KB (arch §4)", async () => {
-    const [screen] = await helloScreen.build({
-      deviceId: "dev_x",
-      name: "Living room",
-      fw: "0.1.0",
-      caps: [],
-      settings: {},
-      now: 0,
-      cache: new ProviderCache(),
-    });
+    const [screen] = await helloScreen.build(screenContext({}));
     expect(encodeLayer(screen!.layers[0]!.canvas).length).toBeLessThan(6 * 1024);
   });
 });
 
 describe("hello screen", () => {
   it("matches the approved image", async () => {
-    const [screen] = await helloScreen.build({
-      deviceId: "dev_x",
-      name: "Living room",
-      fw: "0.1.0",
-      caps: [],
-      settings: {},
-      now: 0,
-      cache: new ProviderCache(),
-    });
+    const [screen] = await helloScreen.build(screenContext({}));
     expectGolden("hello", screen!.layers[0]!.canvas);
   });
 });

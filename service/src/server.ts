@@ -6,9 +6,11 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import type { Config } from "./config.js";
 import { FirmwareReleases } from "./firmware/releases.js";
 import { DEVICE_PROTOCOL, DeviceGateway, deviceToken, type GatewayOptions } from "./gateway/gateway.js";
-import { ProviderCache } from "./providers/cache.js";
+import { AssetStore } from "./assets/store.js";
+import { Http, type Fetch } from "./providers/http.js";
+import { createProviders, type Providers } from "./providers/index.js";
 import { ScreenPusher } from "./screens/pusher.js";
-import { createRegistry, type ScreenTypeRegistry } from "./screens/registry.js";
+import { createRegistry, defaultTypes, type ScreenTypeRegistry } from "./screens/registry.js";
 import { SettingsService } from "./settings/service.js";
 import { Commands, type CommandOptions } from "./status/commands.js";
 import { DeviceHealth } from "./status/health.js";
@@ -26,6 +28,9 @@ export type ServerDeps = {
   gateway?: Partial<Omit<GatewayOptions, "devices" | "log">>;
   registry?: ScreenTypeRegistry;
   commands?: CommandOptions;
+  /** Replaces the real HTTP client for data providers (tests use fixtures). */
+  fetch?: Fetch;
+  providers?: Providers;
 };
 
 export type Server = {
@@ -56,13 +61,21 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
 
   const devices = new DeviceRepo(db);
   const gateway = new DeviceGateway({ devices, log: app.log, now, ...deps.gateway });
-  const registry = deps.registry ?? createRegistry();
+  const assets = new AssetStore(db, new Http(deps.fetch), config.dataDir, now);
+  const providers =
+    deps.providers ?? createProviders({ config, db, now, logos: assets, ...(deps.fetch ? { fetch: deps.fetch } : {}) });
+  const registry = deps.registry ?? createRegistry(defaultTypes(providers));
+  // Coin list for validating settings and suggesting coins (004 R2.2); retried on use.
+  void providers.crypto.loadIndex().catch(() => undefined);
+  void providers.crypto.loadSuggestions().catch(() => undefined);
+  // Downloaded logos are refreshed weekly; checked once a day (008 R5.3).
+  const assetTimer = setInterval(() => void assets.refreshOld().catch(() => undefined), 24 * 3600_000);
   const pusher = new ScreenPusher({
     gateway,
     registry,
     log: app.log,
     now,
-    cache: new ProviderCache(db, now),
+    providers,
   });
   // Feeds the pusher each device's saved settings (007 R4).
   const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices);
@@ -93,6 +106,10 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     health,
     commands,
     pusher,
+    assets,
+    suggestions: () => ({
+      coins: providers.crypto.suggestions().map((c) => ({ value: c.id, label: `${c.name} (${c.symbol.toUpperCase()})` })),
+    }),
     now,
   });
 
@@ -100,6 +117,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     pusher.stop();
     health.stop();
     commands.stop();
+    clearInterval(assetTimer);
   });
   return { app, gateway, pusher, settings, health, commands };
 }

@@ -82,6 +82,18 @@ export interface CommandsTable {
 }
 export type CommandRow = Selectable<CommandsTable>;
 
+export type AssetKind = "airline_logo" | "coin_logo" | "icon";
+export interface AssetsTable {
+  kind: AssetKind;
+  asset_key: string;
+  source: "fetched" | "uploaded" | "missing";
+  url: string | null;
+  file: string | null;
+  updated_at: Date;
+  uploaded_by: string | null;
+}
+export type AssetRow = Selectable<AssetsTable>;
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
@@ -91,4 +103,5 @@ export interface Database {
   device_status: DeviceStatusTable;
   device_logs: DeviceLogsTable;
   commands: CommandsTable;
+  assets: AssetsTable;
 }

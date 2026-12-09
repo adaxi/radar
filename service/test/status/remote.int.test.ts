@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
-import { ProviderCache } from "../../src/providers/cache.js";
 import { composeLayers } from "../../src/render/compose.js";
 import { encodePng } from "../../src/render/encode.js";
 import { helloScreen } from "../../src/screens/hello.js";
+import { screenContext } from "../context.js";
 import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.6–R4.7 (history), R5 (status, logs, preview, offline alert), R6 (commands).
@@ -220,7 +220,7 @@ describe("remote management", () => {
 
       const png = await get(`/d/${id}/preview.png`);
       expect(png.headers["content-type"]).toBe("image/png");
-      const [hello] = await helloScreen.build({ deviceId: id, name: "Living room", fw: "0.1.0", caps: [], settings: {}, now: 0, cache: new ProviderCache() });
+      const [hello] = await helloScreen.build(screenContext({}, { deviceId: id, name: "Living room" }));
       expect(png.rawPayload.equals(encodePng(composeLayers(hello!.layers), 4))).toBe(true);
 
       d.close();

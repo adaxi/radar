@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import type { ProviderCache } from "../providers/cache.js";
+import type { Providers } from "../providers/index.js";
+import type { ConfigDoc } from "../settings/schema.js";
 import type { Canvas } from "../render/canvas.js";
 import type { ScreenClass } from "../protocol/messages.js";
 
@@ -9,8 +10,10 @@ export type DeviceContext<S = unknown> = {
   fw: string;
   caps: string[];
   settings: S;
+  /** Location, units, time zone… shared by all screen types. */
+  general: ConfigDoc["general"];
   now: number;
-  cache: ProviderCache;
+  providers: Providers;
 };
 
 export type Layer = {

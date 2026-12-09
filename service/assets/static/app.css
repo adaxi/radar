@@ -128,3 +128,7 @@ ins { color: var(--on); text-decoration: none; }
 .logs .lvl-w b { color: var(--accent); }
 a.button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
 .row select { width: auto; flex: 1; }
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.asset { display: flex; gap: 10px; align-items: center; padding: 10px; }
+.asset img { background: #000; border-radius: 4px; object-fit: contain; }
+.asset-missing { width: 48px; height: 48px; display: grid; place-items: center; font-size: 0.75rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; }

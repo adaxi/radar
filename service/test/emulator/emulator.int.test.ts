@@ -1,5 +1,8 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { helloScreen } from "../../src/screens/hello.js";
+import { createRegistry } from "../../src/screens/registry.js";
+import type { ScreenType } from "../../src/screens/types.js";
 import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 009 R1–R4 in a real browser.
@@ -40,7 +43,8 @@ describe("browser emulator", () => {
 
   beforeAll(async () => {
     t = await startDb();
-    s = await startServer(t.db);
+    // Emulator mechanics only: a single, known screen.
+    s = await startServer(t.db, { registry: createRegistry([helloScreen as ScreenType]) });
     browser = await chromium.launch();
   });
   afterAll(async () => {

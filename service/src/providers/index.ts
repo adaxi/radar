@@ -1,0 +1,39 @@
+import { AssetStore } from "../assets/store.js";
+import type { Config } from "../config.js";
+import type { RgbaImage } from "../render/canvas.js";
+import type { AssetKind } from "../store/schema.js";
+import type { Db } from "../store/db.js";
+import { ProviderCache } from "./cache.js";
+import { CoinGecko } from "./coingecko.js";
+import { Http, type Fetch } from "./http.js";
+import { OpenMeteo } from "./openMeteo.js";
+
+/** Every external data source, created once and shared by all devices (007 R7.4). */
+export type Providers = {
+  cache: ProviderCache;
+  http: Http;
+  weather: OpenMeteo;
+  crypto: CoinGecko;
+  logos: LogoSource;
+};
+
+/** Where screen types get logos from (008 R5). */
+export type LogoSource = {
+  image(kind: AssetKind, key: string, urls: string[], w: number, h: number): Promise<RgbaImage | undefined>;
+};
+
+const NO_LOGOS: LogoSource = { image: async () => undefined };
+
+export type ProviderDeps = { config?: Config; db?: Db; fetch?: Fetch; now?: () => number; logos?: LogoSource };
+
+export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, logos }: ProviderDeps): Providers {
+  const cache = new ProviderCache(db, now);
+  const http = new Http(fetchImpl);
+  return {
+    cache,
+    http,
+    weather: new OpenMeteo(http, cache, now),
+    crypto: new CoinGecko(http, now, config?.coingeckoKey),
+    logos: logos ?? (db && config ? new AssetStore(db, http, config.dataDir, now) : NO_LOGOS),
+  };
+}

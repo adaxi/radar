@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import { newDeviceSecret, normaliseDeviceSecret, safeEqual, sha256 } from "../crypto.js";
+import sharp from "sharp";
+import type { AssetStore } from "../assets/store.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
 import type { DeviceGateway } from "../gateway/gateway.js";
 import { composeLayers, placeholder } from "../render/compose.js";
@@ -9,12 +11,12 @@ import type { ScreenPusher } from "../screens/pusher.js";
 import { COMMANDS, type CommandName, type Commands } from "../status/commands.js";
 import type { DeviceHealth, LogLevel } from "../status/health.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
-import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody } from "../settings/form.js";
+import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody, type Suggestions } from "../settings/form.js";
 import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
 import { diffConfig } from "../settings/diff.js";
 import type { SettingsService } from "../settings/service.js";
 import type { DeviceRepo } from "../store/devices.js";
-import type { DeviceRow } from "../store/schema.js";
+import type { AssetKind, DeviceRow } from "../store/schema.js";
 import { STATIC, webModule } from "./assets.js";
 import type { SafeHtml } from "./html.js";
 import { FailureLimiter } from "./rateLimit.js";
@@ -34,6 +36,8 @@ export type WebDeps = {
   health: DeviceHealth;
   commands: Commands;
   pusher: ScreenPusher;
+  assets: AssetStore;
+  suggestions?: () => Suggestions;
   now?: () => number;
 };
 
@@ -59,6 +63,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const secure = deps.config.publicUrl.startsWith("https://");
   const configSchema = buildConfigSchema(deps.registry);
   const alertMs = deps.config.offlineAlertMin * 60_000;
+  const suggest = () => deps.suggestions?.() ?? {};
   const formSchema = toJsonSchema(configSchema);
 
   app.get<{ Params: { "*": string } }>("/static/web/*", async (req, reply) => {
@@ -307,7 +312,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     async (req, reply) => {
       const { version, doc } = await deps.settings.current(req.device!.id);
       const saved = req.query.saved === "1" ? (deps.gateway.isOnline(req.device!.id) ? "online" : "offline") : undefined;
-      return send(reply, views.settingsPage(req.device!, renderForm(formSchema, doc), version, { saved }));
+      return send(reply, views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest()), version, { saved }));
     },
   );
 
@@ -323,7 +328,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const parsed = configSchema.safeParse(submitted);
       if (!parsed.success) {
         // Nothing is saved; the form comes back with field-level messages (007 R4.3).
-        const form = renderForm(formSchema, submitted, fieldErrors(parsed.error));
+        const form = renderForm(formSchema, submitted, fieldErrors(parsed.error), suggest());
         return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }), 400);
       }
       const author = req.session!.displayName;
@@ -331,7 +336,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!result.ok) {
         // Someone saved in between: keep this person's edits on screen, show what the other
         // person changed, don't overwrite (007 R4.7).
-        const form = renderForm(formSchema, submitted);
+        const form = renderForm(formSchema, submitted, {}, suggest());
         const base = await deps.settings.version(device.id, baseVersion);
         const latest = (await deps.settings.history(device.id))[0];
         const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };
@@ -378,6 +383,44 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   );
 
   app.get("/emulator", { preHandler: requireAdmin }, async (_req, reply) => send(reply, views.emulatorPage()));
+
+  // ---- Logos and icons (008 R5) ------------------------------------------------------
+
+  const KINDS: AssetKind[] = ["airline_logo", "coin_logo", "icon"];
+
+  app.get<{ Querystring: { uploaded?: string } }>("/assets", { preHandler: requireAdmin }, async (req, reply) =>
+    send(reply, views.assetsPage(await deps.assets.list(), { uploaded: req.query.uploaded })),
+  );
+
+  app.get<{ Params: { kind: string; key: string } }>("/assets/:kind/:key.png", { preHandler: requireAdmin }, async (req, reply) => {
+    const row = KINDS.includes(req.params.kind as AssetKind)
+      ? await deps.assets.get(req.params.kind as AssetKind, req.params.key)
+      : undefined;
+    if (!row?.file) return send(reply, views.notFoundPage(), 404);
+    const png = await sharp(row.file).resize(96, 96, { fit: "inside" }).png().toBuffer();
+    return reply.type("image/png").header("cache-control", "no-cache").send(png);
+  });
+
+  app.post("/assets", { preHandler: requireAdmin }, async (req, reply) => {
+    const fields: Record<string, string> = {};
+    let bytes: Buffer = Buffer.alloc(0);
+    try {
+      for await (const part of req.parts({ limits: { fileSize: 2 * 1024 * 1024 + 1, files: 1, fields: 5 } })) {
+        if (part.type === "file") bytes = await part.toBuffer();
+        else fields[part.fieldname] = String(part.value);
+      }
+    } catch {
+      return send(reply, views.assetsPage(await deps.assets.list(), { error: "Image is larger than 2 MB." }), 413);
+    }
+    const kind = fields.kind as AssetKind;
+    if (!KINDS.includes(kind)) return send(reply, views.assetsPage(await deps.assets.list(), { error: "Pick a kind." }), 400);
+    const key = (fields.key ?? "").trim();
+    const result = await deps.assets.upload(kind, key, bytes, req.session!.displayName);
+    if (!result.ok) return send(reply, views.assetsPage(await deps.assets.list(), { error: result.error }), 400);
+    // Screens pick it up on their next build; rebuild online devices now.
+    for (const d of await deps.devices.list()) if (deps.gateway.isOnline(d.id)) void deps.pusher.refresh(d.id);
+    return reply.redirect(`/assets?uploaded=${encodeURIComponent(`${kind}/${key}`)}`, 303);
+  });
 
   // ---- Firmware releases (008 R1.1) -------------------------------------------------
 

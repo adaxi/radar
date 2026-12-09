@@ -61,6 +61,7 @@ export class SettingsService {
       name: async (id) => (await this.devices.get(id))?.name ?? id,
       enabledTypes: async (id) => enabledTypes((await this.current(id)).doc, this.registry),
       settings: async (id, typeId) => (await this.current(id)).doc.screens[typeId]?.settings ?? {},
+      general: async (id) => (await this.current(id)).doc.general,
       durationMs: async (id, typeId) => {
         const { doc } = await this.current(id);
         return (doc.screens[typeId]?.duration_s ?? doc.general.rotation.duration_s) * 1000;

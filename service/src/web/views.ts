@@ -1,6 +1,6 @@
 import type { Change } from "../settings/diff.js";
 import type { DeviceStatus } from "../status/health.js";
-import type { CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
+import type { AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
@@ -84,7 +84,7 @@ export function dashboardPage(devices: DeviceCard[], now: number, alertMs: numbe
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
-<p class="muted"><a href="/emulator">Open emulator</a> · <a href="/firmware">Firmware</a></p>
+<p class="muted"><a href="/emulator">Open emulator</a> · <a href="/assets">Logos</a> · <a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now, alertMs)}
 </section>`,
@@ -401,6 +401,39 @@ ${
   }
 </section>`,
       )
+}`,
+    { signedIn: true },
+  );
+}
+
+const KIND_LABELS: Record<string, string> = { airline_logo: "Airline logo", coin_logo: "Coin logo", icon: "Icon" };
+
+/** Logos used on screens: see, upload, replace (008 R5). */
+export function assetsPage(assets: AssetRow[], state: { uploaded?: string | undefined; error?: string }): SafeHtml {
+  return layout(
+    "Logos",
+    html`<p><a href="/">← Devices</a></p>
+<h1>Logos and icons</h1>
+${state.uploaded ? html`<p class="banner ok" role="status">Uploaded ${state.uploaded}. Screens use it from their next refresh.</p>` : ""}
+<form method="post" action="/assets" enctype="multipart/form-data" class="card stack">
+  <h2>Upload or replace</h2>
+  ${state.error ? html`<p class="error" role="alert">${state.error}</p>` : ""}
+  <label>Kind <select name="kind">${Object.entries(KIND_LABELS).map(([v, l]) => html`<option value="${v}">${l}</option>`)}</select></label>
+  <label>Key <input name="key" required placeholder="airline ICAO (BEL) or coin id (bitcoin)" autocomplete="off"></label>
+  <label>Image <input name="image" type="file" accept="image/*" required></label>
+  <small>An uploaded logo is never replaced by an automatic download.</small>
+  <button>Upload</button>
+</form>
+<h2>In use</h2>
+${
+  assets.length === 0
+    ? html`<p class="muted">No logos yet — they're downloaded the first time a screen needs one.</p>`
+    : html`<div class="asset-grid">${assets.map(
+        (a) => html`<div class="card asset">
+  ${a.file ? html`<img src="/assets/${a.kind}/${a.asset_key}.png" alt="" width="48" height="48">` : html`<div class="asset-missing">none</div>`}
+  <div><strong>${a.asset_key}</strong><br><small>${KIND_LABELS[a.kind] ?? a.kind} · ${a.source}</small></div>
+</div>`,
+      )}</div>`
 }`,
     { signedIn: true },
   );
