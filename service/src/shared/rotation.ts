@@ -26,10 +26,12 @@ export type RotState = {
   current: string | null;
   shownAt: number;
   until: number;
-  /** Last normal-cycle screen shown, to resume "where it left off" (001 R3.3). */
+  /** Last normal screen shown, to resume after an interruption (001 R3.3). */
   lastNormal: string | null;
-  /** True when `lastNormal` was cut short by a priority/event screen: it is shown again on return. */
+  /** True when `lastNormal` was cut short by a new plane or an event: it is shown again next. */
   interrupted: boolean;
+  /** Plane screens already announced; a plane not in here is new and interrupts (001 R3.1). */
+  seenPriority: string[];
   /** Event screens already shown or dropped: each plays once (006 R6). */
   eventsDone: string[];
   /** Put on the panel by a "show screen" command: holds for its full turn (007 R6.1). */
@@ -42,6 +44,7 @@ export const initialRotation = (): RotState => ({
   until: 0,
   lastNormal: null,
   interrupted: false,
+  seenPriority: [],
   eventsDone: [],
   pinned: false,
 });
@@ -55,18 +58,21 @@ export function isStale(s: RotScreen, now: number): boolean {
   return now >= s.expires_at && s.stale_style;
 }
 
-/** The cycles in force at `now`: priority (if any) and normal. Arrival order is kept for priority screens. */
-function cycles(screens: RotScreen[], playlist: string[], cfg: RotConfig, now: number) {
+/**
+ * The cycle in force at `now` (001 R3.2): planes overhead first (in arrival order), then
+ * followed flights (`with_priority`), then the other screens in playlist order. Without
+ * planes it is just the playlist. With flight priority off, planes are ordinary entries.
+ */
+function cycleAt(screens: RotScreen[], playlist: string[], cfg: RotConfig, now: number) {
   const byId = new Map(screens.map((s) => [s.id, s]));
   const ok = (s: RotScreen | undefined): s is RotScreen => !!s && isEligible(s, now);
   const priority = screens.filter((s) => s.class === "priority" && ok(s));
   const normal = playlist.map((id) => byId.get(id)).filter((s): s is RotScreen => ok(s) && s.class === "normal");
-  if (!cfg.flight_priority) {
-    // Flight screens become ordinary entries at the front of the rotation.
-    return { priority: [] as RotScreen[], normal: [...priority, ...normal] };
-  }
-  const priorityCycle = priority.length ? [...priority, ...normal.filter((s) => s.with_priority)] : [];
-  return { priority: priorityCycle, normal };
+  if (!cfg.flight_priority) return { planes: [] as RotScreen[], normal, cycle: [...priority, ...normal] };
+  const cycle = priority.length
+    ? [...priority, ...normal.filter((s) => s.with_priority), ...normal.filter((s) => !s.with_priority)]
+    : normal;
+  return { planes: priority, normal, cycle };
 }
 
 function after(list: RotScreen[], id: string | null): RotScreen | undefined {
@@ -101,7 +107,7 @@ export function tick(
 ): RotState {
   const byId = new Map(screens.map((s) => [s.id, s]));
   const current = state.current === null ? undefined : byId.get(state.current);
-  const { priority, normal } = cycles(screens, playlist, cfg, now);
+  const { planes, normal, cycle } = cycleAt(screens, playlist, cfg, now);
   const normalIds = new Set(normal.map((s) => s.id));
 
   // 1. Events: each eligible, not-yet-done event preempts everything once (006 R6).
@@ -111,9 +117,12 @@ export function tick(
     if (cfg.display_off) return { ...state, eventsDone };
     return show({ ...state, eventsDone }, event, now, false);
   }
-  // Forget events the service removed, so the list doesn't grow forever.
+  // Forget events and planes the service removed, so the lists don't grow forever.
   const eventsDone = state.eventsDone.filter((id) => byId.has(id));
-  state = eventsDone.length === state.eventsDone.length ? state : { ...state, eventsDone };
+  const seenPriority = state.seenPriority.filter((id) => planes.some((p) => p.id === id));
+  if (eventsDone.length !== state.eventsDone.length || seenPriority.length !== state.seenPriority.length) {
+    state = { ...state, eventsDone, seenPriority };
+  }
 
   const currentOk = current !== undefined && isEligible(current, now);
   const running = currentOk && now < state.until;
@@ -121,22 +130,25 @@ export function tick(
   // 2. An event still playing, or a screen someone asked for, keeps the panel.
   if (running && (current.class === "event" || state.pinned)) return state;
 
-  // 3. Priority cycle: entering it cuts the current screen short (001 R3.1).
-  if (priority.length) {
-    const inPriority = currentOk && priority.some((s) => s.id === current.id);
-    if (inPriority && running) return state;
-    return show(state, after(priority, inPriority ? current.id : null), now, false);
+  // 3. A plane that just entered the watch area interrupts at once (001 R3.1); several new
+  //    planes are shown one after the other.
+  const fresh = planes.find((p) => !state.seenPriority.includes(p.id));
+  if (fresh && !(running && current.class === "priority")) {
+    return show({ ...state, seenPriority: [...state.seenPriority, fresh.id] }, fresh, now, false);
   }
+  if (running) return state;
 
-  // 4. Normal cycle.
-  if (normal.length === 0) return show(state, undefined, now, true); // nothing eligible → status screen
-  const inNormal = currentOk && normalIds.has(current.id);
-  if (inNormal && running) return state;
-  if (inNormal) return show(state, after(normal, current.id), now, true);
-  // Coming back from priority/event/status: resume where the cycle left off (001 R3.3).
-  const last = state.lastNormal !== null && normalIds.has(state.lastNormal) ? state.lastNormal : null;
-  const resume = last && state.interrupted ? normal.find((s) => s.id === last) : after(normal, last);
-  return show(state, resume, now, true);
+  // 4. Nothing eligible → status screen (001 R2.4).
+  if (cycle.length === 0) return show(state, undefined, now, true);
+
+  // 5. After an interruption, the screen it cut short comes back (001 R3.3).
+  const last = state.lastNormal !== null ? normal.find((s) => s.id === state.lastNormal) : undefined;
+  const inCycle = currentOk && cycle.some((s) => s.id === current.id);
+  if (state.interrupted && last && !(currentOk && normalIds.has(current.id))) return show(state, last, now, true);
+
+  // 6. Otherwise the next screen of the cycle: planes, followed flights, the rest (001 R3.2).
+  const next = after(cycle, inCycle ? current.id : (last?.id ?? null));
+  return show(state, next, now, !!next && normalIds.has(next.id));
 }
 
 /** Shows `screen` now for one full turn, whatever the cycle (remote "show screen", 007 R6.1). */

@@ -109,9 +109,11 @@ does besides transitions.
 The device decides *when* each screen shows; the service decides *what* screens exist.
 
 ```
-if an `event` screen is pending  → show it once for its duration (006 R6), then continue
-elif any `priority` screen exists → cycle [priority screens + with_priority screens] (001 R3, 006 R3.2)
-else                              → cycle `normal` screens in playlist order (001 R2)
+if an `event` screen is pending          → show it once for its duration (006 R6), then continue
+elif a `priority` screen is new           → show it now, cutting the current screen short (001 R3.1)
+elif an interruption just ended           → show the screen it cut short again (001 R3.3)
+else cycle [priority screens, with_priority screens, other normal screens in playlist order]
+     (no priority screens → playlist order)                                  (001 R2, R3.2, 006 R3.2)
 skip expired screens; if nothing is left → status screen (001 R2.4)
 ```
 
@@ -220,6 +222,7 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Service language changed from Go to TypeScript (D1, D2, D9 added).
 - 2026-12-09 — Data sources updated after verification: adsb.fi replaces airplanes.live (now key-only).
+- 2026-12-09 — §5: planes join the cycle at its start instead of replacing it (owner change to 001 R3.2).
 - 2026-12-09 — Browser emulator (009): token may travel as a WebSocket subprotocol; rotation rules live in `service/src/shared/rotation.ts` with shared scenarios in `testdata/rotation/`.
 - 2026-12-09 — From 007/T2–T4: D2 uses an escape-by-default `html` template instead of @kitajs/html; protocol gains `hello.ok` / `auth.invalid` and one binary frame per `screen.put`; fake device lives in `service/`.
 - 2026-12-09 — Approved.

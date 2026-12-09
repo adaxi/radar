@@ -1,0 +1,14 @@
+{
+  "name": "planes already overhead start each cycle; weather and crypto still get their turn",
+  "covers": ["001 R3.2"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "p1", "class": "priority" }, { "id": "w" }, { "id": "c" }], "playlist": ["w", "c"], "expect": "p1" },
+    { "at": 10000, "expect": "w" },
+    { "at": 20000, "expect": "c" },
+    { "at": 30000, "expect": "p1" },
+    { "at": 35000, "put": [{ "id": "p2", "class": "priority" }, { "id": "p3", "class": "priority" }], "expect": "p1" },
+    { "at": 40000, "expect": "p2" },
+    { "at": 50000, "expect": "p3" },
+    { "at": 60000, "expect": "w" }
+  ]
+}

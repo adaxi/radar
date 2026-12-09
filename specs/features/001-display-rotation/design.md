@@ -50,9 +50,12 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
   config (durations default 10 s, `flight_priority` flag).
 - `flight_priority = false` → `priority` screens are treated as `normal` and placed at
   the front of the playlist (R3.4).
-- New `priority` screen arrives → the current screen is cut short and the priority cycle
-  starts immediately (R3.1 — within one display frame of receipt, well under 1 s).
-- Last `priority` screen deleted/expired → resume the normal cycle where it left off (R3.3).
+- New `priority` screen arrives → the current screen is cut short and the plane is shown
+  immediately (R3.1 — within one display frame of receipt, well under 1 s). Several new
+  planes at once are shown one after the other.
+- Afterwards the cut-short screen is shown again (R3.3), and the cycle carries on:
+  planes, then `with_priority` (followed flights), then the other screens (R3.2).
+- Rules and cases are pinned down in `testdata/rotation/`; firmware and emulator must pass them.
 - `event` screens preempt everything (incl. priority) once; see 006 design (R3.5).
 - No eligible screen → **status screen** rendered on-device: time (from NTP), Wi-Fi /
   service state (R2.4). This is the only screen the device draws itself besides setup.
@@ -99,3 +102,4 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-09 — Rotation follows the R3.2 change: planes join the cycle.

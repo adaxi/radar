@@ -46,7 +46,7 @@ screen, so that I see it even when other things are being shown.
 
 **Acceptance criteria**
 1. WHILE a followed flight is active (R4), the system SHALL include its screen in the rotation alongside weather and crypto.
-2. WHILE nearby flights have priority (001 R3), the system SHALL still include the followed flight screen in that cycle, alternating with the nearby flights.
+2. WHILE nearby flights are in the cycle (001 R3.2), the system SHALL show the followed flight screen right after them.
 3. IF the followed flight is also in the watch area, THEN the system SHALL show it once, as the followed flight screen.
 
 ### R4 — Active window
@@ -94,3 +94,4 @@ takes off or lands, so that I know the traveller is on their way or has arrived.
 - 2026-12-09 — Flights entered via the radar service (007) by owner or recipient.
 - 2026-12-09 — Takeoff/landing interruptions added (R6); open questions closed.
 - 2026-12-09 — Approved.
+- 2026-12-09 — R3.2 follows the 001 R3.2 change: the followed flight comes right after the planes in the shared cycle.

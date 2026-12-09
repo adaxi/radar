@@ -45,9 +45,11 @@ that I can look up and match it to the sky.
 **Acceptance criteria**
 1. WHEN a flight enters the watch area, the system SHALL interrupt the rotation and show
    the flight screen within 1 s of the data arriving.
-2. WHILE one or more flights are in the watch area, the system SHALL keep showing flight
-   screens (cycling between flights if several, plus any active followed flight — 006 R3.2).
-3. WHEN the last flight leaves the watch area, the system SHALL resume the rotation.
+2. WHILE one or more flights are in the watch area, the system SHALL keep going through all
+   screens: each flight screen once per cycle at the start of the cycle, then followed
+   flights (006 R3.2), then the other screens (weather, crypto, …).
+3. WHEN a flight's interruption ends, the system SHALL show the screen it cut short again;
+   WHEN the last flight leaves the watch area, the cycle continues without flight screens.
 4. WHERE "flight priority" is disabled, the system SHALL treat the flight screen as a
    normal rotation entry.
 5. WHEN a followed flight takes off or lands, the system SHALL interrupt the rotation as specified in 006 R6.
@@ -91,3 +93,4 @@ doesn't light up the room.
 - 2026-12-09 — Followed flights (006) added to R2.3 and R3.2.
 - 2026-12-09 — Settings come from the radar service (007); screen types extensible (008).
 - 2026-12-09 — Approved.
+- 2026-12-09 — Owner change: planes overhead no longer pause the other screens; they join the cycle at its start (R3.2, R3.3 reworded). Approved by owner.
