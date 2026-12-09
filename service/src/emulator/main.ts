@@ -56,8 +56,10 @@ async function start(): Promise<void> {
   };
 
   let rot: RotState = initialRotation();
+  let patternUntil = 0;
 
   const frame = (now: number, displayOff: boolean): Frame => {
+    if (now < patternUntil) return { kind: "pattern", key: "pattern" };
     if (client.connection === "pairing" && client.pairCode) return { kind: "pairing", key: `pair:${client.pairCode.code}`, code: client.pairCode.code };
     if (!client.deviceId) return { kind: "status", key: "connecting", lines: ["radar", "connecting..."] };
     if (displayOff) return { kind: "blank", key: "off" };
@@ -118,6 +120,36 @@ async function start(): Promise<void> {
   $("b-forget").onclick = () => {
     rot = initialRotation();
     client.forget();
+  };
+
+  client.currentScreen = () => rot.current;
+
+  // Remote commands from the service (007 R6.1, R5.3).
+  client.onCommand = (name, args) => {
+    const now = vnow();
+    switch (name) {
+      case "status_now":
+        client.sendStatus(rot.current);
+        return { ok: true };
+      case "test_pattern":
+        patternUntil = now + 10_000;
+        return { ok: true };
+      case "show_screen": {
+        const screen = client.screens.get(String(args.screen));
+        if (!screen) return { ok: false, err: "no such screen" };
+        rot = { ...rot, current: screen.meta.id, shownAt: now, until: now + screen.meta.duration_ms };
+        return { ok: true };
+      }
+      case "reboot":
+        setTimeout(() => {
+          rot = initialRotation();
+          client.disconnect();
+          setTimeout(() => client.connect(), 1500);
+        }, 100);
+        return { ok: true };
+      default:
+        return { ok: false, err: "not emulated (needs the real device)" };
+    }
   };
 
   client.onChange = () => {

@@ -119,7 +119,7 @@ describe("settings and device secrets", () => {
     await post(`/d/${id}/settings`, await formFor(id, admin, { "general.brightness": "22" }), admin);
     const res = await post(`/d/${id}/settings`, stale, admin);
     expect(res.statusCode).toBe(409);
-    expect(res.body).toContain("Someone else saved changes");
+    expect(res.body).toContain("saved changes while you were editing");
     expect((await s.settings.current(id)).doc.general.brightness).toBe(22);
     d.close();
   });

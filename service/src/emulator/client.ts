@@ -40,6 +40,13 @@ export class EmulatorClient {
   configVersion: number | undefined;
   readonly log: string[] = [];
   onChange: () => void = () => {};
+  /** Screen on the panel, for status reports. */
+  currentScreen: () => string | null = () => null;
+  /** Runs a remote command (007 R6); the result is sent back as the ack. */
+  onCommand: (name: string, args: Record<string, unknown>) => { ok: boolean; err?: string } = () => ({
+    ok: false,
+    err: "not supported by the emulator",
+  });
 
   private ws: WebSocket | undefined;
   private pendingPut: ScreenMeta | undefined;
@@ -188,6 +195,7 @@ export class EmulatorClient {
         this.connection = "online";
         this.deviceId = msg.device_id;
         this.pairCode = undefined;
+        this.sendStatus(this.currentScreen()); // report right after connecting, like the device (005 R4.3)
         break;
       case "config":
         this.config = msg.doc as DeviceConfig;
@@ -203,10 +211,12 @@ export class EmulatorClient {
       case "playlist":
         this.playlist = msg.ids;
         break;
-      case "cmd":
-        this.send({ type: "ack", id: msg.id, ok: false, err: "not supported by the emulator" });
-        this.note(`command ${msg.name} (not supported)`);
+      case "cmd": {
+        const result = this.onCommand(msg.name, msg.args ?? {});
+        this.send({ type: "ack", id: msg.id, ...result });
+        this.note(`command ${msg.name}: ${result.ok ? "done" : result.err}`);
         break;
+      }
     }
     this.changed();
   }

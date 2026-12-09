@@ -53,10 +53,42 @@ export interface FirmwareReleasesTable {
 }
 export type FirmwareRow = Selectable<FirmwareReleasesTable>;
 
+export interface DeviceStatusTable {
+  device_id: string;
+  status: string;
+  updated_at: Date;
+}
+
+export interface DeviceLogsTable {
+  id: Generated<number>;
+  device_id: string;
+  t: Date;
+  level: string;
+  msg: string;
+}
+export type LogRow = Selectable<DeviceLogsTable>;
+
+export type CommandState = "queued" | "sent" | "done" | "failed";
+export interface CommandsTable {
+  id: string;
+  device_id: string;
+  name: string;
+  args: string;
+  created_by: string;
+  state: CommandState;
+  result: string | null;
+  created_at: ColumnType<Date, never, never>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+export type CommandRow = Selectable<CommandsTable>;
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
   sessions: SessionsTable;
   config_versions: ConfigVersionsTable;
   firmware_releases: FirmwareReleasesTable;
+  device_status: DeviceStatusTable;
+  device_logs: DeviceLogsTable;
+  commands: CommandsTable;
 }

@@ -112,3 +112,19 @@ pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 0.8125rem; }
   background: var(--accent); border: 3px solid #fff; border-radius: 50%;
   box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
 }
+.changes { margin: 0; padding-left: 1.25rem; display: grid; gap: 4px; overflow-wrap: anywhere; }
+del { color: var(--error); text-decoration: line-through; }
+ins { color: var(--on); text-decoration: none; }
+.dot.bad { background: var(--error); }
+.device.alert { border-color: var(--error); }
+.device.alert .meta { color: var(--error); }
+.preview { width: 100%; height: auto; image-rendering: pixelated; background: #000; border-radius: 8px; }
+.commands { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.9375rem; }
+.state { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: var(--line); }
+.state.done { background: color-mix(in srgb, var(--on) 25%, transparent); }
+.state.failed { background: color-mix(in srgb, var(--error) 25%, transparent); }
+.logs { list-style: none; margin: 0; padding: 12px; font: 0.8125rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+.logs .lvl-e b { color: var(--error); }
+.logs .lvl-w b { color: var(--accent); }
+a.button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.row select { width: auto; flex: 1; }

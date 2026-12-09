@@ -39,6 +39,8 @@ type DeviceState = {
   /** Screen ids each type produced last time, and the hash last sent per screen id. */
   byType: Map<string, string[]>;
   sent: Map<string, { hash: string; expiresAt: number; ttlMs: number }>;
+  /** The screens as last sent, kept for the live preview (007 R5.3). */
+  rendered: Map<string, Screen>;
   timers: NodeJS.Timeout[];
   playlistSent: boolean;
   /** Enabled type ids in rotation order, from the last full rebuild. */
@@ -73,13 +75,34 @@ export class ScreenPusher {
     if (state) await this.buildAll(state);
   }
 
+  /** A screen as last sent to an online device, for the preview (007 R5.3). */
+  screen(deviceId: string, screenId: string): Screen | undefined {
+    return this.devices.get(deviceId)?.rendered.get(screenId);
+  }
+
+  /** Ids of the screens an online device has, in rotation order (for "show screen", 007 R6.1). */
+  screenIds(deviceId: string): string[] {
+    const state = this.devices.get(deviceId);
+    if (!state) return [];
+    const priority = [...state.rendered.values()].filter((s) => s.class === "priority").map((s) => s.id);
+    return [...priority, ...this.playlist(state)];
+  }
+
   stop(): void {
     for (const id of [...this.devices.keys()]) this.forget(id);
   }
 
   private async start(device: ConnectedDevice): Promise<void> {
     this.forget(device.deviceId);
-    const state: DeviceState = { device, byType: new Map(), sent: new Map(), timers: [], playlistSent: false, order: [] };
+    const state: DeviceState = {
+      device,
+      byType: new Map(),
+      sent: new Map(),
+      rendered: new Map(),
+      timers: [],
+      playlistSent: false,
+      order: [],
+    };
     this.devices.set(device.deviceId, state);
     await this.buildAll(state);
     for (const type of this.opts.registry.values()) {
@@ -149,6 +172,7 @@ export class ScreenPusher {
       if (last?.hash === enc.hash && last.expiresAt - this.now() > last.ttlMs / 2) continue;
       if (this.opts.gateway.send(deviceId, { type: "screen.put", screen: enc.meta }, enc.binary)) {
         state.sent.set(s.id, { hash: enc.hash, expiresAt: enc.meta.expires_at, ttlMs: s.ttlMs });
+        state.rendered.set(s.id, s);
       }
     }
     if (playlistChanged && sendPlaylist) this.sendPlaylist(state);
@@ -156,6 +180,7 @@ export class ScreenPusher {
 
   private del(state: DeviceState, id: string): void {
     state.sent.delete(id);
+    state.rendered.delete(id);
     this.opts.gateway.send(state.device.deviceId, { type: "screen.del", id });
   }
 

@@ -85,6 +85,25 @@ describe("browser emulator", () => {
     await ctx.close();
   });
 
+  it("answers remote commands and feeds the live preview (007 R5.3, R6.1)", async () => {
+    const ctx = await signedIn();
+    const { page } = await openEmulator(ctx);
+    const id = (await s.gateway.claim((await emu<string>(page, "pairCode()"))!, "Previewed"))!;
+    await expect.poll(() => emu<string | null>(page, "current()")).toBe("hello");
+
+    // A status report arrives right after connecting; "Refresh" asks for a fresh one.
+    await expect.poll(async () => (await s.health.status(id))?.status.fw).toMatch(/^emulator-/);
+    await s.commands.send(id, "status_now", {}, "Owner");
+    await expect.poll(async () => (await s.health.status(id))?.status.screen).toBe("hello");
+    const cmd = await s.commands.send(id, "test_pattern", {}, "Owner");
+    await expect.poll(async () => (await s.commands.get(cmd))?.state).toBe("done");
+    await expect.poll(() => emu<number>(page, "pixel(1, 30)")).toBe(0xffff); // white bar on the left
+
+    const unsupported = await s.commands.send(id, "setup_mode", {}, "Owner");
+    await expect.poll(async () => (await s.commands.get(unsupported))?.result).toMatch(/not emulated/);
+    await ctx.close();
+  });
+
   it("controls: next, go offline / reconnect; two profiles are two devices (R1.5, R3.2)", async () => {
     const a = await signedIn();
     const b = await signedIn();

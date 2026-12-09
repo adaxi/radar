@@ -100,4 +100,5 @@ flowchart LR
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-09 — The emulator also answers remote commands (007 R6): status_now, test_pattern, show_screen, reboot; setup_mode is refused as "not emulated". It reports status right after connecting.
 - 2026-12-09 — Built: 25 % brightness floor on screen; browser modules served from `/static/web/` with `no-cache` + ETag; test hook `window.__radarEmu`.

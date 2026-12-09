@@ -3,7 +3,7 @@ import type { DeviceSettingsSource, ScreenPusher } from "../screens/pusher.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import type { DeviceRepo } from "../store/devices.js";
 import { deviceConfig, enabledTypes, type ConfigDoc } from "./schema.js";
-import type { ConfigStore, CurrentConfig, SaveResult } from "./store.js";
+import type { ConfigStore, CurrentConfig, SaveResult, VersionInfo } from "./store.js";
 
 /**
  * Connects saved configuration to devices: the pusher reads settings from it, and a save
@@ -31,6 +31,14 @@ export class SettingsService {
       this.cache.set(deviceId, c);
     }
     return c;
+  }
+
+  history(deviceId: string): Promise<VersionInfo[]> {
+    return this.store.history(deviceId);
+  }
+
+  version(deviceId: string, version: number): Promise<ConfigDoc | undefined> {
+    return this.store.get(deviceId, version);
   }
 
   async save(deviceId: string, doc: ConfigDoc, author: string, baseVersion: number): Promise<SaveResult> {

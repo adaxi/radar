@@ -67,7 +67,7 @@ Design: ./design.md (Approved)
     Secrets look like `ABCD-EFGH-…` (24 base32 chars); case, spaces and dashes are ignored
     when typed.
 
-- [ ] **T7 — Config history, revert and conflict warning**
+- [x] **T7 — Config history, revert and conflict warning**
   - Covers: R4.6, R4.7
   - Depends on: T5, T6
   - Do: `config_versions` history page with author + diff; restore; optimistic locking
@@ -75,7 +75,7 @@ Design: ./design.md (Approved)
   - Verify: `test/config/history.int.test.ts` (restore creates new version; concurrent
     save → warning, nothing overwritten).
 
-- [ ] **T8 — Device status and logs**
+- [x] **T8 — Device status and logs**
   - Covers: R5.1, R5.2, R5.4
   - Depends on: T2, T3
   - Do: store `status` and `log` messages; device page; log filter; 7-day purge job;
@@ -83,13 +83,13 @@ Design: ./design.md (Approved)
   - Verify: `test/status/status.int.test.ts` with fake-device; purge job test; offline
     after threshold shown.
 
-- [ ] **T9 — Live preview**
+- [x] **T9 — Live preview**
   - Covers: R5.3
   - Depends on: T4, T8
   - Do: `status_now` command; render current screen as PNG ×4 on the device page.
   - Verify: `test/status/preview.int.test.ts` (PNG matches pushed screen bitmap).
 
-- [ ] **T10 — Remote commands**
+- [x] **T10 — Remote commands**
   - Covers: R6.1–R6.3
   - Depends on: T8
   - Do: reboot, test pattern, show screen, setup mode (with warning dialog); `commands`
@@ -134,4 +134,5 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1 done: unit + MySQL integration tests pass; compose stack healthy at ~60 MB RSS, image 191 MB.
 - 2026-12-09 — T2–T4 done: 36 tests pass; manual run with the fake-device CLI paired and showed the hello screen.
+- 2026-12-09 — T7–T10 done: tests in `test/status/remote.int.test.ts` plus emulator command/preview test; 90 tests pass. Checked by hand with the emulator: preview refresh, test pattern, command states.
 - 2026-12-09 — T5–T6 done: 51 tests pass incl. a Playwright phone test; settings page checked by eye at 375 px.

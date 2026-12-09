@@ -34,7 +34,7 @@ A paired device shows a screen built by the service.
 panel show a "Hello" screen rendered by the service.
 
 **Status 2026-12-09:** service side done (007/T2–T4) and proven with the fake device.
-005/T1 and 001/T2 wait for the board. From M2, 007/T5–T6, 007/T11, 008/T1 and 009 are done too.
+005/T1 and 001/T2 wait for the board. From M2, 007/T5–T6, 007/T11, 008/T1 and 009 are done too. From M4, 007/T7–T10 are done.
 
 ## M2 — Never lose the device
 Everything needed before the device can leave the owner's hands.

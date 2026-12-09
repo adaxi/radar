@@ -1,4 +1,6 @@
-import type { DeviceRow, FirmwareRow } from "../store/schema.js";
+import type { Change } from "../settings/diff.js";
+import type { DeviceStatus } from "../status/health.js";
+import type { CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
@@ -49,24 +51,42 @@ function ago(date: Date | null, now: number): string {
 
 export type DeviceCard = DeviceRow & { online: boolean };
 
-export function deviceCards(devices: DeviceCard[], now: number): SafeHtml {
-  if (devices.length === 0) return html`<p class="muted">No devices yet.</p>`;
-  return html`${devices.map(
-    (d) => html`<a class="card device" href="/d/${d.id}">
-  <span class="dot ${d.online ? "on" : "off"}" title="${d.online ? "online" : "offline"}"></span>
-  <span class="name">${d.name}</span>
-  <span class="meta">${d.online ? "online" : `offline · seen ${ago(d.last_seen, now)}`} · fw ${d.fw_current ?? "?"}</span>
-</a>`,
-  )}`;
+function duration(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 60) return `${m} min`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)} h`;
+  return `${Math.floor(m / 1440)} d`;
 }
 
-export function dashboardPage(devices: DeviceCard[], now: number): SafeHtml {
+/** Offline for longer than the alert threshold (007 R5.4). */
+function overdue(d: DeviceCard, now: number, alertMs: number): boolean {
+  return !d.online && (!d.last_seen || now - d.last_seen.getTime() > alertMs);
+}
+
+export function deviceCards(devices: DeviceCard[], now: number, alertMs: number): SafeHtml {
+  if (devices.length === 0) return html`<p class="muted">No devices yet.</p>`;
+  return html`${devices.map((d) => {
+    const late = overdue(d, now, alertMs);
+    const state = d.online
+      ? "online"
+      : late
+        ? `offline for ${d.last_seen ? duration(now - d.last_seen.getTime()) : "ever"}`
+        : `offline · seen ${ago(d.last_seen, now)}`;
+    return html`<a class="card device${late ? " alert" : ""}" href="/d/${d.id}">
+  <span class="dot ${d.online ? "on" : late ? "bad" : "off"}" title="${d.online ? "online" : "offline"}"></span>
+  <span class="name">${d.name}</span>
+  <span class="meta">${state} · fw ${d.fw_current ?? "?"}</span>
+</a>`;
+  })}`;
+}
+
+export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number): SafeHtml {
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
 <p class="muted"><a href="/emulator">Open emulator</a> · <a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
-${deviceCards(devices, now)}
+${deviceCards(devices, now, alertMs)}
 </section>`,
     { signedIn: true },
   );
@@ -88,18 +108,95 @@ export function addDevicePage(opts: { error?: string; code?: string; name?: stri
   );
 }
 
-export function devicePage(d: DeviceCard, now: number, opts: { admin: boolean }): SafeHtml {
+export type DevicePageData = {
+  admin: boolean;
+  status: { status: DeviceStatus; updatedAt: Date } | undefined;
+  commands: CommandRow[];
+  screenIds: string[];
+};
+
+const COMMAND_LABELS: Record<string, string> = {
+  reboot: "Reboot",
+  test_pattern: "Test pattern",
+  show_screen: "Show screen",
+  setup_mode: "Wi-Fi setup mode",
+};
+
+function mib(bytes: number | undefined): string {
+  return bytes === undefined ? "?" : `${Math.round(bytes / 1024)} KB`;
+}
+
+/** Recent commands and their state (007 R6.3); polls itself while any is still pending. */
+export function commandList(deviceId: string, commands: CommandRow[], now: number): SafeHtml {
+  const pending = commands.some((c) => c.state === "queued" || c.state === "sent");
+  const poll = pending ? html` hx-get="/d/${deviceId}/partials/commands" hx-trigger="every 2s" hx-swap="outerHTML"` : "";
+  return html`<ul id="commands" class="commands"${poll}>${
+    commands.length === 0
+      ? html`<li class="muted">No commands sent yet.</li>`
+      : commands.map((c) => {
+          const args = typeof c.args === "string" ? (JSON.parse(c.args) as Record<string, unknown>) : (c.args as Record<string, unknown>);
+          const what = c.name === "show_screen" ? `${COMMAND_LABELS[c.name]}: ${String(args.screen ?? "")}` : (COMMAND_LABELS[c.name] ?? c.name);
+          return html`<li><span class="state ${c.state}">${c.state}</span> ${what} <span class="muted">· ${c.created_by} · ${ago(c.created_at, now)}${c.result ? ` · ${c.result}` : ""}</span></li>`;
+        })
+  }</ul>`;
+}
+
+export function previewImage(deviceId: string, now: number): SafeHtml {
+  return html`<img id="preview" class="preview" src="/d/${deviceId}/preview.png?t=${now}" alt="What the panel shows now" width="512" height="256">`;
+}
+
+export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): SafeHtml {
+  const st = opts.status?.status;
   return layout(
     d.name,
     html`${opts.admin ? html`<p><a href="/">← Devices</a></p>` : ""}
-<h1>${d.name}</h1>
+<div class="row"><h1>${d.name}</h1><a class="button" href="/d/${d.id}/settings">Settings</a></div>
+
+<section class="card stack">
+  <div class="row"><h2>On the panel now</h2>
+    <form method="post" action="/d/${d.id}/preview" hx-post="/d/${d.id}/preview" hx-target="#preview" hx-swap="outerHTML">
+      <button class="secondary"${d.online ? "" : html` disabled`}>Refresh</button></form></div>
+  ${previewImage(d.id, now)}
+</section>
+
 <dl class="card facts">
   <dt>Status</dt><dd><span class="dot ${d.online ? "on" : "off"}"></span> ${d.online ? "online" : "offline"}</dd>
   <dt>Last seen</dt><dd>${ago(d.last_seen, now)}</dd>
   <dt>Firmware</dt><dd>${d.fw_current ?? "?"}</dd>
+  ${
+    st
+      ? html`<dt>Wi-Fi</dt><dd>${st.ssid ?? "?"}${st.rssi !== undefined ? ` (${st.rssi} dBm)` : ""}</dd>
+  <dt>Uptime</dt><dd>${duration(st.uptime_s * 1000)}</dd>
+  <dt>Free memory</dt><dd>${mib(st.heap_free)} RAM · ${mib(st.psram_free)} PSRAM</dd>
+  <dt>Last restart</dt><dd>${st.reset_reason ?? "?"}</dd>
+  <dt>Showing</dt><dd>${st.screen ?? "status screen"}</dd>
+  <dt>Reported</dt><dd>${ago(opts.status!.updatedAt, now)}</dd>`
+      : html`<dt>Health</dt><dd class="muted">No status report yet.</dd>`
+  }
   <dt>Hardware id</dt><dd><code>${d.hw_id}</code></dd>
 </dl>
-<p><a class="button" href="/d/${d.id}/settings">Settings</a></p>
+
+<section class="card stack" id="actions">
+  <h2>Actions</h2>
+  <div class="controls">
+    ${["reboot", "test_pattern"].map(
+      (name) => html`<form method="post" action="/d/${d.id}/commands" hx-post="/d/${d.id}/commands" hx-target="#commands" hx-swap="outerHTML">
+      <input type="hidden" name="name" value="${name}"><button class="secondary">${COMMAND_LABELS[name]}</button></form>`,
+    )}
+    <a class="button secondary" href="/d/${d.id}/setup-mode">Wi-Fi setup mode…</a>
+  </div>
+  ${
+    opts.screenIds.length
+      ? html`<form method="post" action="/d/${d.id}/commands" hx-post="/d/${d.id}/commands" hx-target="#commands" hx-swap="outerHTML" class="row">
+    <input type="hidden" name="name" value="show_screen">
+    <select name="screen" aria-label="Screen to show">${opts.screenIds.map((id) => html`<option>${id}</option>`)}</select>
+    <button class="secondary">Show now</button></form>`
+      : ""
+  }
+  ${commandList(d.id, opts.commands, now)}
+</section>
+
+<p><a href="/d/${d.id}/logs">Device logs</a> · <a href="/d/${d.id}/history">Settings history</a></p>
 ${
   opts.admin
     ? html`<section class="card stack">
@@ -113,6 +210,42 @@ ${
 </section>`
     : ""
 }`,
+    { signedIn: true },
+  );
+}
+
+/** Confirmation before cutting the device off its network (007 R6.2). */
+export function setupModePage(d: DeviceRow): SafeHtml {
+  return layout(
+    "Wi-Fi setup mode",
+    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
+<h1>Wi-Fi setup mode</h1>
+<div class="card stack">
+  <p><strong>${d.name} will go offline</strong> and open its own Wi-Fi network for setup. It stays offline until someone next to it scans the code on the panel with a phone and picks a network.</p>
+  <p class="muted">If nobody does, it goes back to its saved networks after 10 minutes.</p>
+  <form method="post" action="/d/${d.id}/commands"><input type="hidden" name="name" value="setup_mode"><button>Put it in setup mode</button></form>
+</div>`,
+    { signedIn: true },
+  );
+}
+
+export function logsPage(d: DeviceRow, logs: LogRow[], level: string | undefined): SafeHtml {
+  const levels: [string, string][] = [["", "All"], ["d", "Debug+"], ["i", "Info+"], ["w", "Warnings+"], ["e", "Errors"]];
+  return layout(
+    `${d.name} logs`,
+    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
+<h1>Device logs</h1>
+<nav class="controls" aria-label="Level">${levels.map(
+      ([v, label]) => html`<a class="button ${(level ?? "") === v ? "" : "secondary"}" href="/d/${d.id}/logs${v ? `?level=${v}` : ""}">${label}</a>`,
+    )}</nav>
+${
+  logs.length === 0
+    ? html`<p class="muted">No log messages.</p>`
+    : html`<ol class="logs card">${logs.map(
+        (l) => html`<li class="lvl-${l.level}"><time datetime="${l.t.toISOString()}">${l.t.toISOString().slice(5, 19).replace("T", " ")}</time> <b>${l.level.toUpperCase()}</b> ${l.msg}</li>`,
+      )}</ol>`
+}
+<p class="muted">Kept for 7 days. Times are UTC.</p>`,
     { signedIn: true },
   );
 }
@@ -135,10 +268,10 @@ export function settingsPage(
   d: DeviceRow,
   form: SafeHtml,
   version: number,
-  state: { saved?: "online" | "offline" | undefined; invalid?: boolean; conflict?: boolean },
+  state: { saved?: "online" | "offline" | undefined; invalid?: boolean; conflict?: { by: string; changes: Change[] } },
 ): SafeHtml {
   const banner = state.conflict
-    ? html`<p class="banner warn" role="alert">Someone else saved changes while you were editing. Yours are <strong>not saved yet</strong> — check them below and press Save again to keep them.</p>`
+    ? html`<div class="banner warn stack" role="alert"><p>${state.conflict.by} saved changes while you were editing. Yours are <strong>not saved yet</strong> — check them below and press Save again to keep them.</p><p>Their changes:</p>${changeList(state.conflict.changes)}</div>`
     : state.invalid
       ? html`<p class="banner warn" role="alert">Some values need fixing — nothing was saved.</p>`
       : state.saved === "online"
@@ -149,7 +282,7 @@ export function settingsPage(
   return layout(
     `${d.name} settings`,
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
-<h1>Settings</h1>
+<div class="row"><h1>Settings</h1><a href="/d/${d.id}/history">History</a></div>
 ${banner}
 <form method="post" action="/d/${d.id}/settings" class="stack settings" novalidate>
   <input type="hidden" name="base_version" value="${version}">
@@ -233,6 +366,42 @@ export function emulatorPage(): SafeHtml {
   <p class="muted">This tab is a device: link its pairing code under <a href="/devices/add">Add device</a>.</p>
 </div>
 <script type="module" src="/static/web/emulator/main.js"></script>`,
+    { signedIn: true },
+  );
+}
+
+export function changeList(changes: Change[]): SafeHtml {
+  if (changes.length === 0) return html`<p class="muted">No changes.</p>`;
+  return html`<ul class="changes">${changes.map(
+    (c) => html`<li><code>${c.path}</code>: <del>${c.before}</del> → <ins>${c.after}</ins></li>`,
+  )}</ul>`;
+}
+
+export type HistoryEntry = { version: number; author: string; createdAt: Date; changes: Change[]; current: boolean };
+
+/** Who changed what, when; any older version can be restored (007 R4.6). */
+export function historyPage(d: DeviceRow, entries: HistoryEntry[], restored?: number): SafeHtml {
+  return layout(
+    `${d.name} history`,
+    html`<p><a href="/d/${d.id}/settings">← Settings</a></p>
+<h1>Settings history</h1>
+${restored ? html`<p class="banner ok" role="status">Restored version ${restored} as a new version.</p>` : ""}
+${
+  entries.length === 0
+    ? html`<p class="muted">Nothing saved yet — the device runs on default settings.</p>`
+    : entries.map(
+        (e) => html`<section class="card stack">
+  <div class="row"><strong>Version ${e.version}${e.current ? " (current)" : ""}</strong>
+    <span class="muted">${e.author} · <time datetime="${e.createdAt.toISOString()}">${e.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</time></span></div>
+  ${changeList(e.changes)}
+  ${
+    e.current
+      ? ""
+      : html`<form method="post" action="/d/${d.id}/history/${e.version}/restore"><button class="secondary">Restore this version</button></form>`
+  }
+</section>`,
+      )
+}`,
     { signedIn: true },
   );
 }

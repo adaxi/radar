@@ -92,16 +92,24 @@ small Docker image.
 - **Covers:** R5
 - `status` messages update `device_status` and `devices.last_seen` (R5.1).
 - Logs stored in `device_logs`, shown newest first with a level filter; purged after 7 days (R5.2).
-- Preview: the service already has every screen as a bitmap; the device reports the
-  current screen id in `status`, and on "Refresh" the service sends a `cmd status_now`
-  and renders that screen enlarged ×4 as PNG (R5.3).
-- Offline alert: dashboard card turns red after the configured threshold (R5.4).
+- Preview: the pusher keeps the last sent version of every screen per online device; the
+  device reports the current screen id in `status` (also right after connecting), and on
+  "Refresh" the service sends a `cmd status_now`, waits up to 3 s for the answer, and
+  renders that screen ×4 as PNG without scroll offset (R5.3). Offline → placeholder image.
+- Offline alert: dashboard card turns red after `RADAR_OFFLINE_ALERT_MIN` (default 60) minutes;
+  "last seen" is set when the device disconnects (R5.4).
+- Device log timestamps before 2025 (clock not yet synced) are replaced by the arrival time.
 
 ## Commands
 - **Covers:** R6
 - Buttons: Reboot, Test pattern, Show screen ▸ (list), Setup mode (confirm dialog with the
   warning text, R6.2). Stored in `commands`; sent when online, else queued for 10 min.
 - State shown live (htmx polling every 2 s while pending): queued → sent → done/failed (R6.3).
+  No ack within 30 s → failed "The device didn't answer."; queued longer than 10 min → failed.
+- Setup mode goes through a confirmation page with the warning (R6.2).
+- History: each version shows its changes against the previous one (write-only values as
+  "•••"); restoring saves the old document again as a new version, author "<name> (restored vN)".
+  A save conflict shows the other person's changes (R4.6, R4.7).
 
 ## Screen building
 - **Covers:** R7

@@ -14,7 +14,8 @@ export type Frame =
   | { kind: "screen"; key: string; screen: StoredScreen; elapsedMs: number; stale: boolean }
   | { kind: "pairing"; key: string; code: string }
   | { kind: "status"; key: string; lines: string[] }
-  | { kind: "blank"; key: string };
+  | { kind: "blank"; key: string }
+  | { kind: "pattern"; key: string };
 
 export type FrameExtras = { brightness: number; offline: "none" | "service" | "internet" };
 
@@ -99,6 +100,16 @@ export class Panel {
         break;
       case "blank":
         break;
+      case "pattern": {
+        // Colour bars + white border: every row and colour channel visible (007 R6.1).
+        const bars = [[255, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0], [255, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 0]];
+        for (let y = 0; y < H; y++)
+          for (let x = 0; x < W; x++) {
+            const [r, g, b] = bars[Math.floor(x / (W / bars.length))] ?? [0, 0, 0];
+            this.next[y * W + x] = x === 0 || y === 0 || x === W - 1 || y === H - 1 ? WHITE : rgb565(r!, g!, b!);
+          }
+        break;
+      }
     }
   }
 

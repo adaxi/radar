@@ -3,9 +3,15 @@ import type { Config } from "../config.js";
 import { newDeviceSecret, normaliseDeviceSecret, safeEqual, sha256 } from "../crypto.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
 import type { DeviceGateway } from "../gateway/gateway.js";
+import { composeLayers, placeholder } from "../render/compose.js";
+import { encodePng } from "../render/encode.js";
+import type { ScreenPusher } from "../screens/pusher.js";
+import { COMMANDS, type CommandName, type Commands } from "../status/commands.js";
+import type { DeviceHealth, LogLevel } from "../status/health.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody } from "../settings/form.js";
 import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
+import { diffConfig } from "../settings/diff.js";
 import type { SettingsService } from "../settings/service.js";
 import type { DeviceRepo } from "../store/devices.js";
 import type { DeviceRow } from "../store/schema.js";
@@ -25,6 +31,9 @@ export type WebDeps = {
   settings: SettingsService;
   registry: ScreenTypeRegistry;
   firmware: FirmwareReleases;
+  health: DeviceHealth;
+  commands: Commands;
+  pusher: ScreenPusher;
   now?: () => number;
 };
 
@@ -49,6 +58,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const limiter = new FailureLimiter(now);
   const secure = deps.config.publicUrl.startsWith("https://");
   const configSchema = buildConfigSchema(deps.registry);
+  const alertMs = deps.config.offlineAlertMin * 60_000;
   const formSchema = toJsonSchema(configSchema);
 
   app.get<{ Params: { "*": string } }>("/static/web/*", async (req, reply) => {
@@ -173,11 +183,11 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     const scope = req.session?.scope;
     if (scope?.startsWith("device:")) return reply.redirect(`/d/${scope.slice("device:".length)}`);
     if (scope !== "admin") return toSignIn(req, reply);
-    return send(reply, views.dashboardPage(await cards(), now()));
+    return send(reply, views.dashboardPage(await cards(), now(), alertMs));
   });
 
   app.get("/partials/devices", { preHandler: requireAdmin }, async (_req, reply) =>
-    send(reply, views.deviceCards(await cards(), now())),
+    send(reply, views.deviceCards(await cards(), now(), alertMs)),
   );
 
   app.get("/devices/add", { preHandler: requireAdmin }, async (_req, reply) => send(reply, views.addDevicePage({})));
@@ -200,8 +210,83 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     },
   );
 
-  app.get<{ Params: { id: string } }>("/d/:id", { preHandler: requireDevice }, async (req, reply) =>
-    send(reply, views.devicePage(card(req.device!), now(), { admin: req.session?.scope === "admin" })),
+  app.get<{ Params: { id: string } }>("/d/:id", { preHandler: requireDevice }, async (req, reply) => {
+    const id = req.device!.id;
+    const [status, commands] = await Promise.all([deps.health.status(id), deps.commands.list(id)]);
+    return send(
+      reply,
+      views.devicePage(card(req.device!), now(), {
+        admin: req.session?.scope === "admin",
+        status,
+        commands,
+        screenIds: deps.pusher.screenIds(id),
+      }),
+    );
+  });
+
+  // ---- Live preview (007 R5.3) ------------------------------------------------------
+
+  app.get<{ Params: { id: string } }>("/d/:id/preview.png", { preHandler: requireDevice }, async (req, reply) => {
+    const id = req.device!.id;
+    const online = deps.gateway.isOnline(id);
+    const current = (await deps.health.status(id))?.status.screen;
+    const screen = online && current ? deps.pusher.screen(id, current) : undefined;
+    const canvas = screen
+      ? composeLayers(screen.layers)
+      : placeholder(!online ? ["device offline"] : current ? ["preview not available"] : ["status screen"]);
+    return reply.type("image/png").header("cache-control", "no-store").send(encodePng(canvas, 4));
+  });
+
+  app.post<{ Params: { id: string } }>("/d/:id/preview", { preHandler: requireDevice }, async (req, reply) => {
+    const id = req.device!.id;
+    if (deps.gateway.isOnline(id)) {
+      // Ask the device what it shows now; wait briefly for the answer.
+      const answer = deps.health.nextStatus(id, 3000);
+      await deps.commands.send(id, "status_now", {}, req.session!.displayName);
+      await answer;
+    }
+    if (req.headers["hx-request"]) return send(reply, views.previewImage(id, now()));
+    return reply.redirect(`/d/${id}`, 303);
+  });
+
+  // ---- Remote commands (007 R6) -------------------------------------------------------
+
+  app.post<{ Params: { id: string }; Body: { name?: string; screen?: string } }>(
+    "/d/:id/commands",
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const id = req.device!.id;
+      const name = req.body?.name as CommandName | undefined;
+      if (!name || !COMMANDS.includes(name) || name === "status_now") return send(reply, views.notFoundPage(), 400);
+      const args: Record<string, unknown> = {};
+      if (name === "show_screen") {
+        const screen = req.body?.screen ?? "";
+        if (!deps.pusher.screenIds(id).includes(screen)) return send(reply, views.notFoundPage(), 400);
+        args.screen = screen;
+      }
+      await deps.commands.send(id, name, args, req.session!.displayName);
+      if (req.headers["hx-request"]) return send(reply, views.commandList(id, await deps.commands.list(id), now()));
+      return reply.redirect(`/d/${id}#actions`, 303);
+    },
+  );
+
+  app.get<{ Params: { id: string } }>("/d/:id/partials/commands", { preHandler: requireDevice }, async (req, reply) =>
+    send(reply, views.commandList(req.device!.id, await deps.commands.list(req.device!.id), now())),
+  );
+
+  app.get<{ Params: { id: string } }>("/d/:id/setup-mode", { preHandler: requireDevice }, async (req, reply) =>
+    send(reply, views.setupModePage(req.device!)),
+  );
+
+  // ---- Logs (007 R5.2) ------------------------------------------------------------------
+
+  app.get<{ Params: { id: string }; Querystring: { level?: string } }>(
+    "/d/:id/logs",
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const level = ["e", "w", "i", "d"].includes(req.query.level ?? "") ? (req.query.level as LogLevel) : undefined;
+      return send(reply, views.logsPage(req.device!, await deps.health.logs(req.device!.id, level), level));
+    },
   );
 
   // Show-once device secret (007 R2.2, R2.5): only the hash is kept.
@@ -244,11 +329,51 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const author = req.session!.displayName;
       const result = await deps.settings.save(device.id, parsed.data as ConfigDoc, author, baseVersion);
       if (!result.ok) {
-        // Someone saved in between: keep this person's edits on screen, don't overwrite (007 R4.7).
+        // Someone saved in between: keep this person's edits on screen, show what the other
+        // person changed, don't overwrite (007 R4.7).
         const form = renderForm(formSchema, submitted);
-        return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict: true }), 409);
+        const base = await deps.settings.version(device.id, baseVersion);
+        const latest = (await deps.settings.history(device.id))[0];
+        const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };
+        return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict }), 409);
       }
       return reply.redirect(`/d/${device.id}/settings?saved=1`, 303);
+    },
+  );
+
+  // ---- Settings history (007 R4.6) ---------------------------------------------------
+
+  app.get<{ Params: { id: string }; Querystring: { restored?: string } }>(
+    "/d/:id/history",
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const versions = await deps.settings.history(req.device!.id);
+      const entries = await Promise.all(
+        versions.map(async (v, i) => ({
+          version: v.version,
+          author: v.author,
+          createdAt: v.createdAt,
+          current: i === 0,
+          changes: diffConfig(versions[i + 1]?.doc ?? (await deps.settings.version(req.device!.id, 0)), v.doc),
+        })),
+      );
+      return send(reply, views.historyPage(req.device!, entries, Number(req.query.restored) || undefined));
+    },
+  );
+
+  app.post<{ Params: { id: string; version: string } }>(
+    "/d/:id/history/:version/restore",
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const device = req.device!;
+      const version = Number(req.params.version);
+      const doc = Number.isInteger(version) ? await deps.settings.version(device.id, version) : undefined;
+      if (!doc) return send(reply, views.notFoundPage(), 404);
+      const current = await deps.settings.current(device.id);
+      // Restoring = saving an old version again, so it stays in the history too.
+      const author = `${req.session!.displayName.slice(0, 40)} (restored v${version})`;
+      await deps.settings.save(device.id, doc, author, current.version);
+      return reply.redirect(`/d/${device.id}/history?restored=${version}`, 303);
     },
   );
 

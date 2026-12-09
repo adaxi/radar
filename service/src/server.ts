@@ -10,6 +10,8 @@ import { ProviderCache } from "./providers/cache.js";
 import { ScreenPusher } from "./screens/pusher.js";
 import { createRegistry, type ScreenTypeRegistry } from "./screens/registry.js";
 import { SettingsService } from "./settings/service.js";
+import { Commands, type CommandOptions } from "./status/commands.js";
+import { DeviceHealth } from "./status/health.js";
 import { ConfigStore } from "./settings/store.js";
 import { ping, type Db } from "./store/db.js";
 import { DeviceRepo } from "./store/devices.js";
@@ -23,6 +25,7 @@ export type ServerDeps = {
   now?: () => number;
   gateway?: Partial<Omit<GatewayOptions, "devices" | "log">>;
   registry?: ScreenTypeRegistry;
+  commands?: CommandOptions;
 };
 
 export type Server = {
@@ -30,6 +33,8 @@ export type Server = {
   gateway: DeviceGateway;
   pusher: ScreenPusher;
   settings: SettingsService;
+  health: DeviceHealth;
+  commands: Commands;
 };
 
 export async function buildServer(deps: ServerDeps): Promise<Server> {
@@ -74,8 +79,27 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   });
 
   const firmware = new FirmwareReleases(db, config.dataDir, config.firmwarePublicKey);
-  registerWeb(app, { config, sessions: new SessionStore(db, now), devices, gateway, settings, registry, firmware, now });
+  const health = new DeviceHealth(db, gateway, app.log, now);
+  health.start();
+  const commands = new Commands(db, gateway, app.log, { now, ...deps.commands });
+  registerWeb(app, {
+    config,
+    sessions: new SessionStore(db, now),
+    devices,
+    gateway,
+    settings,
+    registry,
+    firmware,
+    health,
+    commands,
+    pusher,
+    now,
+  });
 
-  app.addHook("onClose", async () => pusher.stop());
-  return { app, gateway, pusher, settings };
+  app.addHook("onClose", async () => {
+    pusher.stop();
+    health.stop();
+    commands.stop();
+  });
+  return { app, gateway, pusher, settings, health, commands };
 }

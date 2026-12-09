@@ -45,7 +45,7 @@ describe("phone browser smoke test", () => {
     await page.getByRole("button", { name: "Link device" }).click();
     await expect.poll(() => page.locator("h1").textContent()).toBe("Living room");
 
-    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
     expect(await noHorizontalScroll()).toBe(true);
     await page.getByLabel("Brightness (%)").first().fill("40");
     await page.getByRole("button", { name: "Save" }).click();

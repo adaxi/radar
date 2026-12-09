@@ -5,6 +5,7 @@ import * as m0002 from "./migrations/0002_devices.js";
 import * as m0003 from "./migrations/0003_sessions.js";
 import * as m0004 from "./migrations/0004_config_versions.js";
 import * as m0005 from "./migrations/0005_firmware_releases.js";
+import * as m0006 from "./migrations/0006_status_logs_commands.js";
 
 // Migrations are listed explicitly so they ship inside the compiled bundle (007 R1.4).
 const migrations: Record<string, Migration> = {
@@ -13,6 +14,7 @@ const migrations: Record<string, Migration> = {
   "0003_sessions": m0003,
   "0004_config_versions": m0004,
   "0005_firmware_releases": m0005,
+  "0006_status_logs_commands": m0006,
 };
 
 const provider: MigrationProvider = { getMigrations: async () => migrations };
