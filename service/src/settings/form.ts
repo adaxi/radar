@@ -19,6 +19,7 @@ export type JsonSchema = {
   maxLength?: number;
   maxItems?: number;
   pattern?: string;
+  format?: string;
   writeOnly?: boolean;
   /** Custom UI from `meta({ widget })`: "timezone" (007 R4.8), "map" (007 R4.9). */
   widget?: string;
@@ -103,7 +104,8 @@ function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: 
     const saved = typeof value === "string" && value !== "";
     return html`<label for="${id}">${label(s, key)}</label><input type="password" id="${id}" name="${path}" value="" autocomplete="new-password" placeholder="${saved ? "•••••• (saved — leave empty to keep)" : ""}"${invalid}>${hint}${errorFor(path, errors)}`;
   }
-  const type = s.pattern === TIME_PATTERN ? "time" : "text";
+  // Zod `z.iso.date()` comes through as format "date" → a date picker.
+  const type = s.pattern === TIME_PATTERN ? "time" : s.format === "date" ? "date" : "text";
   const max = s.maxLength !== undefined ? html` maxlength="${s.maxLength}"` : "";
   const list = s.suggest ? html` list="dl-${s.suggest}" autocomplete="off"` : "";
   const v = typeof value === "string" ? value : "";

@@ -91,10 +91,18 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
 - **Integration:** fake provider timeline replayed at speed → expected events emitted once.
 
 ## Open questions
-- [ ] Optional schedule provider: OK to register a free-tier key (e.g. AeroDataBox via
-      RapidAPI) for departure/arrival times, or leave times out?
+- [ ] Optional schedule provider (e.g. AeroDataBox free tier) for departure/arrival times:
+      not decided, so not built. Without it the window opens at 00:00 local on the date,
+      and the screen shows an ETA computed from remaining distance and ground speed.
 
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-09 — As built: followed flights live in the `followed` screen type's settings (max 3);
+  per-flight state (phase, last sighting, events) in table `followed_state`; when a flight
+  expires the service saves a new settings version without it, author "radar (SN2093 is over)".
+  The followed screen has a magenta left edge and magenta flight number instead of a ★ (no
+  star glyph). Event screens stay available 5 min and play once (rotation `eventsDone`).
+  Position polls are shared per callsign every 25 s. `lead_h` is dropped until a schedule
+  source exists.
 - 2026-12-09 — Sources updated after verification: adsb.fi callsign endpoint; multi-ICAO airlines.

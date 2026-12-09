@@ -117,7 +117,9 @@ export const flightsScreen: ScreenType<typeof settings> = {
   async build(ctx) {
     const { lat, lon } = ctx.general.location;
     const { at, aircraft } = await ctx.providers.adsb.near(lat, lon, ctx.settings.radius_km, ctx.settings.poll_s * 1000);
-    const shown = overhead(aircraft, lat, lon, ctx.settings);
+    // A followed flight overhead is shown once, as the followed screen (006 R3.3).
+    const followed = new Set(ctx.providers.followed.callsigns(ctx.deviceId));
+    const shown = overhead(aircraft, lat, lon, ctx.settings).filter((s) => !s.aircraft.callsign || !followed.has(s.aircraft.callsign));
     const screens: Screen[] = [];
     for (const { aircraft: a } of shown) {
       const ttlMs = at - a.seenS * 1000 + FRESH_FOR_MS - ctx.now;

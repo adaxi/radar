@@ -79,6 +79,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   });
   // Feeds the pusher each device's saved settings (007 R4).
   const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices);
+  providers.followed.onExpired = (deviceId, entry) => settings.removeFollowed(deviceId, entry);
 
   // Liveness + DB check for monitoring and orchestration (007 R1.5).
   app.get("/healthz", async (_req, reply) => {
@@ -107,6 +108,11 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     commands,
     pusher,
     assets,
+    unknownFlights: async (flightNos) => {
+      const unknown: string[] = [];
+      for (const fn of flightNos) if (!(await providers.followed.resolve(fn).catch(() => null))?.route) unknown.push(fn);
+      return unknown;
+    },
     suggestions: () => ({
       coins: providers.crypto.suggestions().map((c) => ({ value: c.id, label: `${c.name} (${c.symbol.toUpperCase()})` })),
     }),

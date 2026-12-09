@@ -159,6 +159,26 @@ export class AdsbClient {
     return body.ac ?? body.aircraft ?? [];
   }
 
+  /**
+   * The aircraft flying with this callsign right now, or null when none is (006 R5;
+   * per-callsign only, never a worldwide download, 006 NFR2).
+   */
+  async byCallsign(callsign: string): Promise<Aircraft | null> {
+    const cs = encodeURIComponent(callsign.trim().toUpperCase());
+    let body: { ac?: Raw[]; aircraft?: Raw[] };
+    try {
+      const slot = Math.max(this.now(), this.nextPrimarySlot);
+      this.nextPrimarySlot = slot + 1100;
+      if (slot > this.now()) await this.sleep(slot - this.now());
+      body = await this.http.json(`${this.primaryUrl}/v2/callsign/${cs}`);
+    } catch {
+      const headers: Record<string, string> = this.opts.adsblolKey ? { "x-api-key": this.opts.adsblolKey } : {};
+      body = await this.http.json(`${this.fallbackUrl}/v2/callsign/${cs}`, headers);
+    }
+    const all = parseAll(body.ac ?? body.aircraft ?? []);
+    return all.sort((a, b) => a.seenS - b.seenS)[0] ?? null;
+  }
+
   /** A recent answer whose circle contains this one. */
   private covering(lat: number, lon: number, radiusKm: number, maxAgeMs: number, fallbackOnly: boolean): Query | undefined {
     return this.recent.find(

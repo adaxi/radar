@@ -28,6 +28,8 @@ export function untilMidnight(now: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now;
 }
 
+export type Airline = { name: string; icao: string; iata: string | undefined };
+
 export class AdsbDb {
   constructor(
     private readonly http: Http,
@@ -35,6 +37,24 @@ export class AdsbDb {
     private readonly now: () => number = Date.now,
     private readonly baseUrl = "https://api.adsbdb.com",
   ) {}
+
+  /** Airlines with this IATA or ICAO code; `SN` can map to several ICAO codes (specs/sources.md). */
+  airlines(code: string): Promise<Airline[]> {
+    const c = code.trim().toUpperCase();
+    return this.cache.get("adsbdb-airline", c, 7 * 24 * 3600_000, async () => {
+      const body = await this.http
+        .json<{ response: { name: string; icao: string; iata?: string | null }[] | string }>(
+          `${this.baseUrl}/v0/airline/${encodeURIComponent(c)}`,
+        )
+        .catch((err: { status?: number }) => {
+          if (err.status === 404) return { response: [] };
+          throw err;
+        });
+      return Array.isArray(body.response)
+        ? body.response.map((a) => ({ name: a.name, icao: a.icao, iata: a.iata ?? undefined }))
+        : [];
+    });
+  }
 
   /** Route for a callsign, or null when adsbdb doesn't know it (also cached). */
   route(callsign: string): Promise<Route | null> {

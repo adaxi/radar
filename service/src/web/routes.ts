@@ -39,6 +39,8 @@ export type WebDeps = {
   pusher: ScreenPusher;
   assets: AssetStore;
   suggestions?: () => Suggestions;
+  /** Followed flight numbers that can't be found yet (006 R1.4). */
+  unknownFlights?: (flightNos: string[]) => Promise<string[]>;
   now?: () => number;
 };
 
@@ -317,13 +319,17 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   // ---- Settings (007 R4) -----------------------------------------------------------
 
-  app.get<{ Params: { id: string }; Querystring: { saved?: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { saved?: string; notfound?: string } }>(
     "/d/:id/settings",
     { preHandler: requireDevice },
     async (req, reply) => {
       const { version, doc } = await deps.settings.current(req.device!.id);
       const saved = req.query.saved === "1" ? (deps.gateway.isOnline(req.device!.id) ? "online" : "offline") : undefined;
-      return send(reply, views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest(), lockedFor(req.device!)), version, { saved }));
+      const notFound = (req.query.notfound ?? "").split(",").filter((f) => /^[A-Z0-9]{3,9}$/.test(f));
+      return send(
+        reply,
+        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest(), lockedFor(req.device!)), version, { saved, notFound }),
+      );
     },
   );
 
@@ -362,7 +368,11 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };
         return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict }), 409);
       }
-      return reply.redirect(`/d/${device.id}/settings?saved=1`, 303);
+      // Saved either way; flights that can't be found yet only get a warning (006 R1.4).
+      const followed = ((parsed.data as ConfigDoc).screens.followed?.settings as { flights?: { flight_no: string }[] } | undefined)?.flights ?? [];
+      const unknown = followed.length ? ((await deps.unknownFlights?.(followed.map((f) => f.flight_no))) ?? []) : [];
+      const warn = unknown.length ? `&notfound=${encodeURIComponent(unknown.join(","))}` : "";
+      return reply.redirect(`/d/${device.id}/settings?saved=1${warn}`, 303);
     },
   );
 

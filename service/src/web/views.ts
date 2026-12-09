@@ -268,8 +268,16 @@ export function settingsPage(
   d: DeviceRow,
   form: SafeHtml,
   version: number,
-  state: { saved?: "online" | "offline" | undefined; invalid?: boolean; conflict?: { by: string; changes: Change[] } },
+  state: {
+    saved?: "online" | "offline" | undefined;
+    invalid?: boolean;
+    conflict?: { by: string; changes: Change[] };
+    notFound?: string[];
+  },
 ): SafeHtml {
+  const notFound = state.notFound?.length
+    ? html`<p class="banner warn" role="status">Not found yet: <strong>${state.notFound.join(", ")}</strong>. It's saved — flight data often appears only close to departure, so radar keeps looking.</p>`
+    : "";
   const banner = state.conflict
     ? html`<div class="banner warn stack" role="alert"><p>${state.conflict.by} saved changes while you were editing. Yours are <strong>not saved yet</strong> — check them below and press Save again to keep them.</p><p>Their changes:</p>${changeList(state.conflict.changes)}</div>`
     : state.invalid
@@ -283,7 +291,7 @@ export function settingsPage(
     `${d.name} settings`,
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
 <div class="row"><h1>Settings</h1><a href="/d/${d.id}/history">History</a></div>
-${banner}
+${banner}${notFound}
 <form method="post" action="/d/${d.id}/settings" class="stack settings" novalidate>
   <input type="hidden" name="base_version" value="${version}">
   ${form}

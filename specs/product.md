@@ -99,13 +99,13 @@ Consequences:
 | ID  | Feature | Spec | Status |
 |-----|---------|------|--------|
 | 001 | Display & screen rotation | `features/001-display-rotation/` | Spec approved · in progress |
-| 002 | Flight info | `features/002-flights/` | Spec approved · in progress |
-| 003 | Weather | `features/003-weather/` | Spec approved · not started |
-| 004 | Crypto prices | `features/004-crypto/` | Spec approved · in progress |
+| 002 | Flight info | `features/002-flights/` | Service done · firmware pending |
+| 003 | Weather | `features/003-weather/` | Service done · firmware pending |
+| 004 | Crypto prices | `features/004-crypto/` | Service done · firmware pending |
 | 005 | Device setup & connectivity | `features/005-device-connectivity/` | Spec approved · not started |
-| 006 | Followed flight | `features/006-followed-flight/` | Spec approved · in progress |
-| 007 | radar service (remote management) | `features/007-radar-service/` | Spec approved · in progress |
-| 008 | Remote updates & new screens | `features/008-remote-updates/` | Spec approved · not started |
+| 006 | Followed flight | `features/006-followed-flight/` | Service done · firmware pending |
+| 007 | radar service (remote management) | `features/007-radar-service/` | Done |
+| 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · OTA needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
 
 ## Open questions

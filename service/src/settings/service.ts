@@ -51,6 +51,20 @@ export class SettingsService {
     return result;
   }
 
+  /** Drops a followed flight that's over from the settings (006 R4.4), as a new version. */
+  async removeFollowed(deviceId: string, entry: { flight_no: string; date: string }): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { version, doc } = await this.current(deviceId);
+      const screen = doc.screens.followed;
+      const settings = screen?.settings as { flights?: { flight_no: string; date: string }[] } | undefined;
+      const flights = settings?.flights ?? [];
+      const kept = flights.filter((f) => !(f.flight_no === entry.flight_no && f.date === entry.date));
+      if (!screen || kept.length === flights.length) return;
+      const next: ConfigDoc = { ...doc, screens: { ...doc.screens, followed: { ...screen, settings: { ...settings, flights: kept } } } };
+      if ((await this.save(deviceId, next, `radar (${entry.flight_no} is over)`, version)).ok) return;
+    }
+  }
+
   private async sendConfig(deviceId: string): Promise<void> {
     const { version, doc } = await this.current(deviceId);
     this.gateway.send(deviceId, { type: "config", version, doc: deviceConfig(doc, this.registry) });

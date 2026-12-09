@@ -94,6 +94,14 @@ export interface AssetsTable {
 }
 export type AssetRow = Selectable<AssetsTable>;
 
+export interface FollowedStateTable {
+  device_id: string;
+  flight_key: string;
+  callsign: string | null;
+  state: string;
+  updated_at: Date;
+}
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
@@ -104,4 +112,5 @@ export interface Database {
   device_logs: DeviceLogsTable;
   commands: CommandsTable;
   assets: AssetsTable;
+  followed_state: FollowedStateTable;
 }

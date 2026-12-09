@@ -1,6 +1,7 @@
 import type { Providers } from "../providers/index.js";
 import { createCryptoScreen } from "./crypto.js";
 import { flightsScreen } from "./flights.js";
+import { followedScreen } from "./followed.js";
 import { helloScreen } from "./hello.js";
 import { weatherScreen } from "./weather.js";
 import type { ScreenType } from "./types.js";
@@ -9,7 +10,7 @@ export type ScreenTypeRegistry = ReadonlyMap<string, ScreenType>;
 
 /** The built-in screen types, in default rotation order. */
 export function defaultTypes(providers?: Pick<Providers, "crypto">): ScreenType[] {
-  return [flightsScreen as ScreenType, weatherScreen as ScreenType, createCryptoScreen(providers?.crypto), helloScreen as ScreenType];
+  return [flightsScreen as ScreenType, followedScreen as ScreenType, weatherScreen as ScreenType, createCryptoScreen(providers?.crypto), helloScreen as ScreenType];
 }
 
 /** All screen types the service knows. A new type = one import here (008 R4.1). */

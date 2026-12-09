@@ -1,5 +1,6 @@
 import { AssetStore } from "../assets/store.js";
 import type { Config } from "../config.js";
+import { FollowedTracker } from "../followed/tracker.js";
 import type { RgbaImage } from "../render/canvas.js";
 import type { AssetKind } from "../store/schema.js";
 import type { Db } from "../store/db.js";
@@ -18,6 +19,7 @@ export type Providers = {
   crypto: CoinGecko;
   adsb: AdsbClient;
   routes: AdsbDb;
+  followed: FollowedTracker;
   logos: LogoSource;
 };
 
@@ -41,13 +43,16 @@ export type ProviderDeps = {
 export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, logos, sleep }: ProviderDeps): Providers {
   const cache = new ProviderCache(db, now);
   const http = new Http(fetchImpl);
+  const adsb = new AdsbClient(http, { now, adsblolKey: config?.adsblolKey, ...(sleep ? { sleep } : {}) });
+  const routes = new AdsbDb(http, cache, now);
   return {
     cache,
     http,
     weather: new OpenMeteo(http, cache, now),
     crypto: new CoinGecko(http, now, config?.coingeckoKey),
-    adsb: new AdsbClient(http, { now, adsblolKey: config?.adsblolKey, ...(sleep ? { sleep } : {}) }),
-    routes: new AdsbDb(http, cache, now),
+    adsb,
+    routes,
+    followed: new FollowedTracker(adsb, routes, cache, db, now),
     logos: logos ?? (db && config ? new AssetStore(db, http, config.dataDir, now) : NO_LOGOS),
   };
 }
