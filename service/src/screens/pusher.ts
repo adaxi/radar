@@ -5,6 +5,7 @@ import type { LayerMeta, ScreenMeta } from "../protocol/messages.js";
 import { createProviders, type Providers } from "../providers/index.js";
 import { GeneralSettings, type ConfigDoc } from "../settings/schema.js";
 import { encodeLayer } from "../render/encode.js";
+import { maxBrightness } from "../render/power.js";
 import type { ScreenTypeRegistry } from "./registry.js";
 import { blockedReason } from "./gating.js";
 import type { Screen, ScreenType } from "./types.js";
@@ -153,8 +154,11 @@ export class ScreenPusher {
     if (blockedReason(type, state.device.fw, state.device.caps)) return;
     let screens: Screen[];
     let durationMs: number;
+    let maxAmps: number;
     try {
       durationMs = await this.source.durationMs(deviceId, type.id);
+      const general = await this.source.general(deviceId);
+      maxAmps = general.max_current_a;
       const settings = type.settings.parse(await this.source.settings(deviceId, type.id));
       screens = await type.build({
         deviceId,
@@ -162,7 +166,7 @@ export class ScreenPusher {
         fw: state.device.fw,
         caps: state.device.caps,
         settings,
-        general: await this.source.general(deviceId),
+        general,
         now: this.now(),
         providers: this.providers,
       });
@@ -176,7 +180,7 @@ export class ScreenPusher {
     const playlistChanged = (state.byType.get(type.id) ?? []).join() !== ids.join();
     state.byType.set(type.id, ids);
     for (const s of screens) {
-      const enc = this.encode({ durationMs, ...s });
+      const enc = this.encode({ durationMs, ...s }, maxAmps);
       const last = state.sent.get(s.id);
       // Unchanged content isn't resent (007 R7.3) — unless the copy on the device is past
       // half its lifetime, so fresh-but-identical data doesn't expire there.
@@ -204,7 +208,7 @@ export class ScreenPusher {
     return state.order.flatMap((t) => state.byType.get(t) ?? []);
   }
 
-  private encode(s: Screen): Encoded {
+  private encode(s: Screen, maxAmps: number): Encoded {
     const payloads = s.layers.map((l) => encodeLayer(l.canvas));
     const layers: LayerMeta[] = s.layers.map((l, i) => ({
       x: l.x,
@@ -215,7 +219,9 @@ export class ScreenPusher {
       ...(l.scroll ? { scroll: l.scroll } : {}),
     }));
     const binary = Buffer.concat(payloads);
-    const stable = { id: s.id, class: s.class, wp: s.withPriority, d: s.durationMs, st: s.staleStyle, layers };
+    // Highest brightness that keeps this screen within the power supply (001 NFR1).
+    const cap = maxBrightness(s.layers, maxAmps);
+    const stable = { id: s.id, class: s.class, wp: s.withPriority, d: s.durationMs, st: s.staleStyle, cap, layers };
     // Hash content, not expiry: a rebuilt identical screen is not resent.
     const hash = createHash("sha1").update(JSON.stringify(stable)).update(binary).digest("hex");
     const meta: ScreenMeta = {
@@ -225,6 +231,7 @@ export class ScreenPusher {
       duration_ms: s.durationMs ?? 10_000,
       expires_at: this.now() + s.ttlMs,
       stale_style: s.staleStyle ?? false,
+      max_brightness: cap,
       layers,
     };
     return { meta, binary, hash };

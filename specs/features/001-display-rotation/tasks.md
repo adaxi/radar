@@ -60,6 +60,10 @@ Design: ./design.md (Approved)
   - Depends on: T3, 005/T6
   - Do: brightness mapping with gamma; night window incl. crossing midnight; panel off;
     per-screen `max_brightness` from service (service side: current estimate in render).
+  - Progress 2026-12-10: service half done — every screen carries `max_brightness` from
+    `service/src/render/power.ts` (tested in `test/render/power.test.ts`). The constants
+    (8 A full white, 0.4 A idle) are guesses to replace with measurements from this task's
+    hardware check. **Remaining:** firmware brightness/night logic and the measurement.
   - Verify: `firmware/test/test_night` (native); `service/test/render/current.test.ts`;
     hardware: all-white screen at max brightness draws ≤ `max_current_a` (USB meter / clamp).
 

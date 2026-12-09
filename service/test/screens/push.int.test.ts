@@ -66,7 +66,7 @@ describe("screen push", () => {
     expect(d.playlist).toEqual(["hello", "counter:0", "counter:1"]);
     expect(d.messages.filter((m) => m.type === "playlist")).toHaveLength(1); // one full sync
     const hello = await d.waitFor("screen.put", (m) => m.screen.id === "hello");
-    expect(hello.screen).toMatchObject({ class: "normal", duration_ms: 10_000, layers: [{ w: 128, h: 64 }] });
+    expect(hello.screen).toMatchObject({ class: "normal", duration_ms: 10_000, max_brightness: 100, layers: [{ w: 128, h: 64 }] });
     expect(hello.screen.expires_at).toBeGreaterThan(Date.now());
     // Pixels survive the trip: the counter bar is 42 px of blue on row 0.
     await d.waitFor("screen.put", (m) => m.screen.id === "counter:0");
