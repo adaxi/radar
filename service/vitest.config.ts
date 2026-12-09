@@ -17,6 +17,9 @@ export default defineConfig({
           include: ["test/**/*.int.test.ts"],
           globalSetup: ["test/build-web.ts"],
           testTimeout: 120_000,
+          // On CI, Docker creating networks for parallel MySQL containers can make Chromium
+          // abort a page load with ERR_NETWORK_CHANGED; one retry absorbs that.
+          retry: process.env.CI ? 1 : 0,
           hookTimeout: 180_000,
         },
       },
