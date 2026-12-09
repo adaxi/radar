@@ -122,13 +122,14 @@ export class ScreenPusher {
   }
 
   private async buildAll(state: DeviceState): Promise<void> {
+    // Compare against the playlist as it was before this rebuild changes the order.
+    const before = this.playlist(state).join();
     // Types the firmware can't show are never sent (008 R4.3).
     state.order = (await this.source.enabledTypes(state.device.deviceId, this.opts.registry)).filter((id) => {
       const type = this.opts.registry.get(id);
       return type && !blockedReason(type, state.device.fw, state.device.caps);
     });
     const enabled = new Set(state.order);
-    const before = this.playlist(state).join();
     // Types that got disabled: delete their screens (007 R7.2).
     for (const [typeId, ids] of state.byType) {
       if (enabled.has(typeId)) continue;

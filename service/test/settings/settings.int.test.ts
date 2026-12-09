@@ -85,6 +85,16 @@ describe("settings and device secrets", () => {
     d.close();
   });
 
+  it("turning a screen off removes it from the device's playlist and store", async () => {
+    const { d, id } = await pair("200000000008", "Toggle");
+    await d.waitFor("playlist", (m) => m.ids.includes("hello"));
+    const res = await post(`/d/${id}/settings`, await formFor(id, admin, { "screens.hello.enabled": "false" }), admin);
+    expect(res.statusCode).toBe(303);
+    await d.waitFor("playlist", (m) => !m.ids.includes("hello"));
+    await d.waitFor("screen.del", (m) => m.id === "hello");
+    d.close();
+  });
+
   it("rejects invalid values with field messages and saves nothing (R4.3)", async () => {
     const { d, id } = await pair("200000000003", "Office");
     const body = await formFor(id, admin, { "general.brightness": "150", "general.timezone": "Mars/Olympus" });
