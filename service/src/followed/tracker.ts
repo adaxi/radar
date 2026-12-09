@@ -58,7 +58,9 @@ export class FollowedTracker {
     const fn = flightNo.trim().toUpperCase();
     let p = this.resolving.get(fn);
     if (!p) {
-      p = this.doResolve(fn).finally(() => setTimeout(() => this.resolving.delete(fn), 3600_000).unref());
+      // Keep a good answer an hour; retry sooner when the route was missing (adsbdb may be down).
+      p = this.doResolve(fn);
+      void p.then((r) => setTimeout(() => this.resolving.delete(fn), r?.route ? 3600_000 : 5 * 60_000).unref());
       this.resolving.set(fn, p);
     }
     return p;
@@ -97,9 +99,9 @@ export class FollowedTracker {
     for (const entry of follows) {
       const key = flightKey(entry);
       const e = await this.load(deviceId, key);
-      if (!e.callsign) {
+      if (!e.callsign || !e.route) {
         const r = await this.resolve(entry.flight_no);
-        e.callsign = r?.callsign;
+        e.callsign = r?.callsign ?? e.callsign;
         e.route = r?.route ?? null;
       }
       const start = localMidnight(entry.date, timeZone);
