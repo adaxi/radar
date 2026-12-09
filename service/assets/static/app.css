@@ -133,3 +133,29 @@ a.button.secondary { background: transparent; color: var(--accent); border: 1px 
 .asset img { background: #000; border-radius: 4px; object-fit: contain; }
 .asset-missing { width: 48px; height: 48px; display: grid; place-items: center; font-size: 0.75rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; }
 small.locked { color: var(--accent); }
+/* In-place lists (007 R4.11) */
+.list-field { display: grid; gap: 6px; }
+.list-label { font-weight: 600; }
+.list { display: grid; gap: 8px; }
+.list-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.list-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px;
+  padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+}
+.list-fields { flex: 1 1 9rem; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.list-fields .field { flex: 1 1 8rem; min-width: 0; }
+.list-fields .field > label { font-size: 0.8125rem; font-weight: 600; }
+.list-row.single .field > label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.list-row.single { align-items: center; }
+.list-tools { display: flex; gap: 4px; }
+button.icon {
+  width: 36px; height: 40px; padding: 0; border-radius: 8px; font-size: 1.1rem; line-height: 1;
+  background: transparent; color: var(--text); border: 1px solid var(--line);
+}
+button.icon:disabled { opacity: 0.3; cursor: default; }
+button.icon[data-act="remove"]:hover { color: var(--error); border-color: var(--error); }
+.list-add { justify-self: start; }
+.list-add[disabled] { opacity: 0.5; }
+.list-row.single .list-fields { flex-wrap: nowrap; }

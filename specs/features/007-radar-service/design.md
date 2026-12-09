@@ -74,6 +74,15 @@ small Docker image.
 - Forms are generated from the Zod schema through `z.toJSONSchema()`; field names are dotted
   paths. Screen types carry a `title` for their section. A saved document is re-parsed
   through today's schema on load, so new screen types get defaults (008 R4.2).
+- **Lists (R4.11):** arrays of objects render as an ordered list of compact rows (fields
+  side by side, no legend) with ↑ ↓ ✕ buttons, plus an "Add …" button (label from
+  `meta({ addLabel })`). A small script (`web-client/lists.ts`) adds rows from a
+  `<template>`, moves and removes them, and renumbers field names (`coins.0.id`, …) so
+  the saved order is the order on screen. Without JavaScript the page still works: one
+  blank row to add, a Remove checkbox per row.
+- **Allowed values (R4.12):** fields with `meta({ suggest })` get an `<input list>` whose
+  `<datalist>` holds the values with readable labels ("Bitcoin (BTC)"). The coin list is
+  fetched again whenever it's missing (e.g. CoinGecko was down at start-up).
 - Static files are served under content-hash URLs (`/static/app.css?v=…`) with a long cache.
 - **Time zone (R4.8):** the schema marks the field with `meta({ widget: "timezone" })`; the
   form renders a `<select>` of `Intl.supportedValuesOf("timeZone")` grouped by region

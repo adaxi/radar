@@ -63,7 +63,7 @@ export function createCryptoScreen(index?: CoinIndex): ScreenType {
       )
       .max(30)
       .default([{ id: "bitcoin" }, { id: "ethereum" }, { id: "solana" }])
-      .meta({ title: "Coins", description: "In this order, 3 per screen" }),
+      .meta({ title: "Coins", description: "In this order, 3 per screen", addLabel: "Add coin" }),
     fiat: z.enum(FIATS).default("eur").meta({ title: "Currency" }),
     refresh_min: z.number().int().min(2).max(60).default(5).meta({ title: "Refresh every (minutes)" }),
   });

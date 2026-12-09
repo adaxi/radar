@@ -25,6 +25,10 @@ export type JsonSchema = {
   widget?: string;
   /** Autocomplete list name, from `meta({ suggest })`; filled by `renderForm`'s suggestions. */
   suggest?: string;
+  /** Label of a list's add button, from `meta({ addLabel })` (007 R4.11). */
+  addLabel?: string;
+  /** Render an object's fields inline, without a box of its own. */
+  flatten?: boolean;
 };
 
 export type Suggestions = Record<string, { value: string; label: string }[]>;
@@ -119,7 +123,7 @@ function node(s: JsonSchema, path: string, key: string, value: unknown, errors: 
     const inner = props.map(([k, child]) =>
       node(child, path ? `${path}.${k}` : k, k, get(value, k), errors, !(s.required ?? []).includes(k), depth + 1),
     );
-    if (depth === 0) return html`${inner}`;
+    if (depth === 0 || s.flatten) return html`${inner}`;
     if (s.widget === "map") {
       // Progressive enhancement: the inputs work alone; /static/web/web-client/map.js adds the map (007 R4.9, R4.10).
       return html`<fieldset class="stack"><legend>${label(s, key)}</legend><div class="map" data-map-for="${path}" hidden></div><p class="muted map-hint" hidden>Click the map or drag the marker to set the location.</p>${inner}</fieldset>`;
@@ -130,25 +134,45 @@ function node(s: JsonSchema, path: string, key: string, value: unknown, errors: 
   }
   if (s.type === "array" && s.items?.type === "object") {
     const items = Array.isArray(value) ? value : [];
-    const rows = items.map((item, i) => arrayRow(s.items!, `${path}.${i}`, item, errors, `${label(s, key)} ${i + 1}`, true));
-    const canAdd = s.maxItems === undefined || items.length < s.maxItems;
-    const add = canAdd ? arrayRow(s.items, `${path}.${items.length}`, undefined, errors, "Add another", false) : "";
-    const body = html`${s.description ? html`<p class="muted">${s.description}</p>` : ""}${errorFor(path, errors)}${rows}${add}`;
+    const body = listEditor(s, path, key, items, errors);
     return depth === 1
       ? html`<section class="card stack" id="${fid(path)}"><h2>${label(s, key)}</h2>${body}</section>`
-      : html`<fieldset class="stack"><legend>${label(s, key)}</legend>${body}</fieldset>`;
+      : html`<div class="list-field"><span class="list-label" id="${fid(path)}-label">${label(s, key)}</span>${body}</div>`;
   }
   return html`<div class="field">${leaf(s, path, key, value, errors, optional)}</div>`;
 }
 
-function arrayRow(s: JsonSchema, path: string, item: unknown, errors: FieldErrors, legend: string, removable: boolean): SafeHtml {
+/**
+ * A list edited in place (007 R4.11): compact rows with move/remove buttons and an add
+ * button, driven by /static/web/web-client/lists.js. Without JavaScript there is one blank
+ * row to fill in and a Remove checkbox per row, so the form still works.
+ */
+function listEditor(s: JsonSchema, path: string, key: string, items: unknown[], errors: FieldErrors): SafeHtml {
+  const item = s.items!;
+  const single = Object.keys(item.properties ?? {}).length === 1;
+  const rows = items.map((it, i) => listRow(item, `${path}.${i}`, it, errors, single, false));
+  const canAdd = s.maxItems === undefined || items.length < s.maxItems;
+  const blank = canAdd ? listRow(item, `${path}.${items.length}`, undefined, errors, single, true) : "";
+  const addLabel = s.addLabel ?? `Add ${label(s, key).toLowerCase()}`;
+  return html`<div class="list" data-list="${path}" data-max="${s.maxItems ?? ""}">
+${s.description ? html`<p class="muted">${s.description}</p>` : ""}${errorFor(path, errors)}
+<ol class="list-rows" aria-labelledby="${fid(path)}-label">${rows}${blank}</ol>
+<template>${listRow(item, `${path}.__i__`, undefined, {}, single, true)}</template>
+<button type="button" class="secondary list-add" hidden>+ ${addLabel}</button>
+</div>`;
+}
+
+function listRow(s: JsonSchema, path: string, item: unknown, errors: FieldErrors, single: boolean, blank: boolean): SafeHtml {
   const fields = Object.entries(s.properties ?? {}).map(([k, child]) =>
     node(child, `${path}.${k}`, k, get(item, k), errors, true, 3),
   );
-  const remove = removable
-    ? html`<label class="check"><input type="checkbox" name="${path}._remove" value="true"> Remove</label>`
-    : "";
-  return html`<fieldset class="stack row-item"><legend>${legend}</legend>${fields}${remove}</fieldset>`;
+  const remove = blank
+    ? ""
+    : html`<label class="check list-nojs"><input type="checkbox" name="${path}._remove" value="true"> Remove</label>`;
+  return html`<li class="list-row${single ? " single" : ""}${blank ? " list-new" : ""}">
+<div class="list-fields">${fields}</div>${remove}
+<span class="list-tools" hidden><button type="button" class="icon" data-act="up" aria-label="Move up">↑</button><button type="button" class="icon" data-act="down" aria-label="Move down">↓</button><button type="button" class="icon" data-act="remove" aria-label="Remove">✕</button></span>
+</li>`;
 }
 
 export function renderForm(

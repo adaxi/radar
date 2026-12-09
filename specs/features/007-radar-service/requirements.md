@@ -79,6 +79,8 @@ web page, so that I never need physical access to it.
 8. The time zone SHALL be chosen from a dropdown of all IANA time zones (e.g. `Europe/Brussels`), searchable by typing, with the current zone preselected.
 9. The location SHALL be selectable on a map: clicking or dragging a marker sets latitude and longitude, and the map shows the flight watch radius around it. The latitude/longitude fields SHALL stay editable for exact values.
 10. IF the map can't load (e.g. map tiles unreachable), THEN the latitude/longitude fields SHALL still work on their own.
+11. Lists in the settings (coins, Wi-Fi networks, followed flights) SHALL be edited in place: entries can be added, removed and reordered as often as needed, and one Save stores them all. Each entry is a compact row without a numbered title.
+12. WHERE a field has a known set of allowed values (e.g. coins), the service SHALL offer them as a searchable list.
 
 ### R5 — Device status
 **User story:** As the owner, I want to see how the device is doing, so that I can spot and
@@ -122,3 +124,4 @@ fix common problems remotely.
 - 2026-12-09 — Accounts replaced by admin + per-device shared secrets (R2); several devices (R3); service builds screens (R7); any user may trigger setup mode.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Owner request: time zone dropdown (R4.8), map location picker (R4.9, R4.10). Approved by owner.
+- 2026-12-09 — Owner request: in-place list editing (R4.11) and lists of allowed values (R4.12). Approved by owner.

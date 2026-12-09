@@ -301,7 +301,8 @@ ${banner}${notFound}
       signedIn: true,
       head: html`<link rel="stylesheet" href="${assetUrl("leaflet.css")}">
 <script src="${assetUrl("leaflet.js")}" defer></script>
-<script type="module" src="/static/web/web-client/map.js"></script>`,
+<script type="module" src="/static/web/web-client/map.js"></script>
+<script type="module" src="/static/web/web-client/lists.js"></script>`,
     },
   );
 }

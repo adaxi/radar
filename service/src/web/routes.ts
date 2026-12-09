@@ -38,7 +38,7 @@ export type WebDeps = {
   commands: Commands;
   pusher: ScreenPusher;
   assets: AssetStore;
-  suggestions?: () => Suggestions;
+  suggestions?: () => Promise<Suggestions>;
   /** Followed flight numbers that can't be found yet (006 R1.4). */
   unknownFlights?: (flightNos: string[]) => Promise<string[]>;
   now?: () => number;
@@ -66,7 +66,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const secure = deps.config.publicUrl.startsWith("https://");
   const configSchema = buildConfigSchema(deps.registry);
   const alertMs = deps.config.offlineAlertMin * 60_000;
-  const suggest = () => deps.suggestions?.() ?? {};
+  const suggest = async (): Promise<Suggestions> => (await deps.suggestions?.()) ?? {};
   /** Screen toggles this device's firmware can't use (008 R4.3). */
   const lockedFor = (d: DeviceRow) => {
     const caps = deps.gateway.connected(d.id)?.caps;
@@ -328,7 +328,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const notFound = (req.query.notfound ?? "").split(",").filter((f) => /^[A-Z0-9]{3,9}$/.test(f));
       return send(
         reply,
-        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest(), lockedFor(req.device!)), version, { saved, notFound }),
+        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, await suggest(), lockedFor(req.device!)), version, { saved, notFound }),
       );
     },
   );
@@ -354,7 +354,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       }
       if (!parsed.success || Object.keys(errors).length) {
         // Nothing is saved; the form comes back with field-level messages (007 R4.3).
-        const form = renderForm(formSchema, submitted, errors, suggest(), locked);
+        const form = renderForm(formSchema, submitted, errors, await suggest(), locked);
         return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }), 400);
       }
       const author = req.session!.displayName;
@@ -362,7 +362,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!result.ok) {
         // Someone saved in between: keep this person's edits on screen, show what the other
         // person changed, don't overwrite (007 R4.7).
-        const form = renderForm(formSchema, submitted, {}, suggest(), locked);
+        const form = renderForm(formSchema, submitted, {}, await suggest(), locked);
         const base = await deps.settings.version(device.id, baseVersion);
         const latest = (await deps.settings.history(device.id))[0];
         const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };

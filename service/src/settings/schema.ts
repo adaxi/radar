@@ -83,7 +83,7 @@ function screenEntry(typeSettings: z.ZodType, enabled: boolean, position: number
         .max(120)
         .optional()
         .meta({ title: "Seconds on screen", description: "Empty = the rotation default" }),
-      settings: typeSettings.prefault({}).meta({ title: "Options" }),
+      settings: typeSettings.prefault({}).meta({ title: "Options", flatten: true }),
     })
     .prefault({});
 }
@@ -100,7 +100,7 @@ export function buildConfigSchema(registry: ScreenTypeRegistry) {
       .array(WifiNetwork)
       .max(8)
       .default([])
-      .meta({ title: "Wi-Fi networks", description: "The device tries these, strongest first" }),
+      .meta({ title: "Wi-Fi networks", description: "The device tries these, strongest first", addLabel: "Add network" }),
   });
 }
 

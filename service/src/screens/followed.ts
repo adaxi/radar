@@ -24,7 +24,7 @@ const settings = z.object({
     )
     .max(3, "At most 3 flights at a time") // 006 R1.3
     .default([])
-    .meta({ title: "Flights to follow", description: "Removed automatically an hour after landing" }),
+    .meta({ title: "Flights to follow", description: "Removed automatically an hour after landing", addLabel: "Add flight" }),
   linger_after_landing_min: z.number().int().min(10).max(600).default(60).meta({ title: "Keep showing after landing (minutes)" }),
   event_s: z.number().int().min(5).max(120).default(30).meta({ title: "Takeoff/landing message (seconds)" }),
 });

@@ -113,9 +113,17 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
       for (const fn of flightNos) if (!(await providers.followed.resolve(fn).catch(() => null))?.route) unknown.push(fn);
       return unknown;
     },
-    suggestions: () => ({
-      coins: providers.crypto.suggestions().map((c) => ({ value: c.id, label: `${c.name} (${c.symbol.toUpperCase()})` })),
-    }),
+    suggestions: async () => {
+      // Fetched at start-up; if that failed (CoinGecko down or rate-limited), try again now (007 R4.12).
+      if (providers.crypto.suggestions().length === 0) {
+        const wait = new Promise((r) => setTimeout(r, 3000).unref());
+        await Promise.race([providers.crypto.loadSuggestions().catch(() => undefined), wait]);
+        void providers.crypto.loadIndex().catch(() => undefined);
+      }
+      return {
+        coins: providers.crypto.suggestions().map((c) => ({ value: c.id, label: `${c.name} (${c.symbol.toUpperCase()})` })),
+      };
+    },
     now,
   });
 

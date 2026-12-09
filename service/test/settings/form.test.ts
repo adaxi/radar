@@ -86,6 +86,23 @@ describe("generated form (007 R4.2)", () => {
     expect(out).toContain('name="general.location.lon"');
   });
 
+  it("renders lists as compact rows without numbered titles, plus a template and an add button (R4.11)", () => {
+    const doc = { ...defaultConfig(registry), wifi: [{ ssid: "home", psk: "x".repeat(10) }, { ssid: "office", psk: "" }] };
+    const out = renderForm(json, doc).value;
+    expect(out).toContain('<div class="list" data-list="wifi" data-max="8">');
+    expect(out.match(/<li class="list-row">/g)).toHaveLength(2);
+    expect(out).toContain('<li class="list-row list-new">'); // blank row for use without JavaScript
+    expect(out).toContain('name="wifi.__i__.ssid"'); // template row
+    expect(out).toContain("+ Add network");
+    expect(out).not.toMatch(/Wi-Fi networks \d|Add another|<legend>Wi-Fi/);
+    expect(out).toContain('data-act="up"');
+  });
+
+  it("offers allowed values with readable labels (R4.12)", () => {
+    const out = renderForm(json, defaultConfig(registry), {}, { coins: [{ value: "bitcoin", label: "Bitcoin (BTC)" }] }).value;
+    expect(out).toContain('<datalist id="dl-coins"><option value="bitcoin">Bitcoin (BTC)</option></datalist>');
+  });
+
   it("never renders saved Wi-Fi passwords (007 NFR4)", () => {
     const doc = { ...defaultConfig(registry), wifi: [{ ssid: "home", psk: "supersecret" }] };
     const out = renderForm(json, doc).value;

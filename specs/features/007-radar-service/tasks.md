@@ -109,6 +109,14 @@ Design: ./design.md (Approved)
   - Done 2026-12-09: `test/settings/form.test.ts`, `test/web/map.int.test.ts` (tests never load
     real tiles). Checked by eye at 375 px with real OpenStreetMap tiles.
 
+- [x] **T12 — In-place list editing and allowed-value lists**
+  - Covers: R4.11, R4.12
+  - Depends on: T5
+  - Do: compact list rows with add/move/remove (progressive enhancement), field renumbering,
+    `addLabel` meta, coin suggestions reloaded when missing.
+  - Verify: `test/settings/form.test.ts` (rows, template, no numbered titles, datalist
+    labels); Playwright: add two coins, move one up, remove one, one Save → order kept.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -120,6 +128,7 @@ Design: ./design.md (Approved)
 | R4.1–R4.5 | T5 |
 | R4.6, R4.7 | T7 |
 | R4.8–R4.10 | T11 |
+| R4.11, R4.12 | T12 |
 | R5.1, R5.2, R5.4 | T8 |
 | R5.3 | T9 |
 | R6.1–R6.3 | T10 |
@@ -136,3 +145,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — T2–T4 done: 36 tests pass; manual run with the fake-device CLI paired and showed the hello screen.
 - 2026-12-09 — T7–T10 done: tests in `test/status/remote.int.test.ts` plus emulator command/preview test; 90 tests pass. Checked by hand with the emulator: preview refresh, test pattern, command states.
 - 2026-12-09 — T5–T6 done: 51 tests pass incl. a Playwright phone test; settings page checked by eye at 375 px.
+- 2026-12-10 — T12 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts`; checked by eye at 375 px.
