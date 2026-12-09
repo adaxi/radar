@@ -21,6 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npx playwright install --with-deps chromium # phone-width browser test
       - run: npm run test:int # MySQL via Testcontainers (Docker is available on GitHub runners)
       - run: docker build -t radar-service .
 

@@ -8,6 +8,7 @@ const settings = z.object({});
 /** Test screen proving the service → device pipeline end to end (plan M1). */
 export const helloScreen: ScreenType<typeof settings> = {
   id: "hello",
+  title: "Hello (test screen)",
   minFirmware: "0.1.0",
   settings,
   refreshMs: 60 * 60_000,

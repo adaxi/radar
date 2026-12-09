@@ -35,6 +35,8 @@ export type Screen = {
 /** A kind of screen, implemented entirely in the service (arch §3, 008 R4.1). */
 export interface ScreenType<S extends z.ZodType = z.ZodType> {
   id: string;
+  /** Name shown in the settings page. */
+  title: string;
   /** Minimum firmware version that can show it (008 R4.3). */
   minFirmware: string;
   /** Settings schema; drives the generated form (007 R4.2). */

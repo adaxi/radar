@@ -29,6 +29,19 @@ export function normalisePairingCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** Device secret for web sign-in (007 R2.2): 24 base32 chars (120 bits), shown as XXXX-XXXX-… */
+export function newDeviceSecret(): string {
+  let s = "";
+  for (let i = 0; i < 24; i++) s += BASE32[randomInt(32)];
+  return s.match(/.{4}/g)!.join("-");
+}
+
+export function normaliseDeviceSecret(input: string): string {
+  return input.toUpperCase().replace(/[^A-Z2-7]/g, "");
+}
+
 /** Row id: prefix + 20 random hex chars, e.g. `dev_3f9a…`. */
 export function newId(prefix: string): string {
   return `${prefix}_${randomBytes(10).toString("hex")}`;

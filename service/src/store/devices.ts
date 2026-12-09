@@ -36,6 +36,19 @@ export class DeviceRepo {
     return id;
   }
 
+  findBySecretHash(secretHash: string): Promise<DeviceRow | undefined> {
+    return this.db.selectFrom("devices").selectAll().where("secret_hash", "=", secretHash).executeTakeFirst();
+  }
+
+  /** Stores a new device secret; bumping the version ends every session made with the old one (007 R2.5). */
+  async setSecret(id: string, secretHash: string): Promise<void> {
+    await this.db
+      .updateTable("devices")
+      .set((eb) => ({ secret_hash: secretHash, secret_version: eb("secret_version", "+", 1) }))
+      .where("id", "=", id)
+      .execute();
+  }
+
   async touch(id: string, fw: string, at: Date): Promise<void> {
     await this.db.updateTable("devices").set({ fw_current: fw, last_seen: at }).where("id", "=", id).execute();
   }

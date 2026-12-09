@@ -16,6 +16,7 @@ let cacheKey = "answer";
 /** Test type: one data fetch through the shared cache, two screens. */
 const counter: ScreenType = {
   id: "counter",
+  title: "Counter",
   minFirmware: "0.1.0",
   settings: z.object({}),
   refreshMs: 3600_000,

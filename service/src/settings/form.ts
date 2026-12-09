@@ -1,0 +1,192 @@
+import { z } from "zod";
+import { html, type SafeHtml } from "../web/html.js";
+
+// Settings forms generated from the Zod schema via JSON Schema (007 R4.2): a new screen
+// type's settings appear without UI changes. Field names are dotted paths
+// (`general.night.start`, `wifi.0.ssid`) that `parseForm` turns back into a document.
+
+export type JsonSchema = {
+  type?: string;
+  title?: string;
+  description?: string;
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+  items?: JsonSchema;
+  enum?: string[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  maxItems?: number;
+  pattern?: string;
+  writeOnly?: boolean;
+};
+
+export type FieldErrors = Record<string, string>;
+export type FormBody = Record<string, string | string[] | undefined>;
+
+const TIME_PATTERN = "^([01]\\d|2[0-3]):[0-5]\\d$";
+
+export function toJsonSchema(schema: z.ZodType): JsonSchema {
+  return z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as JsonSchema;
+}
+
+function last(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[v.length - 1] : v;
+}
+
+const fid = (path: string) => `f-${path.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+const get = (obj: unknown, key: string): unknown =>
+  obj && typeof obj === "object" ? (obj as Record<string, unknown>)[key] : undefined;
+
+function label(s: JsonSchema, key: string): string {
+  return s.title ?? key.replace(/_/g, " ");
+}
+
+function errorFor(path: string, errors: FieldErrors): SafeHtml | string {
+  const e = errors[path];
+  return e ? html`<span class="error" id="${fid(path)}-err">${e}</span>` : "";
+}
+
+function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: FieldErrors, optional: boolean): SafeHtml {
+  const id = fid(path);
+  const invalid = errors[path] ? html` aria-invalid="true" aria-describedby="${id}-err"` : "";
+  const hint = s.description ? html`<small>${s.description}</small>` : "";
+
+  if (s.type === "boolean") {
+    return html`<label class="check"><input type="hidden" name="${path}" value="false"><input type="checkbox" id="${id}" name="${path}" value="true"${value === true ? html` checked` : ""}${invalid}> ${label(s, key)}</label>${hint}${errorFor(path, errors)}`;
+  }
+  if (s.enum) {
+    const opts = s.enum.map((o) => html`<option value="${o}"${o === value ? html` selected` : ""}>${o}</option>`);
+    return html`<label for="${id}">${label(s, key)}</label><select id="${id}" name="${path}"${invalid}>${opts}</select>${hint}${errorFor(path, errors)}`;
+  }
+  if (s.type === "integer" || s.type === "number") {
+    const step = s.type === "integer" ? "1" : "any";
+    const min = s.minimum !== undefined ? html` min="${s.minimum}"` : "";
+    const max = s.maximum !== undefined ? html` max="${s.maximum}"` : "";
+    const v = typeof value === "number" || typeof value === "string" ? value : "";
+    return html`<label for="${id}">${label(s, key)}</label><input type="number" inputmode="decimal" id="${id}" name="${path}" value="${v}" step="${step}"${min}${max}${optional ? "" : html` required`}${invalid}>${hint}${errorFor(path, errors)}`;
+  }
+  if (s.writeOnly) {
+    // Never sent back to the browser (007 NFR4); empty input keeps the saved value.
+    const saved = typeof value === "string" && value !== "";
+    return html`<label for="${id}">${label(s, key)}</label><input type="password" id="${id}" name="${path}" value="" autocomplete="new-password" placeholder="${saved ? "•••••• (saved — leave empty to keep)" : ""}"${invalid}>${hint}${errorFor(path, errors)}`;
+  }
+  const type = s.pattern === TIME_PATTERN ? "time" : "text";
+  const max = s.maxLength !== undefined ? html` maxlength="${s.maxLength}"` : "";
+  const v = typeof value === "string" ? value : "";
+  return html`<label for="${id}">${label(s, key)}</label><input type="${type}" id="${id}" name="${path}" value="${v}"${max}${invalid}>${hint}${errorFor(path, errors)}`;
+}
+
+function node(s: JsonSchema, path: string, key: string, value: unknown, errors: FieldErrors, optional: boolean, depth: number): SafeHtml {
+  if (s.type === "object") {
+    const props = Object.entries(s.properties ?? {});
+    if (props.length === 0) return html``;
+    const inner = props.map(([k, child]) =>
+      node(child, path ? `${path}.${k}` : k, k, get(value, k), errors, !(s.required ?? []).includes(k), depth + 1),
+    );
+    if (depth === 0) return html`${inner}`;
+    return depth === 1
+      ? html`<section class="card stack" id="${fid(path)}"><h2>${label(s, key)}</h2>${s.description ? html`<p class="muted">${s.description}</p>` : ""}${errorFor(path, errors)}${inner}</section>`
+      : html`<fieldset class="stack"><legend>${label(s, key)}</legend>${inner}</fieldset>`;
+  }
+  if (s.type === "array" && s.items?.type === "object") {
+    const items = Array.isArray(value) ? value : [];
+    const rows = items.map((item, i) => arrayRow(s.items!, `${path}.${i}`, item, errors, `${label(s, key)} ${i + 1}`, true));
+    const canAdd = s.maxItems === undefined || items.length < s.maxItems;
+    const add = canAdd ? arrayRow(s.items, `${path}.${items.length}`, undefined, errors, "Add another", false) : "";
+    const body = html`${s.description ? html`<p class="muted">${s.description}</p>` : ""}${errorFor(path, errors)}${rows}${add}`;
+    return depth === 1
+      ? html`<section class="card stack" id="${fid(path)}"><h2>${label(s, key)}</h2>${body}</section>`
+      : html`<fieldset class="stack"><legend>${label(s, key)}</legend>${body}</fieldset>`;
+  }
+  return html`<div class="field">${leaf(s, path, key, value, errors, optional)}</div>`;
+}
+
+function arrayRow(s: JsonSchema, path: string, item: unknown, errors: FieldErrors, legend: string, removable: boolean): SafeHtml {
+  const fields = Object.entries(s.properties ?? {}).map(([k, child]) =>
+    node(child, `${path}.${k}`, k, get(item, k), errors, true, 3),
+  );
+  const remove = removable
+    ? html`<label class="check"><input type="checkbox" name="${path}._remove" value="true"> Remove</label>`
+    : "";
+  return html`<fieldset class="stack row-item"><legend>${legend}</legend>${fields}${remove}</fieldset>`;
+}
+
+export function renderForm(schema: JsonSchema, value: unknown, errors: FieldErrors = {}): SafeHtml {
+  return node(schema, "", "", value, errors, false, 0);
+}
+
+// ---- Parsing ---------------------------------------------------------------
+
+function coerceLeaf(s: JsonSchema, raw: string | undefined): unknown {
+  if (s.type === "boolean") return raw === "true";
+  if (s.type === "integer" || s.type === "number") {
+    if (raw === undefined || raw.trim() === "") return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : raw; // let validation report it
+  }
+  return raw?.trim() ?? undefined;
+}
+
+function isEmpty(v: unknown): boolean {
+  if (v === undefined || v === "" || v === false) return true;
+  if (v && typeof v === "object") return Object.values(v).every(isEmpty);
+  return false;
+}
+
+function parseNode(s: JsonSchema, path: string, body: FormBody, previous: unknown): unknown {
+  if (s.type === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, child] of Object.entries(s.properties ?? {})) {
+      const v = parseNode(child, path ? `${path}.${k}` : k, body, get(previous, k));
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+  if (s.type === "array" && s.items?.type === "object") {
+    const indices = new Set<number>();
+    const prefix = `${path}.`;
+    for (const key of Object.keys(body)) {
+      const m = key.startsWith(prefix) ? /^(\d+)\./.exec(key.slice(prefix.length)) : null;
+      if (m) indices.add(Number(m[1]));
+    }
+    const prevItems = Array.isArray(previous) ? previous : [];
+    const out: unknown[] = [];
+    for (const i of [...indices].sort((a, b) => a - b)) {
+      if (last(body[`${path}.${i}._remove`]) === "true") continue;
+      const item = parseNode(s.items, `${path}.${i}`, body, undefined) as Record<string, unknown>;
+      if (isEmpty(item)) continue;
+      out.push(keepWriteOnly(s.items, item, prevItems));
+    }
+    return out;
+  }
+  return coerceLeaf(s, last(body[path]));
+}
+
+/** An empty write-only field keeps the value of the saved item that matches on every other field. */
+function keepWriteOnly(s: JsonSchema, item: Record<string, unknown>, previous: unknown[]): Record<string, unknown> {
+  const props = Object.entries(s.properties ?? {});
+  const secret = props.filter(([, p]) => p.writeOnly).map(([k]) => k);
+  if (secret.length === 0) return item;
+  const match = previous.find((p) =>
+    props.every(([k, ps]) => ps.writeOnly || get(p, k) === item[k]),
+  ) as Record<string, unknown> | undefined;
+  const out = { ...item };
+  for (const k of secret) if ((out[k] === undefined || out[k] === "") && match) out[k] = match[k];
+  return out;
+}
+
+export function parseForm(schema: JsonSchema, body: FormBody, previous: unknown): unknown {
+  return parseNode(schema, "", body, previous);
+}
+
+/** Zod issues → `{ "dotted.path": message }` for field-level messages (007 R4.3). */
+export function fieldErrors(error: z.ZodError): FieldErrors {
+  const out: FieldErrors = {};
+  for (const issue of error.issues) {
+    const path = issue.path.join(".");
+    out[path] ??= issue.message;
+  }
+  return out;
+}

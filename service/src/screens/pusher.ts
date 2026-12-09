@@ -7,17 +7,20 @@ import { encodeLayer } from "../render/encode.js";
 import type { ScreenTypeRegistry } from "./registry.js";
 import type { Screen, ScreenType } from "./types.js";
 
-/** Where per-device settings come from. Replaced by the config documents in 007/T5. */
+/** Where per-device settings come from (the config documents, 007/T5). */
 export type DeviceSettingsSource = {
   name(deviceId: string): Promise<string>;
+  /** Enabled type ids, in rotation order. */
   enabledTypes(deviceId: string, registry: ScreenTypeRegistry): Promise<string[]>;
   settings(deviceId: string, typeId: string): Promise<unknown>;
+  durationMs(deviceId: string, typeId: string): Promise<number>;
 };
 
 export const defaultSettingsSource = (lookupName: (id: string) => Promise<string>): DeviceSettingsSource => ({
   name: lookupName,
   enabledTypes: async (_id, registry) => [...registry.values()].filter((t) => t.defaultEnabled).map((t) => t.id),
   settings: async () => ({}),
+  durationMs: async () => 10_000,
 });
 
 export type PusherOptions = {
@@ -38,6 +41,8 @@ type DeviceState = {
   sent: Map<string, { hash: string; expiresAt: number; ttlMs: number }>;
   timers: NodeJS.Timeout[];
   playlistSent: boolean;
+  /** Enabled type ids in rotation order, from the last full rebuild. */
+  order: string[];
 };
 
 /**
@@ -74,7 +79,7 @@ export class ScreenPusher {
 
   private async start(device: ConnectedDevice): Promise<void> {
     this.forget(device.deviceId);
-    const state: DeviceState = { device, byType: new Map(), sent: new Map(), timers: [], playlistSent: false };
+    const state: DeviceState = { device, byType: new Map(), sent: new Map(), timers: [], playlistSent: false, order: [] };
     this.devices.set(device.deviceId, state);
     await this.buildAll(state);
     for (const type of this.opts.registry.values()) {
@@ -90,19 +95,21 @@ export class ScreenPusher {
   }
 
   private async buildAll(state: DeviceState): Promise<void> {
-    const enabled = new Set(await this.source.enabledTypes(state.device.deviceId, this.opts.registry));
-    const before = [...state.byType.values()].flat().join();
+    state.order = await this.source.enabledTypes(state.device.deviceId, this.opts.registry);
+    const enabled = new Set(state.order);
+    const before = this.playlist(state).join();
     // Types that got disabled: delete their screens (007 R7.2).
     for (const [typeId, ids] of state.byType) {
       if (enabled.has(typeId)) continue;
       ids.forEach((id) => this.del(state, id));
       state.byType.delete(typeId);
     }
-    for (const type of this.opts.registry.values()) {
-      if (enabled.has(type.id)) await this.buildType(state, type, false);
+    for (const id of state.order) {
+      const type = this.opts.registry.get(id);
+      if (type) await this.buildType(state, type, false);
     }
     // One playlist for the whole rebuild; always on a fresh connection (full sync).
-    if (!state.playlistSent || [...state.byType.values()].flat().join() !== before) {
+    if (!state.playlistSent || this.playlist(state).join() !== before) {
       this.sendPlaylist(state);
     }
   }
@@ -112,7 +119,9 @@ export class ScreenPusher {
     const deviceId = state.device.deviceId;
     if (!(await this.source.enabledTypes(deviceId, this.opts.registry)).includes(type.id)) return;
     let screens: Screen[];
+    let durationMs: number;
     try {
+      durationMs = await this.source.durationMs(deviceId, type.id);
       const settings = type.settings.parse(await this.source.settings(deviceId, type.id));
       screens = await type.build({
         deviceId,
@@ -133,7 +142,7 @@ export class ScreenPusher {
     const playlistChanged = (state.byType.get(type.id) ?? []).join() !== ids.join();
     state.byType.set(type.id, ids);
     for (const s of screens) {
-      const enc = this.encode(s);
+      const enc = this.encode({ durationMs, ...s });
       const last = state.sent.get(s.id);
       // Unchanged content isn't resent (007 R7.3) — unless the copy on the device is past
       // half its lifetime, so fresh-but-identical data doesn't expire there.
@@ -151,8 +160,12 @@ export class ScreenPusher {
   }
 
   private sendPlaylist(state: DeviceState): void {
-    const ids = [...state.byType.values()].flat();
+    const ids = this.playlist(state);
     state.playlistSent = this.opts.gateway.send(state.device.deviceId, { type: "playlist", ids });
+  }
+
+  private playlist(state: DeviceState): string[] {
+    return state.order.flatMap((t) => state.byType.get(t) ?? []);
   }
 
   private encode(s: Screen): Encoded {

@@ -5,8 +5,10 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import type { Config } from "./config.js";
 import { DeviceGateway, type GatewayOptions } from "./gateway/gateway.js";
 import { ProviderCache } from "./providers/cache.js";
-import { defaultSettingsSource, ScreenPusher } from "./screens/pusher.js";
+import { ScreenPusher } from "./screens/pusher.js";
 import { createRegistry, type ScreenTypeRegistry } from "./screens/registry.js";
+import { SettingsService } from "./settings/service.js";
+import { ConfigStore } from "./settings/store.js";
 import { ping, type Db } from "./store/db.js";
 import { DeviceRepo } from "./store/devices.js";
 import { registerWeb } from "./web/routes.js";
@@ -25,6 +27,7 @@ export type Server = {
   app: FastifyInstance;
   gateway: DeviceGateway;
   pusher: ScreenPusher;
+  settings: SettingsService;
 };
 
 export async function buildServer(deps: ServerDeps): Promise<Server> {
@@ -38,14 +41,16 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
 
   const devices = new DeviceRepo(db);
   const gateway = new DeviceGateway({ devices, log: app.log, now, ...deps.gateway });
+  const registry = deps.registry ?? createRegistry();
   const pusher = new ScreenPusher({
     gateway,
-    registry: deps.registry ?? createRegistry(),
+    registry,
     log: app.log,
     now,
     cache: new ProviderCache(db, now),
-    source: defaultSettingsSource(async (id) => (await devices.get(id))?.name ?? id),
   });
+  // Feeds the pusher each device's saved settings (007 R4).
+  const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices);
 
   // Liveness + DB check for monitoring and orchestration (007 R1.5).
   app.get("/healthz", async (_req, reply) => {
@@ -58,8 +63,8 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     gateway.handleConnection(socket, req.headers.authorization);
   });
 
-  registerWeb(app, { config, sessions: new SessionStore(db, now), devices, gateway, now });
+  registerWeb(app, { config, sessions: new SessionStore(db, now), devices, gateway, settings, registry, now });
 
   app.addHook("onClose", async () => pusher.stop());
-  return { app, gateway, pusher };
+  return { app, gateway, pusher, settings };
 }

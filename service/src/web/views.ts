@@ -1,4 +1,5 @@
 import type { DeviceRow } from "../store/schema.js";
+import { assetUrl } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
 export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean } = {}): SafeHtml {
@@ -8,8 +9,8 @@ export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · radar</title>
-<link rel="stylesheet" href="/static/app.css">
-<script src="/static/htmx.min.js" defer></script>
+<link rel="stylesheet" href="${assetUrl("app.css")}">
+<script src="${assetUrl("htmx.min.js")}" defer></script>
 </head>
 <body>
 <header class="top">
@@ -85,17 +86,74 @@ export function addDevicePage(opts: { error?: string; code?: string; name?: stri
   );
 }
 
-export function devicePage(d: DeviceCard, now: number): SafeHtml {
+export function devicePage(d: DeviceCard, now: number, opts: { admin: boolean }): SafeHtml {
   return layout(
     d.name,
-    html`<p><a href="/">← Devices</a></p>
+    html`${opts.admin ? html`<p><a href="/">← Devices</a></p>` : ""}
 <h1>${d.name}</h1>
 <dl class="card facts">
   <dt>Status</dt><dd><span class="dot ${d.online ? "on" : "off"}"></span> ${d.online ? "online" : "offline"}</dd>
   <dt>Last seen</dt><dd>${ago(d.last_seen, now)}</dd>
   <dt>Firmware</dt><dd>${d.fw_current ?? "?"}</dd>
   <dt>Hardware id</dt><dd><code>${d.hw_id}</code></dd>
-</dl>`,
+</dl>
+<p><a class="button" href="/d/${d.id}/settings">Settings</a></p>
+${
+  opts.admin
+    ? html`<section class="card stack">
+  <h2>Access for the household</h2>
+  <p class="muted">${
+    d.secret_hash
+      ? "A device secret exists. Making a new one signs out everyone who used the old one."
+      : "Create a secret to give to the people who live with this device. It lets them change its settings."
+  }</p>
+  <form method="post" action="/d/${d.id}/secret"><button>${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
+</section>`
+    : ""
+}`,
+    { signedIn: true },
+  );
+}
+
+export function secretPage(d: DeviceRow, secret: string, publicUrl: string): SafeHtml {
+  return layout(
+    "Device secret",
+    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
+<h1>Device secret</h1>
+<div class="card stack">
+  <p>Give this to the people who live with <strong>${d.name}</strong>. It's shown <strong>only now</strong> — copy it before leaving this page.</p>
+  <p class="secret"><code>${secret}</code></p>
+  <p class="muted">They sign in at <a href="${publicUrl}/signin">${publicUrl}/signin</a> with this secret and their name.</p>
+</div>`,
+    { signedIn: true },
+  );
+}
+
+export function settingsPage(
+  d: DeviceRow,
+  form: SafeHtml,
+  version: number,
+  state: { saved?: "online" | "offline" | undefined; invalid?: boolean; conflict?: boolean },
+): SafeHtml {
+  const banner = state.conflict
+    ? html`<p class="banner warn" role="alert">Someone else saved changes while you were editing. Yours are <strong>not saved yet</strong> — check them below and press Save again to keep them.</p>`
+    : state.invalid
+      ? html`<p class="banner warn" role="alert">Some values need fixing — nothing was saved.</p>`
+      : state.saved === "online"
+        ? html`<p class="banner ok" role="status">Saved and sent to the device.</p>`
+        : state.saved === "offline"
+          ? html`<p class="banner ok" role="status">Saved. The device is offline and will get it when it reconnects.</p>`
+          : "";
+  return layout(
+    `${d.name} settings`,
+    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
+<h1>Settings</h1>
+${banner}
+<form method="post" action="/d/${d.id}/settings" class="stack settings" novalidate>
+  <input type="hidden" name="base_version" value="${version}">
+  ${form}
+  <div class="savebar"><button>Save</button></div>
+</form>`,
     { signedIn: true },
   );
 }

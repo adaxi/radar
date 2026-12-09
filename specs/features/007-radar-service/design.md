@@ -71,6 +71,10 @@ small Docker image.
 - History page: list of versions, author, time, diff; "Restore" creates a new version
   equal to an old one (R4.6).
 - Wi-Fi passwords in config are write-only: the form shows "••• (saved)" (NFR4).
+- Forms are generated from the Zod schema through `z.toJSONSchema()`; field names are dotted
+  paths. Screen types carry a `title` for their section. A saved document is re-parsed
+  through today's schema on load, so new screen types get defaults (008 R4.2).
+- Static files are served under content-hash URLs (`/static/app.css?v=…`) with a long cache.
 
 ## Status, logs, preview
 - **Covers:** R5
@@ -129,3 +133,4 @@ See arch §7.
 - 2026-12-09 — Approved.
 - 2026-12-09 — DB setting is a `mysql://` URL (`RADAR_DB_URL`); image ~190 MB.
 - 2026-12-09 — From T2–T4: Origin-check CSRF instead of form tokens; pairing codes in memory; re-pairing the same hardware keeps its device id.
+- 2026-12-09 — From T5–T6: forms generated via JSON Schema; device secret format; content-hash asset URLs.

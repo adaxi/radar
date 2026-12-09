@@ -27,9 +27,8 @@ Design: ./design.md (Approved)
     with device cards; "Add device" by pairing code; mobile CSS.
   - Verify: `test/web/signin.int.test.ts` (wrong secret, rate limit after 5 tries);
     `test/web/devices.int.test.ts`; Playwright phone-viewport smoke test.
-  - Done 2026-12-09: tests in `test/web/web.int.test.ts` + `units.test.ts`. The phone-viewport
-    check was done by hand in a browser at 375 px (sign-in → add device → list); an
-    automated Playwright test is **not written yet** — add it with the settings UI (T5).
+  - Done 2026-12-09: tests in `test/web/web.int.test.ts` + `units.test.ts`; Playwright
+    phone test `test/web/phone.int.test.ts` (iPhone 13 / Pixel 7 profiles, added with T5).
 
 - [x] **T4 — Render library and screen push**
   - Covers: R7.1–R7.4, 001 NFR4
@@ -41,7 +40,7 @@ Design: ./design.md (Approved)
     `test/screens/push.int.test.ts` (only changed screens sent; disabled types not sent;
     two devices share one provider call).
 
-- [ ] **T5 — Configuration documents and generated forms**
+- [x] **T5 — Configuration documents and generated forms**
   - Covers: R4.1–R4.5, NFR4
   - Depends on: T3, T4
   - Do: config schema = general + each screen type's Zod settings + Wi-Fi list + followed
@@ -50,8 +49,13 @@ Design: ./design.md (Approved)
   - Verify: `test/config/form.test.ts` (schema → fields), `test/config/save.int.test.ts`
     (invalid rejected, saved version delivered < 60 s, offline device gets it on reconnect),
     Wi-Fi password never rendered back.
+  - Done 2026-12-09: `test/settings/form.test.ts`, `test/settings/settings.int.test.ts`.
+    Document shape is `{ general, screens: { <type>: { enabled, position, duration_s, settings } }, wifi }`;
+    followed flights join it in 006/T1. A basic stale-save refusal (R4.7) is already in;
+    T7 adds the history page and diff. The device `config` carries the IANA time zone;
+    the POSIX conversion for the firmware comes with 005/T6.
 
-- [ ] **T6 — Device secrets and scoped sessions**
+- [x] **T6 — Device secrets and scoped sessions**
   - Covers: R2.2–R2.6, NFR2
   - Depends on: T3
   - Do: generate/show-once device secret, hashed storage, `secret_version`, scope
@@ -59,6 +63,9 @@ Design: ./design.md (Approved)
     regenerate.
   - Verify: `test/web/device-secret.int.test.ts` (scoped access only to own device,
     regenerate kills existing sessions, cookie lifetime).
+  - Done 2026-12-09: covered in `test/settings/settings.int.test.ts` and the phone test.
+    Secrets look like `ABCD-EFGH-…` (24 base32 chars); case, spaces and dashes are ignored
+    when typed.
 
 - [ ] **T7 — Config history, revert and conflict warning**
   - Covers: R4.6, R4.7
@@ -114,3 +121,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1 done: unit + MySQL integration tests pass; compose stack healthy at ~60 MB RSS, image 191 MB.
 - 2026-12-09 — T2–T4 done: 36 tests pass; manual run with the fake-device CLI paired and showed the hello screen.
+- 2026-12-09 — T5–T6 done: 51 tests pass incl. a Playwright phone test; settings page checked by eye at 375 px.

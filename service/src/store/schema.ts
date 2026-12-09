@@ -33,8 +33,17 @@ export interface SessionsTable {
   created_at: ColumnType<Date, never, never>;
 }
 
+export interface ConfigVersionsTable {
+  device_id: string;
+  version: number;
+  doc: string;
+  author_name: string;
+  created_at: ColumnType<Date, never, never>;
+}
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
   sessions: SessionsTable;
+  config_versions: ConfigVersionsTable;
 }

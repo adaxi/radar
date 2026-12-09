@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { helloScreen } from "../../src/screens/hello.js";
+import { createRegistry } from "../../src/screens/registry.js";
+import type { ScreenType } from "../../src/screens/types.js";
+import { fieldErrors, parseForm, renderForm, toJsonSchema } from "../../src/settings/form.js";
+import { buildConfigSchema, defaultConfig, deviceConfig, enabledTypes } from "../../src/settings/schema.js";
+
+const weatherLike: ScreenType = {
+  ...(helloScreen as ScreenType),
+  id: "demo",
+  title: "Demo screen",
+  defaultEnabled: false,
+  settings: z.object({
+    refresh_min: z.number().int().min(5).max(60).default(15).meta({ title: "Refresh (minutes)" }),
+    label: z.string().max(20).default("").meta({ title: "Label" }),
+  }),
+};
+const registry = createRegistry([helloScreen as ScreenType, weatherLike]);
+const schema = buildConfigSchema(registry);
+const json = toJsonSchema(schema);
+
+describe("config schema (007 R4.1)", () => {
+  it("has sensible defaults for a new device", () => {
+    const doc = defaultConfig(registry);
+    expect(doc.general).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, units: "metric" });
+    expect(doc.general.night).toMatchObject({ enabled: false, start: "23:00", end: "07:00" });
+    expect(doc.screens.hello).toMatchObject({ enabled: true, position: 1 });
+    expect(doc.screens.demo).toMatchObject({ enabled: false, position: 2, settings: { refresh_min: 15 } });
+    expect(doc.wifi).toEqual([]);
+  });
+
+  it("orders enabled screens by position and exposes only device-relevant fields", () => {
+    const doc = defaultConfig(registry);
+    doc.screens.demo = { ...doc.screens.demo!, enabled: true, position: 0 + 1 };
+    doc.screens.hello = { ...doc.screens.hello!, position: 5 };
+    expect(enabledTypes(doc, registry)).toEqual(["demo", "hello"]);
+    const dc = deviceConfig(doc, registry);
+    expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "rotation", "timezone", "wifi"]);
+    expect(dc.rotation.order).toEqual(["demo", "hello"]);
+  });
+
+  it("rejects bad values with paths for field-level messages (007 R4.3)", () => {
+    const doc = structuredClone(defaultConfig(registry)) as unknown as {
+      general: { brightness: unknown; timezone: unknown; night: { start: unknown } };
+      wifi: unknown;
+    };
+    doc.general.brightness = 150;
+    doc.general.timezone = "Mars/Olympus";
+    doc.general.night.start = "25:00";
+    doc.wifi = [{ ssid: "home", psk: "short" }];
+    const r = schema.safeParse(doc);
+    expect(r.success).toBe(false);
+    expect(Object.keys(fieldErrors(r.error!)).sort()).toEqual(
+      ["general.brightness", "general.night.start", "general.timezone", "wifi.0.psk"].sort(),
+    );
+  });
+});
+
+describe("generated form (007 R4.2)", () => {
+  it("renders a section per screen type from its schema, without UI code for it", () => {
+    const out = renderForm(json, defaultConfig(registry)).value;
+    expect(out).toContain("<legend>Demo screen</legend>");
+    expect(out).toContain('name="screens.demo.settings.refresh_min"');
+    expect(out).toMatch(/name="screens\.demo\.settings\.refresh_min" value="15" step="1" min="5" max="60"/);
+    expect(out).toContain('type="time" id="f-general-night-start" name="general.night.start" value="23:00"');
+    expect(out).toContain('<select id="f-general-units" name="general.units">');
+  });
+
+  it("never renders saved Wi-Fi passwords (007 NFR4)", () => {
+    const doc = { ...defaultConfig(registry), wifi: [{ ssid: "home", psk: "supersecret" }] };
+    const out = renderForm(json, doc).value;
+    expect(out).not.toContain("supersecret");
+    expect(out).toContain("(saved — leave empty to keep)");
+  });
+
+  it("round-trips: render → submit → same document", () => {
+    const doc = { ...defaultConfig(registry), wifi: [{ ssid: "home", psk: "supersecret" }] };
+    // A browser submits every field shown; emulate that from the rendered names/values.
+    const body: Record<string, string | string[]> = {};
+    for (const m of renderForm(json, doc).value.matchAll(/<input type="(\w+)"[^>]*name="([^"]+)" value="([^"]*)"([^>]*)>/g)) {
+      const [, type, name, value, rest] = m;
+      if (type === "checkbox" && !rest!.includes("checked")) continue;
+      body[name!] = body[name!] !== undefined ? [body[name!] as string, value!].flat() : value!;
+    }
+    body["general.units"] = "metric";
+    const parsed = schema.parse(parseForm(json, body, doc));
+    expect(parsed).toEqual(doc);
+  });
+
+  it("keeps a saved password when left empty, drops removed and blank rows", () => {
+    const previous = { wifi: [{ ssid: "home", psk: "supersecret" }, { ssid: "old", psk: "oldoldold" }] };
+    const body = {
+      "wifi.0.ssid": "home",
+      "wifi.0.psk": "",
+      "wifi.1.ssid": "old",
+      "wifi.1.psk": "",
+      "wifi.1._remove": "true",
+      "wifi.2.ssid": "",
+      "wifi.2.psk": "",
+    };
+    const out = parseForm(json, body, previous) as { wifi: unknown[] };
+    expect(out.wifi).toEqual([{ ssid: "home", psk: "supersecret" }]);
+  });
+
+  it("coerces numbers and checkboxes (hidden false + checked true)", () => {
+    const body = { "general.brightness": "42", "general.night.enabled": ["false", "true"], "general.night.off": "false" };
+    const out = parseForm(json, body, {}) as { general: { brightness: number; night: { enabled: boolean; off: boolean } } };
+    expect(out.general.brightness).toBe(42);
+    expect(out.general.night.enabled).toBe(true);
+    expect(out.general.night.off).toBe(false);
+  });
+});

@@ -65,3 +65,25 @@ button.link { background: none; color: var(--accent); padding: 0; font-weight: 4
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 1.125rem; margin: 0; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 0; }
+legend { font-weight: 600; padding: 0 4px; }
+.field { display: grid; gap: 4px; }
+.field > label { font-weight: 600; }
+select {
+  font: inherit; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%;
+}
+label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+label.check input { width: auto; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--error); }
+.banner { padding: 12px 16px; border-radius: 8px; margin: 0 0 12px; }
+.banner.ok { background: color-mix(in srgb, var(--on) 15%, transparent); }
+.banner.warn { background: color-mix(in srgb, var(--error) 15%, transparent); }
+.savebar {
+  position: sticky; bottom: 0; padding: 12px 0; background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.savebar button { width: 100%; }
+.secret code { font-size: 1.25rem; letter-spacing: 0.05em; overflow-wrap: anywhere; }
+.stack > * { margin: 0; }
