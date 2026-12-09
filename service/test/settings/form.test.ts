@@ -21,11 +21,12 @@ const schema = buildConfigSchema(registry);
 const json = toJsonSchema(schema);
 
 describe("config schema (007 R4.1)", () => {
-  it("has sensible defaults for a new device", () => {
+  it("has sensible defaults for a new device (007 R4.14)", () => {
     const doc = defaultConfig(registry);
     expect(doc.general).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, units: "metric" });
+    expect(doc.general.location).toEqual({ lat: 50.85, lon: 4.35, label: "Brussels" });
     expect(doc.general.night).toMatchObject({ enabled: false, start: "23:00", end: "07:00" });
-    expect(doc.screens.hello).toMatchObject({ enabled: true, position: 1 });
+    expect(doc.screens.hello).toMatchObject({ enabled: false, position: 1 }); // test screen: off
     expect(doc.screens.demo).toMatchObject({ enabled: false, position: 2, settings: { refresh_min: 15 } });
     expect(doc.wifi).toEqual([]);
   });
@@ -33,7 +34,7 @@ describe("config schema (007 R4.1)", () => {
   it("orders enabled screens by position and exposes only device-relevant fields", () => {
     const doc = defaultConfig(registry);
     doc.screens.demo = { ...doc.screens.demo!, enabled: true, position: 0 + 1 };
-    doc.screens.hello = { ...doc.screens.hello!, position: 5 };
+    doc.screens.hello = { ...doc.screens.hello!, enabled: true, position: 5 };
     expect(enabledTypes(doc, registry)).toEqual(["demo", "hello"]);
     const dc = deviceConfig(doc, registry);
     expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "rotation", "timezone", "wifi"]);
@@ -60,11 +61,24 @@ describe("config schema (007 R4.1)", () => {
 describe("generated form (007 R4.2)", () => {
   it("renders a section per screen type from its schema, without UI code for it", () => {
     const out = renderForm(json, defaultConfig(registry)).value;
-    expect(out).toContain("<legend>Demo screen</legend>");
+    expect(out).toContain("<h2>Demo screen</h2>");
     expect(out).toContain('name="screens.demo.settings.refresh_min"');
     expect(out).toMatch(/name="screens\.demo\.settings\.refresh_min" value="15" step="1" min="5" max="60"/);
     expect(out).toContain('type="time" id="f-general-night-start" name="general.night.start" value="23:00"');
     expect(out).toContain('<select id="f-general-units" name="general.units">');
+  });
+
+  it("has one Rotation section ordering every screen, and no per-type position fields (R4.13)", () => {
+    const doc = defaultConfig(registry);
+    doc.screens.demo = { ...doc.screens.demo!, enabled: true, position: 1 };
+    doc.screens.hello = { ...doc.screens.hello!, position: 2 };
+    const out = renderForm(json, doc).value;
+    const rotation = out.slice(out.indexOf("<h2>Rotation</h2>"), out.indexOf("<h2>Demo screen</h2>"));
+    expect(rotation.indexOf('data-id="demo"')).toBeLessThan(rotation.indexOf('data-id="hello"'));
+    expect(rotation).toMatch(/name="screens\.demo\.enabled" value="true" checked> Demo screen/);
+    expect(rotation).toMatch(/name="screens\.hello\.enabled" value="true"> Hello/);
+    expect(rotation).toContain('name="screens.demo.position" value="1" data-position');
+    expect(out.match(/Position in rotation|Show this screen/g)).toBeNull();
   });
 
   it("offers every IANA time zone in a grouped dropdown, current one selected, all valid (007 R4.8)", () => {

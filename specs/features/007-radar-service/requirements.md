@@ -81,6 +81,8 @@ web page, so that I never need physical access to it.
 10. IF the map can't load (e.g. map tiles unreachable), THEN the latitude/longitude fields SHALL still work on their own.
 11. Lists in the settings (coins, Wi-Fi networks, followed flights) SHALL be edited in place: entries can be added, removed and reordered as often as needed, and one Save stores them all. Each entry is a compact row without a numbered title.
 12. WHERE a field has a known set of allowed values (e.g. coins), the service SHALL offer them as a searchable list.
+13. The settings SHALL have one section listing every screen type in rotation order, where users reorder screens by drag and drop (with a keyboard alternative) and switch each one in or out of the rotation. Screen-type sections only hold that type's own options.
+14. A new device SHALL start with: every screen type in the rotation except the test screen, the coins BTC, ETH and SOL, no followed flights, and Brussels as its location.
 
 ### R5 — Device status
 **User story:** As the owner, I want to see how the device is doing, so that I can spot and
@@ -125,3 +127,4 @@ fix common problems remotely.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Owner request: time zone dropdown (R4.8), map location picker (R4.9, R4.10). Approved by owner.
 - 2026-12-09 — Owner request: in-place list editing (R4.11) and lists of allowed values (R4.12). Approved by owner.
+- 2026-12-10 — Owner request: rotation section with drag and drop (R4.13), defaults for new devices (R4.14). Approved by owner.

@@ -117,6 +117,15 @@ Design: ./design.md (Approved)
   - Verify: `test/settings/form.test.ts` (rows, template, no numbered titles, datalist
     labels); Playwright: add two coins, move one up, remove one, one Save → order kept.
 
+- [x] **T13 — Rotation section with drag and drop; new-device defaults**
+  - Covers: R4.13, R4.14
+  - Depends on: T12
+  - Do: `screen-order` widget; pointer drag for rotation rows and list rows; hide
+    `enabled`/`position` in type sections; defaults.
+  - Verify: `test/settings/form.test.ts` (section order, no per-type position fields,
+    defaults); Playwright: drag weather above flights, switch crypto off, one Save → order and
+    enabled flags saved; keyboard ↑ ↓ works too.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -129,6 +138,7 @@ Design: ./design.md (Approved)
 | R4.6, R4.7 | T7 |
 | R4.8–R4.10 | T11 |
 | R4.11, R4.12 | T12 |
+| R4.13, R4.14 | T13 |
 | R5.1, R5.2, R5.4 | T8 |
 | R5.3 | T9 |
 | R6.1–R6.3 | T10 |
@@ -146,3 +156,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — T7–T10 done: tests in `test/status/remote.int.test.ts` plus emulator command/preview test; 90 tests pass. Checked by hand with the emulator: preview refresh, test pattern, command states.
 - 2026-12-09 — T5–T6 done: 51 tests pass incl. a Playwright phone test; settings page checked by eye at 375 px.
 - 2026-12-10 — T12 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts`; checked by eye at 375 px.
+- 2026-12-10 — T13 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts` (drag, ↑ ↓, switch off, one Save); checked by eye at 375 px.

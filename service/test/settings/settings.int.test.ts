@@ -65,7 +65,7 @@ describe("settings and device secrets", () => {
     const { d } = await pair("200000000001", "Hall");
     const cfg = await d.waitFor("config");
     expect(cfg.version).toBe(0);
-    expect(cfg.doc).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, rotation: { order: ["flights", "followed", "weather", "crypto", "hello"] } });
+    expect(cfg.doc).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, rotation: { order: ["flights", "followed", "weather", "crypto"] } });
     d.close();
   });
 
@@ -87,11 +87,11 @@ describe("settings and device secrets", () => {
 
   it("turning a screen off removes it from the device's playlist and store", async () => {
     const { d, id } = await pair("200000000008", "Toggle");
-    await d.waitFor("playlist", (m) => m.ids.includes("hello"));
-    const res = await post(`/d/${id}/settings`, await formFor(id, admin, { "screens.hello.enabled": "false" }), admin);
+    await d.waitFor("playlist", (m) => m.ids.includes("weather"));
+    const res = await post(`/d/${id}/settings`, await formFor(id, admin, { "screens.weather.enabled": "false" }), admin);
     expect(res.statusCode).toBe(303);
-    await d.waitFor("playlist", (m) => !m.ids.includes("hello"));
-    await d.waitFor("screen.del", (m) => m.id === "hello");
+    await d.waitFor("playlist", (m) => !m.ids.includes("weather"));
+    await d.waitFor("screen.del", (m) => m.id === "weather");
     d.close();
   });
 

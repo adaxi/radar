@@ -123,6 +123,7 @@ function node(s: JsonSchema, path: string, key: string, value: unknown, errors: 
     const inner = props.map(([k, child]) =>
       node(child, path ? `${path}.${k}` : k, k, get(value, k), errors, !(s.required ?? []).includes(k), depth + 1),
     );
+    if (s.widget === "screen-order") return screensSection(s, path, value, errors);
     if (depth === 0 || s.flatten) return html`${inner}`;
     if (s.widget === "map") {
       // Progressive enhancement: the inputs work alone; /static/web/web-client/map.js adds the map (007 R4.9, R4.10).
@@ -140,6 +141,46 @@ function node(s: JsonSchema, path: string, key: string, value: unknown, errors: 
       : html`<div class="list-field"><span class="list-label" id="${fid(path)}-label">${label(s, key)}</span>${body}</div>`;
   }
   return html`<div class="field">${leaf(s, path, key, value, errors, optional)}</div>`;
+}
+
+const ROTATION_KEYS = new Set(["enabled", "position"]);
+
+/**
+ * Screens (007 R4.13): one "Rotation" section to order every screen type by drag and drop
+ * and switch it in or out, then one section per type with only its own options. The
+ * order is kept in hidden `screens.<id>.position` inputs that /static/web/web-client/lists.js
+ * renumbers; without JavaScript the ↑ ↓ buttons are missing but saving still works.
+ */
+function screensSection(s: JsonSchema, path: string, value: unknown, errors: FieldErrors): SafeHtml {
+  const types = Object.entries(s.properties ?? {})
+    .map(([id, t], i) => ({ id, t, v: get(value, id), pos: Number(get(get(value, id), "position")) || i + 1 }))
+    .sort((a, b) => a.pos - b.pos);
+  const rows = types.map(({ id, t, v }, i) => {
+    const p = `${path}.${id}`;
+    const lock = locked[`${p}.enabled`];
+    const on = get(v, "enabled") === true;
+    const box = lock
+      ? html`<input type="hidden" name="${p}.enabled" value="false"><input type="checkbox" id="${fid(p)}-enabled" disabled>`
+      : html`<input type="hidden" name="${p}.enabled" value="false"><input type="checkbox" id="${fid(p)}-enabled" name="${p}.enabled" value="true"${on ? html` checked` : ""}>`;
+    return html`<li class="order-row" data-id="${id}">
+<span class="drag-handle" aria-hidden="true" hidden>⠿</span>
+<label class="check order-name" for="${fid(p)}-enabled">${box} ${label(t, id)}</label>
+<input type="hidden" name="${p}.position" value="${i + 1}" data-position>
+<span class="list-tools" hidden><button type="button" class="icon" data-act="up" aria-label="Move ${label(t, id)} up">↑</button><button type="button" class="icon" data-act="down" aria-label="Move ${label(t, id)} down">↓</button></span>
+${lock ? html`<small class="locked">${lock}</small>` : ""}${errorFor(`${p}.enabled`, errors)}
+</li>`;
+  });
+  const sections = types.map(({ id, t, v }) => {
+    const p = `${path}.${id}`;
+    const fields = Object.entries(t.properties ?? {})
+      .filter(([k]) => !ROTATION_KEYS.has(k))
+      .map(([k, child]) => node(child, `${p}.${k}`, k, get(v, k), errors, !(t.required ?? []).includes(k), 2));
+    return html`<section class="card stack" id="${fid(p)}"><h2>${label(t, id)}</h2>${fields}</section>`;
+  });
+  return html`<section class="card stack" id="${fid(path)}"><h2>Rotation</h2>
+<p class="muted">Drag to change the order. Switched-off screens are skipped.</p>
+<ol class="order" data-order="${path}">${rows}</ol>
+</section>${sections}`;
 }
 
 /**
@@ -170,6 +211,7 @@ function listRow(s: JsonSchema, path: string, item: unknown, errors: FieldErrors
     ? ""
     : html`<label class="check list-nojs"><input type="checkbox" name="${path}._remove" value="true"> Remove</label>`;
   return html`<li class="list-row${single ? " single" : ""}${blank ? " list-new" : ""}">
+<span class="drag-handle" aria-hidden="true" hidden>⠿</span>
 <div class="list-fields">${fields}</div>${remove}
 <span class="list-tools" hidden><button type="button" class="icon" data-act="up" aria-label="Move up">↑</button><button type="button" class="icon" data-act="down" aria-label="Move down">↓</button><button type="button" class="icon" data-act="remove" aria-label="Remove">✕</button></span>
 </li>`;

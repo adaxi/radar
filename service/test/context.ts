@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createProviders, type Providers } from "../src/providers/index.js";
-import type { DeviceContext } from "../src/screens/types.js";
+import { helloScreen } from "../src/screens/hello.js";
+import type { DeviceContext, ScreenType } from "../src/screens/types.js";
 import { GeneralSettings } from "../src/settings/schema.js";
 
 export type Route = {
@@ -52,3 +53,6 @@ export function screenContext<S>(settings: S, overrides: Partial<DeviceContext<S
     ...overrides,
   };
 }
+
+/** The hello test screen, switched on: a single known screen for tests about mechanics. */
+export const helloOn: ScreenType = { ...(helloScreen as ScreenType), defaultEnabled: true };

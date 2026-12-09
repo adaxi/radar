@@ -159,3 +159,17 @@ button.icon[data-act="remove"]:hover { color: var(--error); border-color: var(--
 .list-add { justify-self: start; }
 .list-add[disabled] { opacity: 0.5; }
 .list-row.single .list-fields { flex-wrap: nowrap; }
+/* Rotation order and drag handles (007 R4.13) */
+.order { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.order-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+}
+.order-name { flex: 1 1 10rem; }
+.order-row .locked { flex-basis: 100%; }
+.drag-handle {
+  touch-action: none; cursor: grab; user-select: none; color: var(--muted);
+  font-size: 1.25rem; line-height: 1; padding: 8px 4px;
+}
+.dragging { opacity: 0.85; box-shadow: 0 4px 16px rgb(0 0 0 / 25%); border-color: var(--accent); position: relative; z-index: 1; }
+.dragging .drag-handle { cursor: grabbing; }

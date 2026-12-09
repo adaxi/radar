@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { Canvas, rgb } from "../../src/render/canvas.js";
-import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import type { ScreenType } from "../../src/screens/types.js";
+import { helloOn } from "../context.js";
 import { startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R7.1–R7.4 and 005 R4.6: the service builds screens and pushes only what changed.
@@ -53,7 +53,7 @@ describe("screen push", () => {
 
   beforeAll(async () => {
     t = await startDb();
-    s = await startServer(t.db, { registry: createRegistry([helloScreen as ScreenType, counter, disabled]) });
+    s = await startServer(t.db, { registry: createRegistry([helloOn, counter, disabled]) });
   });
   afterAll(async () => {
     await s?.app.close();

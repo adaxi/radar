@@ -80,6 +80,18 @@ small Docker image.
   `<template>`, moves and removes them, and renumbers field names (`coins.0.id`, …) so
   the saved order is the order on screen. Without JavaScript the page still works: one
   blank row to add, a Remove checkbox per row.
+- **Rotation section (R4.13):** the `screens` object is marked `meta({ widget: "screen-order" })`.
+  It renders first as a list of every screen type sorted by `position`: drag handle, name,
+  "Show" checkbox (`screens.<id>.enabled`), ↑ ↓ buttons, and a hidden
+  `screens.<id>.position` that the script renumbers after each move. Gated types (008 R4.3)
+  show their checkbox disabled with the reason. The type sections below no longer show
+  `enabled`/`position`.
+- **Drag and drop:** pointer events (mouse, touch and pen) on a handle; the row follows the
+  pointer and swaps with neighbours as it passes their middle. The ↑ ↓ buttons stay for
+  keyboard and screen-reader users. Same behaviour for list rows (coins, …).
+- **Defaults (R4.14):** `defaultEnabled` is true for every type except `hello`; location
+  defaults to Brussels (50.85, 4.35, "Brussels"); coins default to bitcoin, ethereum,
+  solana; followed flights to none.
 - **Allowed values (R4.12):** fields with `meta({ suggest })` get an `<input list>` whose
   `<datalist>` holds the values with readable labels ("Bitcoin (BTC)"). The coin list is
   fetched again whenever it's missing (e.g. CoinGecko was down at start-up).

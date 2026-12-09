@@ -3,7 +3,8 @@ import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { composeLayers } from "../../src/render/compose.js";
 import { encodePng } from "../../src/render/encode.js";
 import { helloScreen } from "../../src/screens/hello.js";
-import { screenContext } from "../context.js";
+import { createRegistry } from "../../src/screens/registry.js";
+import { helloOn, screenContext } from "../context.js";
 import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.6–R4.7 (history), R5 (status, logs, preview, offline alert), R6 (commands).
@@ -52,7 +53,7 @@ describe("remote management", () => {
 
   beforeAll(async () => {
     t = await startDb();
-    s = await startServer(t.db, { commands: { ackTimeoutMs: 500 } });
+    s = await startServer(t.db, { commands: { ackTimeoutMs: 500 }, registry: createRegistry([helloOn]) });
     admin = await signIn("Owner");
   });
   afterAll(async () => {

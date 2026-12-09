@@ -65,4 +65,42 @@ describe("settings: in-place list editing", () => {
     expect(saved.coins.map((c) => c.id)).toEqual(["cardano", "ethereum", "solana"]);
     await ctx.close();
   });
+
+  it("orders screens by drag and drop or ↑ ↓, switches them in or out, one Save (R4.13)", async () => {
+    const ctx = await browser.newContext({ baseURL: s.baseUrl, viewport: { width: 390, height: 844 } });
+    await ctx.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+    const page = await ctx.newPage();
+    await page.goto(`/signin?next=/d/${deviceId}/settings`);
+    await page.getByLabel("Secret").fill(ADMIN_SECRET);
+    await page.getByLabel("Your name").fill("Owner");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(`**/d/${deviceId}/settings`);
+
+    const order = page.locator('[data-order="screens"]');
+    const ids = () => order.locator(".order-row").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-id")));
+    expect(await ids()).toEqual(["flights", "followed", "weather", "crypto", "hello"]);
+
+    // Drag weather (3rd) above flights (1st) by its handle.
+    await order.evaluate((el) => el.scrollIntoView({ block: "center" })); // all rows on screen
+    const handle = (await order.locator('[data-id="weather"] .drag-handle').boundingBox())!;
+    const target = (await order.locator('[data-id="flights"]').boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, target.y + 2, { steps: 12 });
+    await page.mouse.up();
+    expect(await ids()).toEqual(["weather", "flights", "followed", "crypto", "hello"]);
+
+    // Keyboard alternative: move hello up once; switch crypto off.
+    await page.getByRole("button", { name: "Move Hello (test screen) up" }).click();
+    await page.getByLabel("Crypto prices", { exact: true }).uncheck();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.waitForURL("**saved=1");
+
+    const doc = (await s.settings.current(deviceId)).doc;
+    const byPosition = Object.entries(doc.screens).sort((a, b) => a[1].position - b[1].position).map(([id]) => id);
+    expect(byPosition).toEqual(["weather", "flights", "followed", "hello", "crypto"]);
+    expect(doc.screens.crypto?.enabled).toBe(false);
+    expect(doc.screens.weather?.enabled).toBe(true);
+    await ctx.close();
+  });
 });

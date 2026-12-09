@@ -4,6 +4,7 @@ import { blockedReason, versionAtLeast } from "../../src/screens/gating.js";
 import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import type { ScreenType } from "../../src/screens/types.js";
+import { helloOn } from "../context.js";
 import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 008 R4.1–R4.4: screen types are service-side; the firmware gates only what it can't show.
@@ -37,7 +38,7 @@ describe("screen-type gating (008 R4)", () => {
 
   beforeAll(async () => {
     t = await startDb();
-    s = await startServer(t.db, { registry: createRegistry([helloScreen as ScreenType, future, fancy, broken]) });
+    s = await startServer(t.db, { registry: createRegistry([helloOn, future, fancy, broken]) });
     const res = await s.app.inject({
       method: "POST",
       url: "/signin",
@@ -61,7 +62,7 @@ describe("screen-type gating (008 R4)", () => {
     expect(d.messages.filter((m) => m.type === "screen.put").map((m) => m.screen.id)).toEqual(["hello"]);
 
     const page = await s.app.inject({ url: `/d/${id}/settings`, headers: { cookie: admin } });
-    expect(page.body).toContain("<legend>Future screen</legend>");
+    expect(page.body).toContain("<h2>Future screen</h2>");
     expect(page.body).toContain("Needs firmware 9.0.0 or newer (this device runs 0.1.0).");
     expect(page.body).toContain("can&#39;t do: fade");
     d.close();

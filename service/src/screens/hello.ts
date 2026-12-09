@@ -12,7 +12,7 @@ export const helloScreen: ScreenType<typeof settings> = {
   minFirmware: "0.1.0",
   settings,
   refreshMs: 60 * 60_000,
-  defaultEnabled: true,
+  defaultEnabled: false, // test screen: off unless switched on (007 R4.14)
   async build(ctx) {
     const font = loadFont(FONT_5X7);
     const c = new Canvas();

@@ -21,7 +21,7 @@ export const GeneralSettings = z
       .object({
         lat: z.number().min(-90).max(90).default(50.85).meta({ title: "Latitude" }),
         lon: z.number().min(-180).max(180).default(4.35).meta({ title: "Longitude" }),
-        label: z.string().max(32).default("").meta({ title: "Place name", description: "Optional, shown small on screens" }),
+        label: z.string().max(32).default("Brussels").meta({ title: "Place name", description: "Optional, shown small on screens" }),
       })
       .prefault({})
       .meta({ title: "Location", widget: "map" }),
@@ -95,7 +95,7 @@ export function buildConfigSchema(registry: ScreenTypeRegistry) {
   });
   return z.object({
     general: GeneralSettings.meta({ title: "General" }),
-    screens: z.object(screens).prefault({}).meta({ title: "Screens" }),
+    screens: z.object(screens).prefault({}).meta({ title: "Screens", widget: "screen-order" }),
     wifi: z
       .array(WifiNetwork)
       .max(8)
