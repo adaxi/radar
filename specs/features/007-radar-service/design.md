@@ -40,13 +40,16 @@ small Docker image.
   `sessions` with `secret_version` (R2.5, arch §8).
 - Device secrets: 24 chars base32, shown **once** when generated, then only the hash is
   kept (NFR2, NFR4). Admin can regenerate (R2.5).
-- Rate limit on `/signin` per IP (NFR3, arch §8). CSRF token on every form.
+- Rate limit on `/signin` per IP (NFR3, arch §8). CSRF: session cookie is `SameSite=Lax`
+  and every POST must carry an `Origin` (or `Referer`) matching the service's own host;
+  no per-form tokens needed.
 - Mobile-first layout, plain CSS, htmx for partial updates (R2.7).
 
 ## Devices and pairing
 - **Covers:** R3
 - Admin dashboard: device cards with name, online dot, last seen, firmware (R3.1, R3.2, R5.4).
 - Pairing (arch D8): unpaired device connects → gateway creates a 6-character code
+  (kept in memory: codes only exist while the device is connected to this instance)
   (no ambiguous characters), 15-min expiry (R3.5), shows it on the panel. Admin enters
   the code under "Add device" → device row created, token issued via `pair.ok` (R3.3, R3.4).
 - Revoke: clears `token_hash`, closes the socket → device returns to pairing (R3.6).
@@ -109,7 +112,7 @@ See arch §7.
   versioning, pairing code expiry.
 - **Integration:** MySQL in Docker (`testcontainers` for Node, Vitest): migrations from empty, config history,
   restore.
-- **Gateway:** fake device client (`tools/fake-device`, TypeScript, shares `protocol/` types) that pairs, receives config/screens, acks commands —
+- **Gateway:** fake device client (`src/devtools/fake-device.ts`, CLI in `tools/`, shares `protocol/` types) that pairs, receives config/screens, acks commands —
   also reused to test firmware-independent flows end-to-end.
 - **UI:** a handful of Playwright checks on a phone viewport for sign-in and settings.
 
@@ -125,3 +128,4 @@ See arch §7.
 - 2026-12-09 — Switched to TypeScript / Node.js (arch D1).
 - 2026-12-09 — Approved.
 - 2026-12-09 — DB setting is a `mysql://` URL (`RADAR_DB_URL`); image ~190 MB.
+- 2026-12-09 — From T2–T4: Origin-check CSRF instead of form tokens; pairing codes in memory; re-pairing the same hardware keeps its device id.

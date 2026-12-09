@@ -3,3 +3,4 @@ node_modules/
 dist/
 .pio/
 firmware/.vscode/
+service/fake-device-out/

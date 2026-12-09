@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { html, raw } from "../../src/web/html.js";
+import { FailureLimiter } from "../../src/web/rateLimit.js";
+
+describe("html templates", () => {
+  it("escapes interpolated values by default", () => {
+    const name = `<script>alert("x")</script>`;
+    expect(html`<p>${name}</p>`.value).toBe("<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;</p>");
+  });
+
+  it("keeps nested templates and raw markup, drops null/false", () => {
+    const items = ["a", "<b>"].map((i) => html`<li>${i}</li>`);
+    expect(html`<ul>${items}${null}${false}${raw("<hr>")}</ul>`.value).toBe("<ul><li>a</li><li>&lt;b&gt;</li><hr></ul>");
+  });
+});
+
+// 007 NFR3
+describe("FailureLimiter", () => {
+  it("locks after 5 failures in a minute, doubling each lockout", () => {
+    let now = 0;
+    const l = new FailureLimiter(() => now);
+    for (let i = 0; i < 4; i++) l.fail("ip");
+    expect(l.retryAfter("ip")).toBe(0);
+    l.fail("ip");
+    expect(l.retryAfter("ip")).toBe(60_000);
+    now += 60_000;
+    expect(l.retryAfter("ip")).toBe(0);
+    for (let i = 0; i < 5; i++) l.fail("ip");
+    expect(l.retryAfter("ip")).toBe(120_000);
+  });
+
+  it("forgets failures older than a minute and resets on success", () => {
+    let now = 0;
+    const l = new FailureLimiter(() => now);
+    for (let i = 0; i < 4; i++) l.fail("ip");
+    now += 61_000;
+    l.fail("ip");
+    expect(l.retryAfter("ip")).toBe(0);
+    l.succeed("ip");
+    for (let i = 0; i < 4; i++) l.fail("ip");
+    expect(l.retryAfter("ip")).toBe(0);
+  });
+});

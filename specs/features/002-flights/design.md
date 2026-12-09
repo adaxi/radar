@@ -62,7 +62,8 @@ aircraft and pushes it; the device's rotation does the rest (001).
   text wider than its box becomes a scrolling layer (001 R4.2) instead of being dropped
   when it's one of the first three.
 - Units from config (m/ft, km/h/kt) (R2.5). Unknown fields omitted (R2.6).
-- Fonts: BDF bitmap fonts (e.g. Spleen / Tom Thumb / 6x10 from X11 misc-fixed, all
+- Fonts: BDF bitmap fonts. Available now: `glcd-5x7` (Adafruit GFX classic font, BSD),
+  drawn at integer scales. Larger/smaller faces (e.g. Spleen / Tom Thumb / 6x10 from X11 misc-fixed, all
   permissively licensed), no anti-aliasing.
 
 ## Airline logos

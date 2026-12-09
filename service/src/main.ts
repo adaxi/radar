@@ -6,7 +6,7 @@ import { buildServer } from "./server.js";
 async function main(): Promise<void> {
   const config = loadConfig();
   const db = createDb(config.dbUrl);
-  const app = buildServer({ db, logger: { level: config.logLevel } });
+  const { app } = await buildServer({ db, config, logger: { level: config.logLevel } });
 
   await waitForDb(db);
   const applied = await migrateToLatest(db);

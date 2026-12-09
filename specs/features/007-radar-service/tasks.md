@@ -11,7 +11,7 @@ Design: ./design.md (Approved)
   - Verify: `test/health.int.test.ts` (empty DB → migrated, `/healthz` 200; DB down → 503);
     `docker compose up` healthy; RSS < 200 MB idle.
 
-- [ ] **T2 — Protocol and device gateway with pairing**
+- [x] **T2 — Protocol and device gateway with pairing**
   - Covers: R3.3–R3.6
   - Depends on: T1
   - Do: `protocol/` message types (arch §6) with Zod parsers; `/device/ws` with token auth;
@@ -20,15 +20,18 @@ Design: ./design.md (Approved)
   - Verify: `test/gateway/pairing.int.test.ts` (code issued, expires after 15 min, pairing
     issues token, revoked token → back to pairing); malformed-message test.
 
-- [ ] **T3 — Admin sign-in and device list**
+- [x] **T3 — Admin sign-in and device list**
   - Covers: R2.1, R2.7, R3.1, R3.2, NFR1, NFR3
   - Depends on: T2
   - Do: sign-in page (secret + display name), session cookie, CSRF, rate limit; dashboard
     with device cards; "Add device" by pairing code; mobile CSS.
   - Verify: `test/web/signin.int.test.ts` (wrong secret, rate limit after 5 tries);
     `test/web/devices.int.test.ts`; Playwright phone-viewport smoke test.
+  - Done 2026-12-09: tests in `test/web/web.int.test.ts` + `units.test.ts`. The phone-viewport
+    check was done by hand in a browser at 375 px (sign-in → add device → list); an
+    automated Playwright test is **not written yet** — add it with the settings UI (T5).
 
-- [ ] **T4 — Render library and screen push**
+- [x] **T4 — Render library and screen push**
   - Covers: R7.1–R7.4, 001 NFR4
   - Depends on: T2
   - Do: `render/` canvas (RGB565), BDF font loader + text drawing, layer encoding (zlib),
@@ -110,3 +113,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1 done: unit + MySQL integration tests pass; compose stack healthy at ~60 MB RSS, image 191 MB.
+- 2026-12-09 — T2–T4 done: 36 tests pass; manual run with the fake-device CLI paired and showed the hello screen.

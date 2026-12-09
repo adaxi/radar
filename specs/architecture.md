@@ -42,7 +42,7 @@ status. (product.md "System overview")
 | # | Decision | Why | Alternatives rejected |
 |---|----------|-----|-----------------------|
 | D1 | **Service in TypeScript on Node.js 22 LTS**: Fastify (HTTP) + `ws` (device gateway), `mysql2` + Kysely (typed SQL, migrations), Zod (validation and settings schemas), Vitest | Owner's choice; one language for UI and backend; strong typing for the protocol (types shared with test tools) | Go (initial proposal, replaced by owner decision); Python |
-| D2 | **Web UI server-rendered** (TSX templates via `@kitajs/html` + htmx), no client-side framework | Phone-friendly, forms generated from screen-type Zod schemas (007 R4.2), little moving parts | SPA (React/Vue: extra build, API surface to secure) |
+| D2 | **Web UI server-rendered** with a small `html` tagged template that escapes every value by default, + htmx; no client-side framework | Phone-friendly, forms generated from screen-type Zod schemas (007 R4.2), little moving parts; safe-by-default escaping | SPA (React/Vue: extra build, API surface to secure); `@kitajs/html` TSX (children are *not* escaped unless marked — easy XSS) |
 | D9 | **Own pixel renderer in pure TypeScript** (BDF bitmap fonts, RGB565 buffer); `sharp` only to decode/resize logos | Pixel-exact text without anti-aliasing at 128×64; no native canvas dependency | `node-canvas` / `skia-canvas` (anti-aliased text, native build) |
 | D3 | **Device ↔ service over one WebSocket (WSS)**, opened by the device | Outbound only (005 R4.1); push in < 2 s (005 R4.6); one container, no broker | MQTT (needs a broker container); HTTP polling (latency, battery of requests) |
 | D4 | **Service renders screens as bitmaps**; device only composites layers and scrolls | New screen types need no firmware (008 R4.1); pixel-perfect preview for free (007 R5.3) | Device-side layout templates (firmware churn) |
@@ -55,9 +55,10 @@ status. (product.md "System overview")
 
 ```
 service/src/main.ts        config from env (Zod-validated), wires everything
-service/src/web/           Fastify routes + TSX views (htmx), sign-in, settings forms
+service/src/web/           Fastify routes + `html` templates (htmx), sign-in, settings forms
 service/src/gateway/       WebSocket endpoint for devices, sessions, message routing
 service/src/protocol/      message types shared with the fake device and tests
+service/src/devtools/      FakeDevice: speaks the device protocol (tests + CLI)
 service/src/screens/       screen-type registry; one folder per type (settings + build)
 service/src/render/        canvas 128×64, BDF fonts, images, layer encoding (D9)
 service/src/providers/     data source clients with shared cache + rate limiting
@@ -65,7 +66,7 @@ service/src/firmware/      release store, signature check, rollout state
 service/src/store/         Kysely repositories + migrations
 service/src/jobs/          scheduler: polls providers, rebuilds screens, expiry, cleanup
 firmware/                  PlatformIO project (D5)
-tools/                     sign-firmware, fake-device (TypeScript)
+service/tools/             fake-device CLI (pair and view screens without hardware); later sign-firmware
 ```
 
 **Screen type interface** (D4, 008 R4):
@@ -122,12 +123,16 @@ Takeoff/landing are `event` screens (006 R6).
 
 One WebSocket at `wss://<service>/device/ws`, opened by the device.
 Header `Authorization: Bearer <device token>` (or none while unpaired).
-Control messages are JSON text frames; bitmaps are binary frames referenced by id.
+Control messages are JSON text frames. A `screen.put` is followed by **one binary frame**
+holding all its layers' compressed bytes back to back; each layer's `bytes` field gives
+its length.
 
 | Direction | Message | Purpose |
 |-----------|---------|---------|
-| D→S | `hello {hw_id, fw, token?}` | Start of session; unpaired devices get a pairing code |
-| S→D | `pair.code {code, expires}` / `pair.ok {token}` | 007 R3.4, R3.5 |
+| D→S | `hello {hw_id, fw, caps}` | Start of session (must arrive within 10 s); token is in the upgrade header |
+| S→D | `hello.ok {device_id, server_time}` | Token accepted; full sync follows |
+| S→D | `auth.invalid` | Token unknown/revoked or presented by other hardware → device deletes it; pairing follows |
+| S→D | `pair.code {code, expires_at}` / `pair.ok {device_id, token}` | 007 R3.4, R3.5; a new code replaces an expired one while connected |
 | S→D | `config {version, doc}` | Device-relevant config (rotation, brightness, night, tz, Wi-Fi list) |
 | S→D | `screen.put {screen}` + binary layers | Add/replace a screen (005 R4.6) |
 | S→D | `screen.del {id}` | Remove a screen |
@@ -215,4 +220,5 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Service language changed from Go to TypeScript (D1, D2, D9 added).
 - 2026-12-09 — Data sources updated after verification: adsb.fi replaces airplanes.live (now key-only).
+- 2026-12-09 — From 007/T2–T4: D2 uses an escape-by-default `html` template instead of @kitajs/html; protocol gains `hello.ok` / `auth.invalid` and one binary frame per `screen.put`; fake device lives in `service/`.
 - 2026-12-09 — Approved.

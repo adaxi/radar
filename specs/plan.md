@@ -33,6 +33,9 @@ A paired device shows a screen built by the service.
 **Done when:** a fresh device shows a pairing code; entering it in the service makes the
 panel show a "Hello" screen rendered by the service.
 
+**Status 2026-12-09:** service side done (007/T2–T4) and proven with the fake device.
+005/T1 and 001/T2 wait for the board.
+
 ## M2 — Never lose the device
 Everything needed before the device can leave the owner's hands.
 
