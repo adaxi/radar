@@ -1,0 +1,1 @@
+{"type":"screen.put","screen":{"id":"scroll","class":"priority","with_priority":false,"duration_ms":8000,"expires_at":2000000000000,"stale_style":false,"layers":[{"x":0,"y":0,"w":128,"h":16,"bytes":127},{"x":0,"y":30,"w":300,"h":8,"bytes":328,"scroll":{"px_per_s":40}}]}}

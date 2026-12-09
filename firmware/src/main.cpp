@@ -3,10 +3,14 @@
 
 #include "layout.h"
 #include "pins.h"
+#include "protocol.h"
+#include "screens.h"
 
 namespace {
 
 MatrixPanel_I2S_DMA* display = nullptr;
+// Screens received from the service (wired to the network task in 005/T1).
+screens::Store screenStore;
 
 void initPanel() {
   HUB75_I2S_CFG::i2s_pins gpio = {pins::R1, pins::G1, pins::B1, pins::R2, pins::G2,
@@ -52,6 +56,8 @@ void setup() {
   drawBootScreen();
   Serial.printf("radar %s booted in %lu ms, PSRAM %u bytes\n", FW_VERSION, millis(),
                 ESP.getPsramSize());
+  Serial.println(protocol::hello("000000000000", FW_VERSION, {"scroll", "slide"}).c_str());
+  Serial.printf("%u screens stored\n", static_cast<unsigned>(screenStore.size()));
 }
 
 void loop() { delay(1000); }

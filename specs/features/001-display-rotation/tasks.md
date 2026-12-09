@@ -26,6 +26,10 @@ Design: ./design.md (Approved)
   - Depends on: T1, 005/T1
   - Do: screen store in PSRAM (slab allocator), zlib inflate via ROM `tinfl`, RGB565 layer
     compositing, LittleFS mirror.
+  - Progress 2026-12-10: logic done without the board — `firmware/lib/screens` (store, ROM/zlib
+    inflate, compositor with scroll and stale marker), checked in `test/test_screens` against
+    `testdata/protocol/` written by the service. **Remaining:** drawing to the panel, PSRAM
+    slab allocator, LittleFS mirror, hardware check.
   - Verify: `firmware/test/test_screen_store` (native: put/replace/delete/expiry);
     hardware: service test screen pixel-identical to the service preview.
 
@@ -34,6 +38,9 @@ Design: ./design.md (Approved)
   - Depends on: T2
   - Do: arch §5 rules; playlist order; durations; flight-priority flag; stale overlay;
     on-device status screen.
+  - Progress 2026-12-10: `firmware/lib/rotation` passes all 10 scenarios natively
+    (`test/test_rotation`). **Remaining:** wiring it to the display task, status screen,
+    flight-priority flag from config.
   - Must pass every scenario in `testdata/rotation/` — the same files the browser emulator
     passes (009 NFR1). Read them with ArduinoJson in the native test.
   - Verify: `firmware/test/test_rotation` (native, fake clock): normal cycle order;

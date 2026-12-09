@@ -8,6 +8,9 @@ Design: ./design.md (Approved)
   - Depends on: 001/T1, 007/T2
   - Do: `net` task with WSS client + CA bundle; `hello`; show pairing code; store token in
     encrypted NVS; handle `screen.put/del`. Wi-Fi from a dev build flag for now.
+  - Progress 2026-12-10: message parsing and building done (`firmware/lib/protocol`, tested
+    in `test/test_screens` against the service's own samples). **Remaining:** Wi-Fi + WSS
+    client, NVS token, hardware check.
   - Verify: on hardware against a local service: pairing end to end; screen arrives < 2 s
     after `screen.put` (timestamp log); revoked token → pairing code again.
 

@@ -1,0 +1,1 @@
+{"type":"screen.put","screen":{"id":"hello","class":"normal","with_priority":false,"duration_ms":10000,"expires_at":2000000000000,"stale_style":false,"layers":[{"x":0,"y":0,"w":128,"h":64,"bytes":279}]}}
