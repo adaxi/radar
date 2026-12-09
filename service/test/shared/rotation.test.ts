@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { initialRotation, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
+import { initialRotation, showNow, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
 
 // 009 NFR1: the same scenario files are run by the firmware's native tests (001/T3).
 const DIR = new URL("../../../testdata/rotation/", import.meta.url);
@@ -10,6 +10,8 @@ type Step = {
   put?: (Partial<RotScreen> & { id: string })[];
   del?: string[];
   playlist?: string[];
+  /** A "show screen" command for this id, before the tick. */
+  show?: string;
   expect: string | null;
 };
 type Scenario = { name: string; covers: string[]; config?: Partial<RotConfig>; steps: Step[] };
@@ -31,6 +33,7 @@ function run(sc: Scenario): { at: number; expected: string | null; got: string |
     for (const p of step.put ?? []) screens.set(p.id, { ...DEFAULTS, ...p });
     for (const id of step.del ?? []) screens.delete(id);
     if (step.playlist) playlist = step.playlist;
+    if (step.show) state = showNow(state, screens.get(step.show)!, step.at);
     state = tick(state, step.at, [...screens.values()], playlist, cfg);
     return { at: step.at, expected: step.expect, got: state.current };
   });

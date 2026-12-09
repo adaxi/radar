@@ -18,8 +18,9 @@ Format:
 }
 ```
 
-- Each step applies `put` (add/replace screens), `del` (remove by id) and `playlist`
-  (replace the normal order) at time `at` (ms), then ticks the rotation once at `at` and
+- Each step applies `put` (add/replace screens), `del` (remove by id), `playlist`
+  (replace the normal order) and `show` (a "show screen" command for that id) at time
+  `at` (ms), then ticks the rotation once at `at` and
   checks the screen shown. `expect: null` means the device-drawn status screen.
 - Screen defaults: `class` `"normal"`, `with_priority` `false`, `duration_ms` `10000`,
   `expires_at` `1e12`, `stale_style` `false`.

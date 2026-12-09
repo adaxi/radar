@@ -11,7 +11,7 @@ describe("bitmap font", () => {
   const font = loadFont(FONT_5X7);
 
   it("has printable ASCII plus currency and degree signs, 6 px advance", () => {
-    expect(font.glyphs.size).toBe(99); // printable ASCII + € £ ¥ °
+    expect(font.glyphs.size).toBe(100); // printable ASCII + € £ ¥ ° →
     expect(measureText(font, "radar")).toBe(30);
     expect(measureText(font, "radar", 2)).toBe(60);
   });

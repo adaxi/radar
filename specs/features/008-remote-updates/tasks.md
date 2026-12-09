@@ -39,7 +39,7 @@ Design: ./design.md (Approved)
   - Verify: `firmware/test/test_crash_counter` (native); hardware: config that triggers a
     deliberate crash (test-only flag) → reverts; still crashing → safe mode, OTA still works.
 
-- [ ] **T5 — Screen-type gating and capabilities**
+- [x] **T5 — Screen-type gating and capabilities**
   - Covers: R4.1–R4.4
   - Depends on: 007/T4, 007/T5
   - Do: `minFirmware` + `caps` check in settings; disabled toggle with reason; build
@@ -47,7 +47,7 @@ Design: ./design.md (Approved)
   - Verify: `test/screens/gating.int.test.ts` (old firmware can't enable; failing type
     doesn't affect others); adding a dummy type shows its settings with no other changes.
 
-- [ ] **T6 — Asset store and admin**
+- [x] **T6 — Asset store and admin**
   - Covers: R5.1–R5.3
   - Depends on: 007/T4
   - Do: `assets` table + files; admin page to upload/replace by key; weekly refresh of
@@ -71,3 +71,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1 done.
+- 2026-12-09 — Done in M3; checked live in the emulator with real data.

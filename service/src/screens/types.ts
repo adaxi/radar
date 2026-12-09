@@ -42,6 +42,8 @@ export interface ScreenType<S extends z.ZodType = z.ZodType> {
   title: string;
   /** Minimum firmware version that can show it (008 R4.3). */
   minFirmware: string;
+  /** Device capabilities it needs, as announced in `hello.caps` (008 design). */
+  requiresCaps?: string[];
   /** Settings schema; drives the generated form (007 R4.2). */
   settings: S;
   /** How often to rebuild. */

@@ -6,6 +6,7 @@ import { createProviders, type Providers } from "../providers/index.js";
 import { GeneralSettings, type ConfigDoc } from "../settings/schema.js";
 import { encodeLayer } from "../render/encode.js";
 import type { ScreenTypeRegistry } from "./registry.js";
+import { blockedReason } from "./gating.js";
 import type { Screen, ScreenType } from "./types.js";
 
 /** Where per-device settings come from (the config documents, 007/T5). */
@@ -121,7 +122,11 @@ export class ScreenPusher {
   }
 
   private async buildAll(state: DeviceState): Promise<void> {
-    state.order = await this.source.enabledTypes(state.device.deviceId, this.opts.registry);
+    // Types the firmware can't show are never sent (008 R4.3).
+    state.order = (await this.source.enabledTypes(state.device.deviceId, this.opts.registry)).filter((id) => {
+      const type = this.opts.registry.get(id);
+      return type && !blockedReason(type, state.device.fw, state.device.caps);
+    });
     const enabled = new Set(state.order);
     const before = this.playlist(state).join();
     // Types that got disabled: delete their screens (007 R7.2).
@@ -144,6 +149,7 @@ export class ScreenPusher {
     if (this.devices.get(state.device.deviceId) !== state) return;
     const deviceId = state.device.deviceId;
     if (!(await this.source.enabledTypes(deviceId, this.opts.registry)).includes(type.id)) return;
+    if (blockedReason(type, state.device.fw, state.device.caps)) return;
     let screens: Screen[];
     let durationMs: number;
     try {

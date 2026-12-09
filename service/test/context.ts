@@ -3,7 +3,13 @@ import { createProviders, type Providers } from "../src/providers/index.js";
 import type { DeviceContext } from "../src/screens/types.js";
 import { GeneralSettings } from "../src/settings/schema.js";
 
-export type Route = { match: RegExp; status?: number; body: unknown; headers?: Record<string, string> };
+export type Route = {
+  match: RegExp;
+  status?: number;
+  /** A value, or a function called per request (for responses that change over time). */
+  body: unknown;
+  headers?: Record<string, string>;
+};
 
 /** Recorded API response from test/fixtures/<path>. */
 export function fixture(path: string): unknown {
@@ -22,7 +28,8 @@ export function fakeFetch(routes: Route[]) {
     calls.push(url);
     const r = routes.find((x) => x.match.test(url));
     if (!r) return new Response(`no fixture for ${url}`, { status: 599 });
-    const body = Buffer.isBuffer(r.body) ? r.body : typeof r.body === "string" ? r.body : JSON.stringify(r.body);
+    const value: unknown = typeof r.body === "function" ? (r.body as (url: string) => unknown)(url) : r.body;
+    const body = Buffer.isBuffer(value) ? value : typeof value === "string" ? value : JSON.stringify(value);
     return new Response(body as ConstructorParameters<typeof Response>[0], { status: r.status ?? 200, headers: r.headers ?? {} });
   }) as typeof fetch;
   return { fetch: impl, calls };

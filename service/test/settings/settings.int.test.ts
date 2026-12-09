@@ -65,7 +65,7 @@ describe("settings and device secrets", () => {
     const { d } = await pair("200000000001", "Hall");
     const cfg = await d.waitFor("config");
     expect(cfg.version).toBe(0);
-    expect(cfg.doc).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, rotation: { order: ["weather", "crypto", "hello"] } });
+    expect(cfg.doc).toMatchObject({ timezone: "Europe/Brussels", brightness: 60, rotation: { order: ["flights", "weather", "crypto", "hello"] } });
     d.close();
   });
 

@@ -27,6 +27,8 @@ export type JsonSchema = {
 };
 
 export type Suggestions = Record<string, { value: string; label: string }[]>;
+/** Fields shown disabled with an explanation, by dotted path (e.g. screens gated by firmware, 008 R4.3). */
+export type Locked = Record<string, string>;
 
 export type FieldErrors = Record<string, string>;
 export type FormBody = Record<string, string | string[] | undefined>;
@@ -54,8 +56,15 @@ function errorFor(path: string, errors: FieldErrors): SafeHtml | string {
   return e ? html`<span class="error" id="${fid(path)}-err">${e}</span>` : "";
 }
 
+// Set for the duration of one synchronous renderForm() call.
+let locked: Locked = {};
+
 function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: FieldErrors, optional: boolean): SafeHtml {
   const id = fid(path);
+  const lock = locked[path];
+  if (lock && s.type === "boolean") {
+    return html`<label class="check"><input type="hidden" name="${path}" value="false"><input type="checkbox" id="${id}" disabled> ${label(s, key)}</label><small class="locked">${lock}</small>`;
+  }
   const invalid = errors[path] ? html` aria-invalid="true" aria-describedby="${id}-err"` : "";
   const hint = s.description ? html`<small>${s.description}</small>` : "";
 
@@ -140,7 +149,14 @@ function arrayRow(s: JsonSchema, path: string, item: unknown, errors: FieldError
   return html`<fieldset class="stack row-item"><legend>${legend}</legend>${fields}${remove}</fieldset>`;
 }
 
-export function renderForm(schema: JsonSchema, value: unknown, errors: FieldErrors = {}, suggestions: Suggestions = {}): SafeHtml {
+export function renderForm(
+  schema: JsonSchema,
+  value: unknown,
+  errors: FieldErrors = {},
+  suggestions: Suggestions = {},
+  lockedFields: Locked = {},
+): SafeHtml {
+  locked = lockedFields;
   const lists = Object.entries(suggestions).map(
     ([name, items]) => html`<datalist id="dl-${name}">${items.map((i) => html`<option value="${i.value}">${i.label}</option>`)}</datalist>`,
   );

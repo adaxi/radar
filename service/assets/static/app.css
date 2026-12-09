@@ -132,3 +132,4 @@ a.button.secondary { background: transparent; color: var(--accent); border: 1px 
 .asset { display: flex; gap: 10px; align-items: center; padding: 10px; }
 .asset img { background: #000; border-radius: 4px; object-fit: contain; }
 .asset-missing { width: 48px; height: 48px; display: grid; place-items: center; font-size: 0.75rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; }
+small.locked { color: var(--accent); }

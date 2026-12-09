@@ -1,4 +1,4 @@
-import { initialRotation, isStale, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
+import { initialRotation, isStale, showNow, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
 import { EmulatorClient, type DeviceConfig } from "./client.js";
 import { Panel, type Frame, type GlyphFont } from "./panel.js";
 
@@ -137,7 +137,7 @@ async function start(): Promise<void> {
       case "show_screen": {
         const screen = client.screens.get(String(args.screen));
         if (!screen) return { ok: false, err: "no such screen" };
-        rot = { ...rot, current: screen.meta.id, shownAt: now, until: now + screen.meta.duration_ms };
+        rot = showNow(rot, screen.meta, now);
         return { ok: true };
       }
       case "reboot":

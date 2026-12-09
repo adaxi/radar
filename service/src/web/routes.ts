@@ -10,6 +10,7 @@ import { encodePng } from "../render/encode.js";
 import type { ScreenPusher } from "../screens/pusher.js";
 import { COMMANDS, type CommandName, type Commands } from "../status/commands.js";
 import type { DeviceHealth, LogLevel } from "../status/health.js";
+import { blockedReason } from "../screens/gating.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody, type Suggestions } from "../settings/form.js";
 import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
@@ -64,6 +65,16 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const configSchema = buildConfigSchema(deps.registry);
   const alertMs = deps.config.offlineAlertMin * 60_000;
   const suggest = () => deps.suggestions?.() ?? {};
+  /** Screen toggles this device's firmware can't use (008 R4.3). */
+  const lockedFor = (d: DeviceRow) => {
+    const caps = deps.gateway.connected(d.id)?.caps;
+    const out: Record<string, string> = {};
+    for (const t of deps.registry.values()) {
+      const why = blockedReason(t, d.fw_current, caps);
+      if (why) out[`screens.${t.id}.enabled`] = why;
+    }
+    return out;
+  };
   const formSchema = toJsonSchema(configSchema);
 
   app.get<{ Params: { "*": string } }>("/static/web/*", async (req, reply) => {
@@ -312,7 +323,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     async (req, reply) => {
       const { version, doc } = await deps.settings.current(req.device!.id);
       const saved = req.query.saved === "1" ? (deps.gateway.isOnline(req.device!.id) ? "online" : "offline") : undefined;
-      return send(reply, views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest()), version, { saved }));
+      return send(reply, views.settingsPage(req.device!, renderForm(formSchema, doc, {}, suggest(), lockedFor(req.device!)), version, { saved }));
     },
   );
 
@@ -326,9 +337,18 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const current = await deps.settings.current(device.id);
       const submitted = parseForm(formSchema, body, current.doc);
       const parsed = configSchema.safeParse(submitted);
-      if (!parsed.success) {
+      const locked = lockedFor(device);
+      const errors = parsed.success ? {} : fieldErrors(parsed.error);
+      if (parsed.success) {
+        // A gated screen can't be switched on, even by a hand-made request (008 R4.3).
+        for (const [path, why] of Object.entries(locked)) {
+          const typeId = path.split(".")[1]!;
+          if ((parsed.data as ConfigDoc).screens[typeId]?.enabled && !current.doc.screens[typeId]?.enabled) errors[path] = why;
+        }
+      }
+      if (!parsed.success || Object.keys(errors).length) {
         // Nothing is saved; the form comes back with field-level messages (007 R4.3).
-        const form = renderForm(formSchema, submitted, fieldErrors(parsed.error), suggest());
+        const form = renderForm(formSchema, submitted, errors, suggest(), locked);
         return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }), 400);
       }
       const author = req.session!.displayName;
@@ -336,7 +356,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!result.ok) {
         // Someone saved in between: keep this person's edits on screen, show what the other
         // person changed, don't overwrite (007 R4.7).
-        const form = renderForm(formSchema, submitted, {}, suggest());
+        const form = renderForm(formSchema, submitted, {}, suggest(), locked);
         const base = await deps.settings.version(device.id, baseVersion);
         const latest = (await deps.settings.history(device.id))[0];
         const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };

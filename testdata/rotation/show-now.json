@@ -1,0 +1,12 @@
+{
+  "name": "a screen shown on request holds for its full turn, even over planes overhead; then the cycle carries on",
+  "covers": ["007 R6.1"],
+  "steps": [
+    { "at": 0, "put": [{ "id": "w" }, { "id": "c" }, { "id": "p1", "class": "priority" }], "playlist": ["w", "c"], "expect": "p1" },
+    { "at": 2000, "show": "c", "expect": "c" },
+    { "at": 11999, "expect": "c" },
+    { "at": 12000, "expect": "p1" },
+    { "at": 13000, "del": ["p1"], "expect": "w" },
+    { "at": 14000, "show": "c", "put": [{ "id": "ev", "class": "event" }], "expect": "ev" }
+  ]
+}

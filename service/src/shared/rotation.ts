@@ -32,6 +32,8 @@ export type RotState = {
   interrupted: boolean;
   /** Event screens already shown or dropped: each plays once (006 R6). */
   eventsDone: string[];
+  /** Put on the panel by a "show screen" command: holds for its full turn (007 R6.1). */
+  pinned: boolean;
 };
 
 export const initialRotation = (): RotState => ({
@@ -41,6 +43,7 @@ export const initialRotation = (): RotState => ({
   lastNormal: null,
   interrupted: false,
   eventsDone: [],
+  pinned: false,
 });
 
 /** A screen still shown: not expired, or expired but with a stale marker (001 R2.3, 006 R5.3). */
@@ -79,7 +82,7 @@ function after(list: RotScreen[], id: string | null): RotScreen | undefined {
 function show(state: RotState, s: RotScreen | undefined, now: number, normalCycle: boolean): RotState {
   if (!s) return state.current === null ? state : { ...state, current: null, shownAt: now, until: now };
   if (s.id === state.current) return { ...state, until: now + s.duration_ms }; // same screen keeps running
-  const next = { ...state, current: s.id, shownAt: now, until: now + s.duration_ms };
+  const next = { ...state, current: s.id, shownAt: now, until: now + s.duration_ms, pinned: false };
   if (normalCycle) return { ...next, lastNormal: s.id, interrupted: false };
   const cutShort = state.current !== null && state.current === state.lastNormal && now < state.until;
   return { ...next, interrupted: state.interrupted || cutShort };
@@ -115,8 +118,8 @@ export function tick(
   const currentOk = current !== undefined && isEligible(current, now);
   const running = currentOk && now < state.until;
 
-  // 2. An event still playing keeps the panel.
-  if (running && current.class === "event") return state;
+  // 2. An event still playing, or a screen someone asked for, keeps the panel.
+  if (running && (current.class === "event" || state.pinned)) return state;
 
   // 3. Priority cycle: entering it cuts the current screen short (001 R3.1).
   if (priority.length) {
@@ -134,6 +137,11 @@ export function tick(
   const last = state.lastNormal !== null && normalIds.has(state.lastNormal) ? state.lastNormal : null;
   const resume = last && state.interrupted ? normal.find((s) => s.id === last) : after(normal, last);
   return show(state, resume, now, true);
+}
+
+/** Shows `screen` now for one full turn, whatever the cycle (remote "show screen", 007 R6.1). */
+export function showNow(state: RotState, screen: RotScreen, now: number): RotState {
+  return { ...state, current: screen.id, shownAt: now, until: now + screen.duration_ms, pinned: true };
 }
 
 /** Skips to the next screen now (emulator "Next" button, 009 R3.2). */

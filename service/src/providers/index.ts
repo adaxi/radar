@@ -3,6 +3,8 @@ import type { Config } from "../config.js";
 import type { RgbaImage } from "../render/canvas.js";
 import type { AssetKind } from "../store/schema.js";
 import type { Db } from "../store/db.js";
+import { AdsbClient } from "./adsb.js";
+import { AdsbDb } from "./adsbdb.js";
 import { ProviderCache } from "./cache.js";
 import { CoinGecko } from "./coingecko.js";
 import { Http, type Fetch } from "./http.js";
@@ -14,6 +16,8 @@ export type Providers = {
   http: Http;
   weather: OpenMeteo;
   crypto: CoinGecko;
+  adsb: AdsbClient;
+  routes: AdsbDb;
   logos: LogoSource;
 };
 
@@ -24,9 +28,17 @@ export type LogoSource = {
 
 const NO_LOGOS: LogoSource = { image: async () => undefined };
 
-export type ProviderDeps = { config?: Config; db?: Db; fetch?: Fetch; now?: () => number; logos?: LogoSource };
+export type ProviderDeps = {
+  config?: Config;
+  db?: Db;
+  fetch?: Fetch;
+  now?: () => number;
+  logos?: LogoSource;
+  /** Rate-limit waits; tests pass a no-op. */
+  sleep?: (ms: number) => Promise<void>;
+};
 
-export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, logos }: ProviderDeps): Providers {
+export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, logos, sleep }: ProviderDeps): Providers {
   const cache = new ProviderCache(db, now);
   const http = new Http(fetchImpl);
   return {
@@ -34,6 +46,8 @@ export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, 
     http,
     weather: new OpenMeteo(http, cache, now),
     crypto: new CoinGecko(http, now, config?.coingeckoKey),
+    adsb: new AdsbClient(http, { now, adsblolKey: config?.adsblolKey, ...(sleep ? { sleep } : {}) }),
+    routes: new AdsbDb(http, cache, now),
     logos: logos ?? (db && config ? new AssetStore(db, http, config.dataDir, now) : NO_LOGOS),
   };
 }

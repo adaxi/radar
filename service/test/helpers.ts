@@ -42,6 +42,8 @@ export async function stopDb(t: TestDb | undefined): Promise<void> {
 
 export const DEFAULT_ROUTES: Route[] = [
   { match: /api\.open-meteo\.com/, body: fixture("weather/open-meteo-current.json") },
+  // No aircraft by default, so tests that don't care about flights see a stable rotation.
+  { match: /opendata\.adsb\.fi|api\.adsb\.lol/, body: { ac: [] } },
   { match: /api\.coingecko\.com\/api\/v3\/coins\/markets/, body: fixture("crypto/coingecko-markets-eur.json") },
   {
     match: /api\.coingecko\.com\/api\/v3\/coins\/list/,
