@@ -4,7 +4,11 @@ import type { AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../st
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
-export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean; head?: SafeHtml } = {}): SafeHtml {
+export function layout(
+  title: string,
+  body: SafeHtml,
+  opts: { signedIn?: boolean; head?: SafeHtml; /** No site header: pages that stand alone, like the emulator. */ bare?: boolean } = {},
+): SafeHtml {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -16,10 +20,14 @@ export function layout(title: string, body: SafeHtml, opts: { signedIn?: boolean
 ${opts.head ?? ""}
 </head>
 <body>
-<header class="top">
+${
+  opts.bare
+    ? ""
+    : html`<header class="top">
   <a class="brand" href="/">radar</a>
   ${opts.signedIn ? html`<form method="post" action="/signout"><button class="link">Sign out</button></form>` : ""}
-</header>
+</header>`
+}
 <main>${body}</main>
 </body>
 </html>`;
@@ -351,8 +359,7 @@ ${state.keyError ? html`<p class="banner warn" role="alert">${state.keyError}</p
 export function emulatorPage(): SafeHtml {
   return layout(
     "Emulator",
-    html`<p><a href="/">← Devices</a></p>
-<h1>Emulator</h1>
+    html`<h1>Emulator</h1>
 <div id="emulator" class="emulator" data-font="${assetUrl("font-5x7.json")}" data-fw="emulator-${SERVICE_VERSION}">
   <div class="panel-wrap"><canvas id="panel" width="768" height="384" aria-label="Virtual LED panel"></canvas></div>
   <div class="controls">
@@ -375,7 +382,7 @@ export function emulatorPage(): SafeHtml {
   <p class="muted">This tab is a device: link its pairing code under <a href="/devices/add">Add device</a>.</p>
 </div>
 <script type="module" src="/static/web/emulator/main.js"></script>`,
-    { signedIn: true },
+    { signedIn: true, bare: true }, // opens in its own tab (009)
   );
 }
 

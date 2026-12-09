@@ -75,6 +75,10 @@ describe("browser emulator", () => {
     await expect.poll(() => litIn(page, 30, 12, 98, 26)).toBe(true);
     expect(s.gateway.connected(id!)?.fw).toMatch(/^emulator-/);
 
+    // Stands alone in its own tab: no site header, no way back to the device list (009).
+    expect(await page.locator("header.top").count()).toBe(0);
+    expect(await page.getByRole("link", { name: "← Devices" }).count()).toBe(0);
+
     const hw = await emu<string>(page, "hwId()");
     await page.reload();
     await expect.poll(() => emu<string | undefined>(page, "deviceId()")).toBe(id);
