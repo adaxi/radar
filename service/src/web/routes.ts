@@ -4,6 +4,7 @@ import { newDeviceSecret, normaliseDeviceSecret, safeEqual, sha256 } from "../cr
 import sharp from "sharp";
 import type { AssetStore } from "../assets/store.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
+import type { FirmwareRollout } from "../firmware/rollout.js";
 import type { DeviceGateway } from "../gateway/gateway.js";
 import { composeLayers, placeholder } from "../render/compose.js";
 import { encodePng } from "../render/encode.js";
@@ -34,6 +35,7 @@ export type WebDeps = {
   settings: SettingsService;
   registry: ScreenTypeRegistry;
   firmware: FirmwareReleases;
+  rollout: FirmwareRollout;
   health: DeviceHealth;
   commands: Commands;
   pusher: ScreenPusher;
@@ -230,7 +232,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   app.get<{ Params: { id: string } }>("/d/:id", { preHandler: requireDevice }, async (req, reply) => {
     const id = req.device!.id;
-    const [status, commands] = await Promise.all([deps.health.status(id), deps.commands.list(id)]);
+    const [status, commands, releases] = await Promise.all([deps.health.status(id), deps.commands.list(id), deps.firmware.list()]);
     return send(
       reply,
       views.devicePage(card(req.device!), now(), {
@@ -238,9 +240,23 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         status,
         commands,
         screenIds: deps.pusher.screenIds(id),
+        releases,
+        notice: (req.query as { fw?: string }).fw,
       }),
     );
   });
+
+  // ---- Firmware updates (008 R1.2, R1.6) ---------------------------------------------
+
+  app.post<{ Params: { id: string }; Body: { version?: string; urgent?: string } }>(
+    "/d/:id/firmware",
+    { preHandler: requireDevice },
+    async (req, reply) => {
+      const result = await deps.rollout.setTarget(req.device!, req.body?.version ?? "", req.body?.urgent === "true");
+      const note = result.ok ? "" : `?fw=${encodeURIComponent(result.error)}`;
+      return reply.redirect(`/d/${req.device!.id}${note}#firmware`, 303);
+    },
+  );
 
   // ---- Live preview (007 R5.3) ------------------------------------------------------
 

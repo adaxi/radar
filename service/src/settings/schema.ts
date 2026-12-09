@@ -51,6 +51,13 @@ export const GeneralSettings = z
       })
       .prefault({})
       .meta({ title: "Night" }),
+    updates: z
+      .object({
+        window_start: time.default("03:00").meta({ title: "Install updates from" }),
+        window_end: time.default("05:00").meta({ title: "until", description: "Unless \"install now\" is chosen (008 R1.6)" }),
+      })
+      .prefault({})
+      .meta({ title: "Firmware updates" }),
     rotation: z
       .object({
         duration_s: z.number().int().min(3).max(120).default(10).meta({ title: "Seconds per screen" }),
@@ -131,6 +138,7 @@ export function deviceConfig(doc: ConfigDoc, registry: ScreenTypeRegistry) {
     max_current_a: g.max_current_a,
     night: g.night,
     rotation: { ...g.rotation, order: enabledTypes(doc, registry) },
+    update_window: { start: g.updates.window_start, end: g.updates.window_end },
     wifi: doc.wifi,
   };
 }

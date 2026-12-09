@@ -5,6 +5,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { Config } from "./config.js";
 import { FirmwareReleases } from "./firmware/releases.js";
+import { FirmwareRollout } from "./firmware/rollout.js";
 import { DEVICE_PROTOCOL, DeviceGateway, deviceToken, type GatewayOptions } from "./gateway/gateway.js";
 import { AssetStore } from "./assets/store.js";
 import { Http, type Fetch } from "./providers/http.js";
@@ -15,6 +16,7 @@ import { SettingsService } from "./settings/service.js";
 import { Commands, type CommandOptions } from "./status/commands.js";
 import { DeviceHealth } from "./status/health.js";
 import { ConfigStore } from "./settings/store.js";
+import { sha256 } from "./crypto.js";
 import { ping, type Db } from "./store/db.js";
 import { DeviceRepo } from "./store/devices.js";
 import { registerWeb } from "./web/routes.js";
@@ -40,6 +42,8 @@ export type Server = {
   settings: SettingsService;
   health: DeviceHealth;
   commands: Commands;
+  firmware: FirmwareReleases;
+  rollout: FirmwareRollout;
 };
 
 export async function buildServer(deps: ServerDeps): Promise<Server> {
@@ -87,12 +91,28 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     return reply.code(dbOk ? 200 : 503).send({ status: dbOk ? "ok" : "degraded", db: dbOk });
   });
 
+  const firmware = new FirmwareReleases(db, config.dataDir, config.firmwarePublicKey);
+  const rollout = new FirmwareRollout(db, gateway, firmware, config.publicUrl, app.log);
+
+  // Firmware download for a device, authenticated with its own token (008 R1.3).
+  app.get<{ Params: { version: string } }>("/device/firmware/:version", async (req, reply) => {
+    const token = deviceToken(req.headers);
+    const device = token ? await devices.findByTokenHash(sha256(token)) : undefined;
+    if (!device) return reply.code(401).send("device token required");
+    const file = await rollout.download(req.params.version);
+    if (!file) return reply.code(404).send("no such firmware");
+    return reply
+      .type("application/octet-stream")
+      .header("content-length", file.release.size)
+      .header("x-radar-sha256", file.release.sha256)
+      .send(file.stream);
+  });
+
   // Device link (arch §6). The device authenticates with its token in the upgrade request.
   app.get("/device/ws", { websocket: true }, (socket, req) => {
     gateway.handleConnection(socket, deviceToken(req.headers));
   });
 
-  const firmware = new FirmwareReleases(db, config.dataDir, config.firmwarePublicKey);
   const health = new DeviceHealth(db, gateway, app.log, now);
   health.start();
   const commands = new Commands(db, gateway, app.log, { now, ...deps.commands });
@@ -104,6 +124,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     settings,
     registry,
     firmware,
+    rollout,
     health,
     commands,
     pusher,
@@ -133,5 +154,5 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     commands.stop();
     clearInterval(assetTimer);
   });
-  return { app, gateway, pusher, settings, health, commands };
+  return { app, gateway, pusher, settings, health, commands, firmware, rollout };
 }

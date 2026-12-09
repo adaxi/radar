@@ -19,6 +19,10 @@ export interface DevicesTable {
   secret_version: Generated<number>;
   fw_current: string | null;
   fw_target: string | null;
+  fw_state: "pending" | "downloading" | "installed" | "failed" | "rolled_back" | null;
+  fw_progress: number | null;
+  fw_message: string | null;
+  fw_urgent: Generated<boolean>;
   last_seen: Date | null;
   created_at: ColumnType<Date, never, never>;
 }

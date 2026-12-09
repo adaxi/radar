@@ -2,7 +2,11 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRegistry } from "../../src/screens/registry.js";
 import { helloOn } from "../context.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { generateSigningKey, signImage } from "../../src/firmware/signature.js";
+import { ADMIN_SECRET, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
 
 // 009 R1–R4 in a real browser.
 // Reads the emulator's test hook (src/emulator/main.ts).
@@ -109,6 +113,35 @@ describe("browser emulator", () => {
     const unsupported = await s.commands.send(id, "setup_mode", {}, "Owner");
     await expect.poll(async () => (await s.commands.get(unsupported))?.result).toMatch(/not emulated/);
     await ctx.close();
+  });
+
+  it("installs a firmware update: real download and checksum, progress, reboot into the new version (008 R1.3–R1.5)", async () => {
+    const image = Buffer.alloc(80_000, 7);
+    const key = generateSigningKey();
+    const dataDir = mkdtempSync(join(tmpdir(), "radar-emu-fw-"));
+    const fw = await startServer(t.db, {
+      config: testConfig({ dataDir, firmwarePublicKey: key.publicKey }),
+      registry: createRegistry([helloOn]),
+    });
+    expect((await fw.firmware.upload({ version: "0.3.0", notes: "", image, signature: signImage(image, key.privatePem), uploadedBy: "Owner" })).ok).toBe(true);
+    const ctx = await browser.newContext({ baseURL: fw.baseUrl });
+    const page = await ctx.newPage();
+    await page.goto("/signin?next=/emulator");
+    await page.getByLabel("Secret").fill(ADMIN_SECRET);
+    await page.getByLabel("Your name").fill("Owner");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect.poll(() => emu<string | undefined>(page, "pairCode()"), { timeout: 10_000 }).toMatch(/^[A-Z0-9]{6}$/);
+    const id = (await fw.gateway.claim((await emu<string>(page, "pairCode()"))!, "Updater"))!;
+    await expect.poll(() => emu<string>(page, "connection()")).toBe("online");
+
+    const device = await t.db.selectFrom("devices").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
+    expect((await fw.rollout.setTarget(device, "0.3.0", true)).ok).toBe(true);
+    await expect
+      .poll(async () => (await t.db.selectFrom("devices").select("fw_state").where("id", "=", id).executeTakeFirst())?.fw_state, { timeout: 15_000 })
+      .toBe("installed");
+    expect(fw.gateway.connected(id)?.fw).toBe("emulator-0.3.0");
+    await ctx.close();
+    await fw.app.close();
   });
 
   it("controls: next, go offline / reconnect; two profiles are two devices (R1.5, R3.2)", async () => {

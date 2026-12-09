@@ -37,7 +37,7 @@ describe("config schema (007 R4.1)", () => {
     doc.screens.hello = { ...doc.screens.hello!, enabled: true, position: 5 };
     expect(enabledTypes(doc, registry)).toEqual(["demo", "hello"]);
     const dc = deviceConfig(doc, registry);
-    expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "rotation", "timezone", "wifi"]);
+    expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "rotation", "timezone", "update_window", "wifi"]);
     expect(dc.rotation.order).toEqual(["demo", "hello"]);
   });
 

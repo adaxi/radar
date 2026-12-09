@@ -10,6 +10,8 @@ export const Hello = z.object({
   hw_id: z.string().regex(/^[0-9a-f]{12}$/, "12 lowercase hex chars (MAC)"),
   fw: z.string().min(1).max(32),
   caps: z.array(z.string().max(32)).max(32).default([]),
+  /** Set once after the bootloader went back to the previous firmware (008 R2.3). */
+  rolled_back_from: z.string().max(32).optional(),
 });
 
 export const Ack = z.object({
@@ -38,7 +40,14 @@ export const Log = z.object({
     .max(100),
 });
 
-export const DeviceMessage = z.discriminatedUnion("type", [Hello, Ack, Status, Log]);
+/** Firmware download/install progress (008 R1.5). */
+export const OtaProgress = z.object({
+  type: z.literal("ota.progress"),
+  version: z.string().max(32),
+  pct: z.number().int().min(0).max(100),
+});
+
+export const DeviceMessage = z.discriminatedUnion("type", [Hello, Ack, Status, Log, OtaProgress]);
 export type DeviceMessage = z.infer<typeof DeviceMessage>;
 
 // ---- Service → device -------------------------------------------------------

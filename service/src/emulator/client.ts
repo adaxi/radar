@@ -16,6 +16,7 @@ export type Connection = "connecting" | "pairing" | "online" | "offline";
 
 const HW_KEY = "radar-emulator-hw-id";
 const TOKEN_KEY = "radar-emulator-token";
+const FW_KEY = "radar-emulator-fw";
 
 function store(): Storage | undefined {
   try {
@@ -43,7 +44,10 @@ export class EmulatorClient {
   /** Screen on the panel, for status reports. */
   currentScreen: () => string | null = () => null;
   /** Runs a remote command (007 R6); the result is sent back as the ack. */
-  onCommand: (name: string, args: Record<string, unknown>) => { ok: boolean; err?: string } = () => ({
+  onCommand: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => { ok: boolean; err?: string } | Promise<{ ok: boolean; err?: string }> = () => ({
     ok: false,
     err: "not supported by the emulator",
   });
@@ -59,8 +63,28 @@ export class EmulatorClient {
 
   constructor(
     private readonly url: string,
-    readonly fw: string,
+    private readonly builtFw: string,
   ) {}
+
+  /** Firmware version reported: the page's, or one "installed" by a pretend update (008). */
+  get fw(): string {
+    return store()?.getItem(FW_KEY) ?? this.builtFw;
+  }
+
+  /** Pretend an update installed: report this version from the next connection. */
+  installFirmware(version: string): void {
+    store()?.setItem(FW_KEY, `emulator-${version}`);
+  }
+
+  /** Authorization for device-only downloads (firmware, 008 R1.3). */
+  authHeader(): Record<string, string> {
+    return this.token ? { authorization: `Bearer ${this.token}` } : {};
+  }
+
+  /** Reports update progress like a device (008 R1.5). */
+  otaProgress(version: string, pct: number): void {
+    this.send({ type: "ota.progress", version, pct });
+  }
 
   /** Stable per browser profile (009 R1.3). */
   get hwId(): string {
@@ -126,6 +150,7 @@ export class EmulatorClient {
   forget(): void {
     this.token = undefined;
     store()?.removeItem(HW_KEY);
+    store()?.removeItem(FW_KEY);
     this.memoryHwId = undefined;
     this.deviceId = undefined;
     this.screens.clear();
@@ -212,7 +237,10 @@ export class EmulatorClient {
         this.playlist = msg.ids;
         break;
       case "cmd": {
-        const result = this.onCommand(msg.name, msg.args ?? {});
+        const result = await Promise.resolve(this.onCommand(msg.name, msg.args ?? {})).catch((err: unknown) => ({
+          ok: false,
+          err: String(err),
+        }));
         this.send({ type: "ack", id: msg.id, ...result });
         this.note(`command ${msg.name}: ${result.ok ? "done" : result.err}`);
         break;

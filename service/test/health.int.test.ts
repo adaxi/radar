@@ -22,7 +22,7 @@ describe("health and migrations (MySQL)", () => {
   });
 
   it("migrates an empty database, and is idempotent", async () => {
-    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state"]);
+    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state", "0009_firmware_rollout"]);
     expect(await migrateToLatest(db)).toEqual([]);
     const { rows } = await sql<{ n: number }>`select count(*) as n from cache`.execute(db);
     expect(Number(rows[0]?.n)).toBe(0);

@@ -107,3 +107,4 @@ flowchart LR
 - 2026-12-09 — Built: 25 % brightness floor on screen; browser modules served from `/static/web/` with `no-cache` + ETag; test hook `window.__radarEmu`.
 - 2026-12-10 — Owner request: the emulator opens in a new tab.
 - 2026-12-10 — Owner request: the emulator page has no site header and no link back to the devices.
+- 2026-12-10 — The emulator performs a pretend firmware update (008): downloads the image from its own origin with the device token, checks the SHA-256, reports progress, reconnects as `emulator-<version>`. It installs at once (no update window) and leaves the signature check to the real firmware.

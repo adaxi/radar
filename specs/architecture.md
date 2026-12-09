@@ -141,6 +141,7 @@ its length.
 | S→D | `playlist {ids[]}` | Order of normal screens |
 | S→D | `cmd {id, name, args}` | reboot, test pattern, show screen, setup mode, ota (007 R6, 008 R1) |
 | D→S | `ack {id, ok, err?}` | Result of config/cmd (007 R6.3) |
+| D→S | `ota.progress {version, pct}` | Firmware download/install progress (008 R1.5); `hello` may carry `rolled_back_from` (008 R2.3) |
 | D→S | `status {...}` every 60 s | fw, rssi, ssid, uptime, heap, reset reason, current screen (007 R5) |
 | D→S | `log {lvl, msg, t}` batched | 007 R5.2 |
 | both | ping/pong every 20 s | Dead-connection detection |

@@ -118,6 +118,9 @@ export function addDevicePage(opts: { error?: string; code?: string; name?: stri
 
 export type DevicePageData = {
   admin: boolean;
+  releases: FirmwareRow[];
+  /** A message to show in the firmware section (e.g. why an update can't start). */
+  notice?: string | undefined;
   status: { status: DeviceStatus; updatedAt: Date } | undefined;
   commands: CommandRow[];
   screenIds: string[];
@@ -204,6 +207,8 @@ export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): Sa
   ${commandList(d.id, opts.commands, now)}
 </section>
 
+${firmwareSection(d, opts.releases, opts.notice)}
+
 <p><a href="/d/${d.id}/logs">Device logs</a> · <a href="/d/${d.id}/history">Settings history</a></p>
 ${
   opts.admin
@@ -220,6 +225,44 @@ ${
 }`,
     { signedIn: true },
   );
+}
+
+const FW_STATE: Record<string, string> = {
+  pending: "waiting for the device",
+  downloading: "downloading",
+  installed: "installed",
+  failed: "failed",
+  rolled_back: "rolled back",
+};
+
+/** Current firmware, the update in progress, and picking a version (008 R1.2, R1.5, R1.6, R2.3). */
+function firmwareSection(d: DeviceCard, releases: FirmwareRow[], notice?: string): SafeHtml {
+  const state = d.fw_state;
+  const line = d.fw_target && state
+    ? html`<p class="${state === "failed" || state === "rolled_back" ? "banner warn" : "muted"}" role="status">${
+        state === "installed"
+          ? `Running ${d.fw_target}.`
+          : `Update to ${d.fw_target}: ${FW_STATE[state] ?? state}${state === "downloading" && d.fw_progress !== null ? ` ${d.fw_progress}%` : ""}.`
+      }${d.fw_message ? ` ${d.fw_message}` : ""}</p>`
+    : "";
+  const busy = state === "pending" || state === "downloading";
+  return html`<section class="card stack" id="firmware"${busy ? html` hx-get="/d/${d.id}" hx-select="#firmware" hx-target="this" hx-swap="outerHTML" hx-trigger="every 2s"` : ""}>
+  <h2>Firmware</h2>
+  <p>This device runs <strong>${d.fw_current ?? "?"}</strong>.</p>
+  ${notice ? html`<p class="error" role="alert">${notice}</p>` : ""}
+  ${line}
+  ${
+    releases.length
+      ? html`<form method="post" action="/d/${d.id}/firmware" class="stack">
+    <label>Version <select name="version">${releases.map(
+      (r) => html`<option value="${r.version}"${r.version === d.fw_target ? html` selected` : ""}>${r.version}${r.notes ? ` — ${r.notes.slice(0, 40)}` : ""}</option>`,
+    )}</select></label>
+    <label class="check"><input type="checkbox" name="urgent" value="true"> Install now (otherwise during the night window from the settings)</label>
+    <button>Update</button>
+  </form>`
+      : html`<p class="muted">No firmware uploaded yet.</p>`
+  }
+</section>`;
 }
 
 /** Confirmation before cutting the device off its network (007 R6.2). */

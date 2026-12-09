@@ -130,6 +130,52 @@ async function start(): Promise<void> {
 
   client.currentScreen = () => rot.current;
 
+  /**
+   * A pretend firmware update (008 R1.3–R1.5): really downloads the file with the device
+   * token and checks its SHA-256, reports progress, then "reboots" into the new version.
+   * The signature is checked by the real firmware only.
+   */
+  const pretendUpdate = async (args: Record<string, unknown>) => {
+    const version = String(args.version);
+    // Same service the page came from, whatever its public URL says (proxies, tests).
+    const url = new URL(new URL(String(args.url)).pathname, location.origin);
+    const res = await fetch(url, { headers: client.authHeader() }).catch(() => undefined);
+    if (!res) return { ok: false, err: "download failed (network)" };
+    if (!res.ok || !res.body) return { ok: false, err: `download failed (HTTP ${res.status})` };
+    const size = Number(args.size) || 1;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let got = 0;
+    let lastPct = -10;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      const pct = Math.min(100, Math.floor((got / size) * 100));
+      if (pct >= lastPct + 10) {
+        lastPct = pct;
+        client.otaProgress(version, pct);
+        await new Promise((r) => setTimeout(r, 150)); // slow enough to see in the UI
+      }
+    }
+    const all = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) {
+      all.set(c, off);
+      off += c.length;
+    }
+    const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", all))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (digest !== args.sha256) return { ok: false, err: "checksum mismatch: image discarded" };
+    client.installFirmware(version);
+    setTimeout(() => {
+      rot = initialRotation();
+      client.disconnect();
+      setTimeout(() => client.connect(), 1500);
+    }, 300);
+    return { ok: true };
+  };
+
   // Remote commands from the service (007 R6.1, R5.3).
   client.onCommand = (name, args) => {
     const now = vnow();
@@ -153,6 +199,8 @@ async function start(): Promise<void> {
           setTimeout(() => client.connect(), 1500);
         }, 100);
         return { ok: true };
+      case "ota":
+        return pretendUpdate(args);
       default:
         return { ok: false, err: "not emulated (needs the real device)" };
     }

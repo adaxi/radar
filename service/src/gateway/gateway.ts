@@ -20,6 +20,8 @@ export type ConnectedDevice = {
   fw: string;
   caps: string[];
   connectedAt: number;
+  /** From `hello`: the firmware the device just rolled back from (008 R2.3). */
+  rolledBackFrom: string | undefined;
 };
 
 type Session = {
@@ -27,6 +29,7 @@ type Session = {
   hwId?: string;
   fw?: string;
   caps: string[];
+  rolledBackFrom?: string | undefined;
   deviceId?: string;
   pairing?: { code: string; expiresAt: number; timer: NodeJS.Timeout };
   badTimes: number[];
@@ -163,6 +166,7 @@ export class DeviceGateway {
     session.hwId = msg.hw_id;
     session.fw = msg.fw;
     session.caps = msg.caps;
+    session.rolledBackFrom = msg.rolled_back_from;
 
     if (token) {
       const device = await this.deps.devices.findByTokenHash(sha256(token));
@@ -216,6 +220,13 @@ export class DeviceGateway {
   }
 
   private describe(s: Session): ConnectedDevice {
-    return { deviceId: s.deviceId ?? "", hwId: s.hwId ?? "", fw: s.fw ?? "", caps: s.caps, connectedAt: s.connectedAt };
+    return {
+      deviceId: s.deviceId ?? "",
+      hwId: s.hwId ?? "",
+      fw: s.fw ?? "",
+      caps: s.caps,
+      connectedAt: s.connectedAt,
+      rolledBackFrom: s.rolledBackFrom,
+    };
   }
 }

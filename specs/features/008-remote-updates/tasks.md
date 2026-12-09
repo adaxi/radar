@@ -20,6 +20,11 @@ Design: ./design.md (Approved)
   - Do: service: per-device target version (any user), `cmd ota`, authenticated download,
     progress/result display. Firmware: `ota` task, update window, urgent flag, streaming
     write, SHA-256 + Ed25519 verify, report progress.
+  - Progress 2026-12-10: service half done — target version per device (any user), `ota`
+    command (re-sent on reconnect while pending), token-only download, progress, installed /
+    failed / rolled-back states on the device page, update window in settings; the
+    emulator performs a pretend install. Tests: `test/firmware/rollout.int.test.ts`,
+    emulator test. **Remaining:** the firmware `ota` task and hardware checks.
   - Verify: `test/firmware/rollout.int.test.ts` with fake-device; hardware: install now
     < 15 min; corrupted image rejected; power pulled mid-download → old firmware runs.
 
