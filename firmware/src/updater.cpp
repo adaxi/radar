@@ -60,6 +60,8 @@ static void install(void* arg) {
   const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
   if (!ota::parsePublicKey(RADAR_FW_PUBKEY, key)) {
     fail(job->id, "no firmware key in this build");
+  } else if (!ota::downloadAllowed(o.url, storage::serviceUrl())) {
+    fail(job->id, "download URL isn't the service");  // the token goes nowhere else
   } else if (!slot || o.size > slot->size) {
     fail(job->id, "image too large for the update slot");
   } else {
@@ -72,6 +74,7 @@ static void install(void* arg) {
     cfg.url = o.url.c_str();
     cfg.crt_bundle_attach = esp_crt_bundle_attach;
     cfg.timeout_ms = 30000;
+    cfg.disable_auto_redirect = true;  // a redirect would carry the token elsewhere
     esp_http_client_handle_t http = esp_http_client_init(&cfg);
     std::string auth = "Bearer " + storage::token();  // token-only download (008)
     esp_http_client_set_header(http, "Authorization", auth.c_str());

@@ -34,7 +34,9 @@ services:
     volumes:
       - radar-data:/data
     ports:
-      - "8080:8080"
+      # This machine only by default: the TLS proxy in front of it runs here (docs/deploy.md).
+      # Set RADAR_BIND=0.0.0.0 to reach it from the LAN, e.g. for the bench device.
+      - "${RADAR_BIND:-127.0.0.1}:8080:8080"
 
 volumes:
   mysql-data:

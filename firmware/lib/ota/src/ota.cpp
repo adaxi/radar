@@ -1,5 +1,7 @@
 #include "ota.h"
 
+#include <cctype>
+#include <cstdlib>
 #include <vector>
 
 #include "monocypher-ed25519.h"
@@ -78,6 +80,35 @@ Check verify(const Offer& offer, uint32_t downloadedSize, const uint8_t digest[3
   if (diff) return Check::WrongDigest;
   // The service signs the SHA-256 digest, not the image (service/src/firmware/signature.ts).
   return crypto_ed25519_check(offer.signature, publicKey, digest, 32) == 0 ? Check::Ok : Check::BadSignature;
+}
+
+struct Origin {
+  bool secure = false;
+  std::string host;
+  int port = 0;
+};
+
+static bool origin(const std::string& url, Origin& o) {
+  size_t sep = url.find("://");
+  if (sep == std::string::npos) return false;
+  std::string scheme = url.substr(0, sep);
+  for (char& c : scheme) c = static_cast<char>(tolower(c));
+  if (scheme == "https" || scheme == "wss") o.secure = true;
+  else if (scheme != "http" && scheme != "ws") return false;
+  std::string rest = url.substr(sep + 3);
+  rest = rest.substr(0, rest.find_first_of("/?#"));
+  if (rest.find('@') != std::string::npos) return false;  // no user:pass@ tricks
+  size_t colon = rest.rfind(':');
+  o.host = rest.substr(0, colon);
+  for (char& c : o.host) c = static_cast<char>(tolower(c));
+  o.port = colon == std::string::npos ? (o.secure ? 443 : 80) : atoi(rest.c_str() + colon + 1);
+  return !o.host.empty() && o.port > 0;
+}
+
+bool downloadAllowed(const std::string& url, const std::string& serviceUrl) {
+  Origin d, s;
+  if (!origin(url, d) || !origin(serviceUrl, s)) return false;
+  return d.host == s.host && d.port == s.port && (d.secure || !s.secure);
 }
 
 bool mayInstall(bool urgent, int start, int end, int m) {

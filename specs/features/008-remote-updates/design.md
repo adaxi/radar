@@ -108,3 +108,4 @@ sequenceDiagram
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device check uses Monocypher 4.0.2 (vendored; mbedTLS has no Ed25519). Crash counter as built: revert when 3 short boots preceded this one with a pending config, safe mode after 6.
 - 2026-12-10 — Safe-mode config handling and reporting as built; SHA-256 via the Arduino Hash library (mbedTLS 4 made its SHA-256 header private); download via esp_http_client with the CA bundle.
+- 2026-12-10 — Security review: firmware downloads only from the service's own host, no redirects (`ota::downloadAllowed`, `test/test_ota`).

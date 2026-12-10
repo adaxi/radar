@@ -174,7 +174,17 @@ Files (firmware images, asset originals) live on the mounted volume `/data` (007
   stored as SHA-256 hashes (they're high-entropy, so a slow hash isn't needed).
 - Regenerating a device secret bumps `secret_version`; sessions with an older version
   are rejected (007 R2.5).
-- Sign-in rate limit: 5 attempts / minute / IP, exponential lockout (007 NFR3).
+- Sign-in rate limit: 5 attempts / minute / IP, exponential lockout (007 NFR3). The IP is
+  the one the reverse proxy saw: the service trusts exactly one proxy hop, so a client's own
+  `X-Forwarded-For` can't change it. The limiter's memory is bounded.
+- Port 8080 is published on `127.0.0.1` only by default (`RADAR_BIND`); Docker bypasses
+  host firewalls, so it must not listen publicly.
+- Unlinked device connections waiting for a pairing code are capped (50).
+- The device sends its token only to the service's own host (same host and port, HTTPS
+  when the link is `wss://`) and doesn't follow redirects when downloading firmware.
+- Known limit: the device token sits in NVS without flash encryption (D6 rules out burning
+  eFuses), so someone with the device in hand could read it. Revoking the device
+  (007 R3.6, "Unlink device") makes it useless.
 - Firmware: Ed25519 signature over the image's SHA-256; public key compiled into
   firmware; private key stays with the owner, never on the server (008 NFR1, D6).
 - The device pins the service's TLS CA bundle (Mozilla bundle in firmware).
@@ -227,3 +237,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — Browser emulator (009): token may travel as a WebSocket subprotocol; rotation rules live in `service/src/shared/rotation.ts` with shared scenarios in `testdata/rotation/`.
 - 2026-12-09 — From 007/T2–T4: D2 uses an escape-by-default `html` template instead of @kitajs/html; protocol gains `hello.ok` / `auth.invalid` and one binary frame per `screen.put`; fake device lives in `service/`.
 - 2026-12-09 — Approved.
+- 2026-12-10 — Security review: one proxy hop trusted, bounded limiter, localhost port binding, pairing cap, device token pinned to the service host; NVS token limit noted.

@@ -16,7 +16,7 @@ describe("device gateway and pairing", () => {
 
   beforeAll(async () => {
     t = await startDb();
-    s = await startServer(t.db, { gateway: { pairingTtlMs: 300, helloTimeoutMs: 500 } });
+    s = await startServer(t.db, { gateway: { pairingTtlMs: 300, helloTimeoutMs: 500, maxPairing: 3 } });
   });
   afterEach(() => devices.splice(0).forEach((d) => d.close()));
   afterAll(async () => {
@@ -127,5 +127,24 @@ describe("device gateway and pairing", () => {
     await d.waitFor("pair.code");
     for (let i = 0; i < 10; i++) d.sendRaw("{not json");
     expect((await d.waitForClose()).code).toBe(1008);
+  });
+
+  it("caps how many unlinked connections wait for a code at once (security review)", async () => {
+    const waiting = ["0000000000c1", "0000000000c2", "0000000000c3"].map(device);
+    for (const d of waiting) {
+      await d.connect();
+      d.hello();
+      await d.waitFor("pair.code");
+    }
+    const extra = device("0000000000c4");
+    await extra.connect();
+    extra.hello();
+    expect(await extra.waitForClose()).toMatchObject({ code: 1013 });
+    waiting[0]!.close();
+    await new Promise((r) => setTimeout(r, 100));
+    const next = device("0000000000c5"); // a slot is free again
+    await next.connect();
+    next.hello();
+    expect((await next.waitFor("pair.code")).code).toMatch(/^[A-Z0-9]{6}$/);
   });
 });

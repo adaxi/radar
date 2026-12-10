@@ -49,8 +49,10 @@ export type Server = {
 export async function buildServer(deps: ServerDeps): Promise<Server> {
   const { db, config, logger = false } = deps;
   const now = deps.now ?? Date.now;
-  // Runs behind the owner's TLS-terminating reverse proxy (007 R1.6).
-  const app = Fastify({ logger, trustProxy: true });
+  // Runs behind the owner's TLS-terminating reverse proxy (007 R1.6). Trust exactly one
+  // hop: the client address is the one that proxy added, not anything the client sent in
+  // its own X-Forwarded-For (which would let it dodge the sign-in rate limit).
+  const app = Fastify({ logger, trustProxy: (_address: string, hop: number) => hop < 1 });
   await app.register(fastifyCookie);
   await app.register(fastifyFormbody);
   await app.register(fastifyMultipart);

@@ -99,6 +99,19 @@ void test_R1_6_update_window_and_install_now() {
   TEST_ASSERT_FALSE(mayInstall(false, 23 * 60, 2 * 60, 12 * 60));
 }
 
+void test_token_only_goes_to_the_service() {
+  const char* svc = "wss://radar.example.com";
+  TEST_ASSERT_TRUE(downloadAllowed("https://radar.example.com/device/firmware/0.2.0", svc));
+  TEST_ASSERT_TRUE(downloadAllowed("https://RADAR.example.com:443/device/firmware/0.2.0", svc));
+  TEST_ASSERT_FALSE(downloadAllowed("http://radar.example.com/device/firmware/0.2.0", svc));   // no downgrade
+  TEST_ASSERT_FALSE(downloadAllowed("https://evil.example/device/firmware/0.2.0", svc));
+  TEST_ASSERT_FALSE(downloadAllowed("https://radar.example.com.evil.example/x", svc));
+  TEST_ASSERT_FALSE(downloadAllowed("https://radar.example.com@evil.example/x", svc));
+  TEST_ASSERT_FALSE(downloadAllowed("https://radar.example.com:8443/x", svc));
+  TEST_ASSERT_TRUE(downloadAllowed("http://192.168.1.20:8080/device/firmware/0.2.0", "ws://192.168.1.20:8080"));  // bench
+  TEST_ASSERT_FALSE(downloadAllowed("ftp://radar.example.com/x", svc));
+}
+
 void test_R2_2_new_image_is_valid_once_the_service_answers() {
   TEST_ASSERT_EQUAL(static_cast<int>(ImageAction::MarkValid), static_cast<int>(checkImage(true, true, 30'000)));
   TEST_ASSERT_EQUAL(static_cast<int>(ImageAction::None), static_cast<int>(checkImage(true, false, 30'000)));
@@ -145,6 +158,7 @@ int main() {
   RUN_TEST(test_R1_4_wrong_size_digest_signature_or_key_are_refused);
   RUN_TEST(test_malformed_offers_are_rejected);
   RUN_TEST(test_R1_6_update_window_and_install_now);
+  RUN_TEST(test_token_only_goes_to_the_service);
   RUN_TEST(test_R2_2_new_image_is_valid_once_the_service_answers);
   RUN_TEST(test_R2_3_rolls_back_without_the_service_after_10_minutes);
   RUN_TEST(test_R3_1_three_crashes_with_a_new_config_revert_to_the_good_one);

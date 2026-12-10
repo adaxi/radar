@@ -11,6 +11,8 @@ export type GatewayOptions = {
   pairingTtlMs?: number; // 007 R3.5
   helloTimeoutMs?: number;
   pingIntervalMs?: number; // arch §6
+  /** Unlinked connections waiting with a pairing code at the same time. */
+  maxPairing?: number;
   maxBadMessagesPerMinute?: number;
 };
 
@@ -68,6 +70,7 @@ export class DeviceGateway {
       helloTimeoutMs: deps.helloTimeoutMs ?? 10_000,
       pingIntervalMs: deps.pingIntervalMs ?? 20_000,
       maxBadMessagesPerMinute: deps.maxBadMessagesPerMinute ?? 10,
+      maxPairing: deps.maxPairing ?? 50,
     };
   }
 
@@ -192,6 +195,11 @@ export class DeviceGateway {
 
   private startPairing(session: Session): void {
     this.endPairing(session);
+    // Anyone can open the device socket; cap how many unpaired ones wait for a code.
+    if (this.pairing.size >= this.opts.maxPairing) {
+      session.socket.close(1013, "try again later");
+      return;
+    }
     let code = newPairingCode();
     while (this.pairing.has(code)) code = newPairingCode();
     const expiresAt = this.now() + this.opts.pairingTtlMs;

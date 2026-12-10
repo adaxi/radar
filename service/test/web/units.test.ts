@@ -16,6 +16,16 @@ describe("html templates", () => {
 
 // 007 NFR3
 describe("FailureLimiter", () => {
+  it("keeps memory bounded under a flood of addresses, without freeing a locked one (security review)", () => {
+    let now = 0;
+    const limiter = new FailureLimiter(() => now, 5, 60_000, 3600_000, 100);
+    for (let i = 0; i < 5; i++) limiter.fail("attacker");
+    now = 1_000;
+    for (let i = 0; i < 1000; i++) limiter.fail(`10.0.${i >> 8}.${i & 255}`);
+    expect((limiter as unknown as { entries: Map<string, unknown> }).entries.size).toBeLessThanOrEqual(100);
+    expect(limiter.retryAfter("attacker")).toBe(59_000);
+  });
+
   it("locks after 5 failures in a minute, doubling each lockout", () => {
     let now = 0;
     const l = new FailureLimiter(() => now);

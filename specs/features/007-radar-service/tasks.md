@@ -158,3 +158,4 @@ Design: ./design.md (Approved)
 - 2026-12-10 — T12 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts`; checked by eye at 375 px.
 - 2026-12-10 — T13 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts` (drag, ↑ ↓, switch off, one Save); checked by eye at 375 px.
 - 2026-12-10 — Gap found while writing bench sheets: R3.6 (revoke) had no button. Added "Unlink device" for the admin on the device page, with a confirm box (`test/web/web.int.test.ts`).
+- 2026-12-10 — Security review fixes (arch §8): a forged X-Forwarded-For no longer dodges the sign-in rate limit, the limiter's memory is bounded, unlinked pairing connections are capped, port 8080 binds to localhost by default. Tests: `test/web/web.int.test.ts`, `test/web/units.test.ts`, `test/gateway/pairing.int.test.ts`.

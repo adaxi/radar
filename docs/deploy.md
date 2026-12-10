@@ -48,8 +48,10 @@ docker compose up -d --build
 curl -s http://localhost:8080/healthz   # {"status":"ok","db":true}
 ```
 
-The container listens on port 8080. Don't expose that port to the internet directly;
-put the reverse proxy in front.
+The container listens on port 8080, published on `127.0.0.1` only (`RADAR_BIND`), so
+only the reverse proxy on the same machine reaches it. Keep it that way on a server: Docker
+publishes ports past host firewalls like ufw. The service trusts exactly one proxy hop for
+client addresses, which is what the sign-in rate limit uses.
 
 ## 4. Reverse proxy with TLS
 
@@ -136,7 +138,10 @@ Then upload the `.bin` and its `.sig` on the **Firmware** page.
 
 ## 8. Security checklist
 
-- [ ] Only the reverse proxy is reachable from the internet (not 8080, not 3306).
+- [ ] Only the reverse proxy is reachable from the internet (not 8080, not 3306);
+      `RADAR_BIND` is unset or `127.0.0.1`.
+- [ ] The firmware's `RADAR_SERVICE_URL` has the same host as `RADAR_PUBLIC_URL`: the
+      device only sends its token to that host when downloading updates.
 - [ ] `.env` is `chmod 600` and not in git (it's in `.gitignore`).
 - [ ] Admin and device secrets are long random strings; regenerate a device secret
       (device page) if it leaks — that signs everyone out of that device.

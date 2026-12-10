@@ -46,6 +46,16 @@ describe("web: sign-in and devices", () => {
     expect(Number(locked.headers["retry-after"])).toBeGreaterThan(0);
   });
 
+  it("counts failures per real client: a forged X-Forwarded-For entry doesn't reset them (security review)", async () => {
+    // The proxy appends the real address; only that last hop is trusted.
+    for (let i = 0; i < 5; i++) {
+      const res = await post("/signin", { secret: "nope", name: "Eve" }, { "x-forwarded-for": `10.9.9.${i}, 203.0.113.8` });
+      expect(res.statusCode).toBe(401);
+    }
+    const locked = await post("/signin", { secret: ADMIN_SECRET, name: "Eve" }, { "x-forwarded-for": "10.9.9.99, 203.0.113.8" });
+    expect(locked.statusCode).toBe(429);
+  });
+
   it("refuses cross-site form posts", async () => {
     const res = await post("/signin", { secret: ADMIN_SECRET, name: "Owner" }, { origin: "https://evil.example" });
     expect(res.statusCode).toBe(403);

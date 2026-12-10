@@ -35,6 +35,12 @@ enum class Check { Ok, WrongSize, WrongDigest, BadSignature };
  */
 Check verify(const Offer& offer, uint32_t downloadedSize, const uint8_t digest[32], const uint8_t publicKey[32]);
 
+/**
+ * The download carries the device token, so it may only go to the service itself: same
+ * host and port, and HTTPS whenever the service link is secure (wss://).
+ */
+bool downloadAllowed(const std::string& url, const std::string& serviceUrl);
+
 /** Non-urgent updates install only inside the update window, which may cross midnight (008 R1.6). */
 bool mayInstall(bool urgent, int windowStartMin, int windowEndMin, int minuteOfDay);
 
