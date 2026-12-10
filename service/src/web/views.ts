@@ -89,7 +89,8 @@ function ago(date: Date | null, now: number): string {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-export type DeviceCard = DeviceRow & { online: boolean };
+/** `linked`: has a device credential; false after unlinking, until it pairs again (007 R3.6). */
+export type DeviceCard = DeviceRow & { online: boolean; linked: boolean };
 
 function duration(ms: number): string {
   const m = Math.floor(ms / 60_000);
@@ -100,7 +101,7 @@ function duration(ms: number): string {
 
 /** Offline for longer than the alert threshold (007 R5.4). */
 function overdue(d: DeviceCard, now: number, alertMs: number): boolean {
-  return !d.online && (!d.last_seen || now - d.last_seen.getTime() > alertMs);
+  return d.linked && !d.online && (!d.last_seen || now - d.last_seen.getTime() > alertMs);
 }
 
 export function deviceCards(devices: DeviceCard[], now: number, alertMs: number): SafeHtml {
@@ -109,7 +110,9 @@ export function deviceCards(devices: DeviceCard[], now: number, alertMs: number)
     const late = overdue(d, now, alertMs);
     const state = d.online
       ? "online"
-      : late
+      : !d.linked
+        ? "unlinked · waiting for its pairing code"
+        : late
         ? `offline for ${d.last_seen ? duration(now - d.last_seen.getTime()) : "ever"}`
         : `offline · seen ${ago(d.last_seen, now)}`;
     // Long offline (007 R5.4): red dot and red text; a plain offline device stays calm.
@@ -196,6 +199,11 @@ export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): Sa
   return layout(
     d.name,
     html`<div class="row"><h1>${d.name}</h1><a class="button secondary" href="/d/${d.id}/settings">Settings</a></div>
+${
+  d.linked
+    ? ""
+    : html`<p class="banner warn" role="status"><strong>${d.name} is unlinked.</strong> Its panel shows a pairing code once it's on its network; enter it under <a href="/devices/add">Add device</a> to link it again. Its settings and history are kept.</p>`
+}
 
 <section class="card stack">
   <div class="row"><h2>On the panel now</h2>
@@ -266,7 +274,9 @@ ${
   }</p>
   <form method="post" action="/d/${d.id}/secret"><button class="secondary">${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
 </section>
-<section class="card stack danger-zone">
+${
+  d.linked
+    ? html`<section class="card stack danger-zone">
   <h2>Unlink device</h2>
   <p class="muted">Signs the panel out of the service: it shows a pairing code until you add it again. Its settings and history are kept.</p>
   <form method="post" action="/d/${d.id}/unlink" class="stack">
@@ -274,6 +284,8 @@ ${
     <button class="danger">Unlink device</button>
   </form>
 </section>`
+    : ""
+}`
     : ""
 }`,
     { signedIn: true, admin: opts.admin, section: "devices" },

@@ -53,6 +53,9 @@ small Docker image.
   (no ambiguous characters), 15-min expiry (R3.5), shows it on the panel. Admin enters
   the code under "Add device" → device row created, token issued via `pair.ok` (R3.3, R3.4).
 - Revoke: clears `token_hash`, closes the socket → device returns to pairing (R3.6).
+  The list and device page show an unlinked device as such ("unlinked · waiting for its
+  pairing code", a notice, no Unlink button) until it pairs again; it never counts as an
+  offline alert (R5.4).
 
 ## Configuration
 - **Covers:** R4
@@ -198,3 +201,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10); approved.
 - 2026-12-10 — Look and feel (Dusk palette, Wave mark, button and navigation rules) after a UI/UX review.
 - 2026-12-10 — Nunito for headings (owner choice).
+- 2026-12-10 — Unlinked devices are shown as unlinked (owner: unlinking "did nothing" — it worked, but nothing on screen changed).

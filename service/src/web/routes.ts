@@ -196,7 +196,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   // ---- Devices -----------------------------------------------------------------
 
-  const card = (d: DeviceRow): views.DeviceCard => ({ ...d, online: deps.gateway.isOnline(d.id) });
+  const card = (d: DeviceRow): views.DeviceCard => ({ ...d, online: deps.gateway.isOnline(d.id), linked: d.token_hash !== null });
   const cards = async (): Promise<views.DeviceCard[]> => (await deps.devices.list()).map(card);
   const isAdmin = (req: FastifyRequest) => req.session?.scope === "admin";
   /** The device's own time zone, for times on its pages (007 design "Look and feel"). */

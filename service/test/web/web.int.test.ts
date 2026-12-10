@@ -127,6 +127,11 @@ describe("web: sign-in and devices", () => {
 
     expect((await post(`/d/${id}/unlink`, { confirm: "on" }, { cookie })).statusCode).toBe(303);
     expect(await d.waitForClose()).toMatchObject({ code: 4001 });
+    // It shows that it worked (bench: the page looked the same, so it seemed to do nothing).
+    const after = (await s.app.inject({ url: page, headers: { cookie } })).body;
+    expect(after).toContain("Kitchen is unlinked");
+    expect(after).not.toContain("Unlink device");
+    expect((await s.app.inject({ url: "/partials/devices", headers: { cookie } })).body).toContain("unlinked · waiting for its pairing code");
     await d.connect();
     d.hello();
     expect((await d.waitFor("pair.code")).code).toMatch(/^[A-Z0-9]{6}$/);
