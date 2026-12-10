@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <esp_mac.h>
 #include <esp_task_wdt.h>
+#include <mbedtls/platform.h>
 #include <sys/time.h>
 
 #include "app.h"
@@ -36,7 +37,14 @@ std::string hwId() {
   return buf;
 }
 
+// TLS buffers (2 × 16 KB per connection) go to PSRAM first: with them in internal RAM the
+// wss:// link left 28 KB, too little for the update download's own TLS connection (arch §9).
+static void* tlsCalloc(size_t n, size_t size) {
+  return heap_caps_calloc_prefer(n, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
 void setup() {
+  mbedtls_platform_set_calloc_free(tlsCalloc, heap_caps_free);
   Serial.begin(115200);
   // Allocations of 512 bytes and up (screens, JSON, strings) go to the 8 MB PSRAM, keeping
   // internal RAM for Wi-Fi, TLS (internal-only in this core) and task stacks. Found on the

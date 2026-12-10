@@ -208,9 +208,12 @@ Storage: **NVS** (encrypted) for Wi-Fi list, token, service URL, counters; **Lit
 for the last config and screens (005 R5.1).
 
 Internal RAM is the scarce resource (measured on the board, 2026-12-10): of ~300 KB the
-HUB75 DMA buffers take ~150 KB, Wi-Fi and the tasks ~60 KB, and TLS needs ~40 KB of what
-is left (this core's mbedTLS allocates internal only). So: frame buffers live in PSRAM,
-allocations of 512 bytes and up go to PSRAM (`heap_caps_malloc_extmem_enable(512)`), and
+HUB75 DMA buffers take ~150 KB, Wi-Fi and the tasks ~60 KB, and each TLS connection
+~40 KB (two 16 KB record buffers). This core's mbedTLS allocates internal only, which left
+28 KB free with the service link on `wss://` — too little for the update download's second
+TLS connection. So: frame buffers live in PSRAM, allocations of 512 bytes and up go to
+PSRAM (`heap_caps_malloc_extmem_enable(512)`), mbedTLS allocates PSRAM-first through
+`mbedtls_platform_set_calloc_free` (what IDF's `MBEDTLS_EXTERNAL_MEM_ALLOC` does), and
 the serial log prints internal free / minimum / largest block every minute. Budget:
 **≥ 60 KB internal free while online**.
 
@@ -252,3 +255,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-10 — Security review: one proxy hop trusted, bounded limiter, localhost port binding, pairing cap, device token pinned to the service host; NVS token limit noted.
 - 2026-12-10 — §9: internal RAM budget, from the board (11 KB left before; ~78 KB after moving frames and ≥512-byte allocations to PSRAM).
 - 2026-12-10 — §7: foreign keys were never created (inline REFERENCES is ignored by MySQL); migration 0010 adds them. Found while adding device removal (007 R3.7).
+- 2026-12-10 — §9: mbedTLS allocates from PSRAM first (bench on wss://radar.adaxisoft.be: 28 KB internal left with TLS in internal RAM).
