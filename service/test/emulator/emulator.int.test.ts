@@ -110,8 +110,34 @@ describe("browser emulator", () => {
     await expect.poll(async () => (await s.commands.get(cmd))?.state).toBe("done");
     await expect.poll(() => emu<number>(page, "pixel(1, 30)")).toBe(0xffff); // white bar on the left
 
-    const unsupported = await s.commands.send(id, "setup_mode", {}, "Owner");
-    await expect.poll(async () => (await s.commands.get(unsupported))?.result).toMatch(/not emulated/);
+    await ctx.close();
+  });
+
+  it("shows setup mode on command and when BOOT is held (005 R1.2, R3.5)", async () => {
+    const ctx = await signedIn();
+    const { page } = await openEmulator(ctx);
+    const id = (await s.gateway.claim((await emu<string>(page, "pairCode()"))!, "Setup"))!;
+    await expect.poll(() => emu<string | null>(page, "current()")).toBe("hello");
+
+    // Setup mode shows what the panel would (005 R1.2); no real access point.
+    const setup = await s.commands.send(id, "setup_mode", {}, "Owner");
+    await expect.poll(async () => (await s.commands.get(setup))?.state).toBe("done");
+    expect(await emu<{ apName: string; password: string }>(page, "setup()")).toMatchObject({
+      apName: expect.stringMatching(/^radar-[0-9A-F]{4}$/),
+      password: expect.stringMatching(/^\d{8}$/),
+    });
+    await expect.poll(() => litIn(page, 67, 3, 100, 11)).toBe(true); // "Wi-Fi" in the text column
+    await page.getByRole("button", { name: "Leave setup mode" }).click();
+    expect(await emu(page, "setup()")).toBeUndefined();
+
+    // Holding BOOT: countdown after 2 s, setup mode at 5 s (005 R3.5).
+    await page.getByRole("button", { name: "Hold BOOT" }).hover();
+    await page.mouse.down();
+    await page.waitForTimeout(2600);
+    await expect.poll(() => litIn(page, 55, 18, 73, 42)).toBe(true); // the big countdown digit
+    await page.waitForTimeout(2700);
+    await page.mouse.up();
+    await expect.poll(() => emu(page, "setup()")).toBeDefined();
     await ctx.close();
   });
 

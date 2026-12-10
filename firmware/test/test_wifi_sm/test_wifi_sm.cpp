@@ -67,9 +67,9 @@ void test_joined_records_last_success() {
 void test_online_when_joined_and_back_to_connecting_when_lost() {
   State s = boot(0, false);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Connecting), static_cast<int>(s.mode));
-  s = step(s, {true, false, false}, 1000);
+  s = step(s, {true, false}, 1000);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Online), static_cast<int>(s.mode));
-  s = step(s, {false, false, false}, 2000);
+  s = step(s, {false, false}, 2000);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Connecting), static_cast<int>(s.mode));
   TEST_ASSERT_EQUAL_INT64(2000, s.since);
 }
@@ -86,26 +86,32 @@ void test_R3_1_no_network_for_2_minutes_enters_setup() {
 void test_R3_2_saved_network_back_leaves_setup_only_when_portal_idle() {
   State s = enterSetup(boot(0, false), Reason::NoNetwork, 0);
   s = portalUsed(s, 10 * MIN);
-  s = step(s, {false, true, false}, 11 * MIN);  // someone is on the page
+  s = step(s, {true, false}, 11 * MIN);  // rejoined, but someone is on the page
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Setup), static_cast<int>(s.mode));
-  s = step(s, {false, true, false}, 12 * MIN);  // idle for 2 min
-  TEST_ASSERT_EQUAL(static_cast<int>(Mode::Connecting), static_cast<int>(s.mode));
+  s = step(s, {true, false}, 12 * MIN);  // idle for 2 min
+  TEST_ASSERT_EQUAL(static_cast<int>(Mode::Online), static_cast<int>(s.mode));
+}
+
+void test_R3_2_a_saved_network_that_refuses_us_does_not_end_setup() {
+  State s = enterSetup(boot(0, false), Reason::NoNetwork, 0);
+  for (int64_t t = MIN; t < 60 * MIN; t += MIN) s = step(s, {false, false}, t);  // in range, wrong password
+  TEST_ASSERT_EQUAL(static_cast<int>(Mode::Setup), static_cast<int>(s.mode));
 }
 
 void test_R1_5_submitted_credentials_go_online() {
   State s = enterSetup(boot(0, false), Reason::NoNetwork, 0);
-  s = step(s, {true, false, true}, 1000);
+  s = step(s, {true, true}, 1000);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Online), static_cast<int>(s.mode));
 }
 
 void test_R3_4_forced_setup_ignores_the_usual_network_and_ends_after_10_idle_minutes() {
   State s = enterSetup(boot(0, false), Reason::BootButton, 0);
-  s = step(s, {true, true, false}, 5 * MIN);  // the home network is right there: stay
+  s = step(s, {true, false}, 5 * MIN);  // the home network is right there: stay
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Setup), static_cast<int>(s.mode));
   s = portalUsed(s, 6 * MIN);
-  s = step(s, {false, true, false}, 15 * MIN);
+  s = step(s, {true, false}, 15 * MIN);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Setup), static_cast<int>(s.mode));  // 9 min since last use
-  s = step(s, {false, true, false}, 16 * MIN);
+  s = step(s, {true, false}, 16 * MIN);
   TEST_ASSERT_EQUAL(static_cast<int>(Mode::Connecting), static_cast<int>(s.mode));
 }
 
@@ -125,6 +131,7 @@ int main() {
   RUN_TEST(test_online_when_joined_and_back_to_connecting_when_lost);
   RUN_TEST(test_R3_1_no_network_for_2_minutes_enters_setup);
   RUN_TEST(test_R3_2_saved_network_back_leaves_setup_only_when_portal_idle);
+  RUN_TEST(test_R3_2_a_saved_network_that_refuses_us_does_not_end_setup);
   RUN_TEST(test_R1_5_submitted_credentials_go_online);
   RUN_TEST(test_R3_4_forced_setup_ignores_the_usual_network_and_ends_after_10_idle_minutes);
   RUN_TEST(test_R3_3_power_cycle_boot_starts_in_forced_setup);

@@ -50,3 +50,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1–T4 done: 9 rotation scenarios in `testdata/rotation/`; `test/emulator/emulator.int.test.ts` (Playwright) and a subprotocol test in `test/gateway/pairing.int.test.ts`. Checked by hand: pairing, hello screen, offline dot, automatic reconnect after a service restart.
 - 2026-12-10 — Status screen: reason line moved to y=34 so it no longer overlaps the big line; matches the firmware.
+- 2026-12-10 — Emulator shows setup mode (on `setup_mode` or a held "Hold BOOT" button), the BOOT countdown and update progress, with the firmware's layouts. The setup QR is a marked placeholder: adding a QR encoder package needs the owner's go-ahead.

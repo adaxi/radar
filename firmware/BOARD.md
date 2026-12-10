@@ -36,8 +36,13 @@ Wire the panel per `include/pins.h`, the 2200 µF capacitor across the panel's 5
 and a **common ground** between the 5 V supply and the board. Then:
 
 ```bash
+export PLATFORMIO_BUILD_FLAGS='-D RADAR_SERVICE_URL=\"ws://192.168.1.20:8080\" -D RADAR_FW_PUBKEY=\"<base64>\"'
 ~/.platformio/penv/bin/pio run -e lolin_s3 -t upload -t monitor
 ```
+
+`RADAR_SERVICE_URL` is where the device connects (`ws://` on the bench, `wss://` in
+production); `RADAR_FW_PUBKEY` is the `RADAR_FW_PUBKEY` from docs/deploy.md §5 — without
+it the device refuses every update.
 
 Check, and note the results below:
 

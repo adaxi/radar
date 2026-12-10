@@ -83,13 +83,23 @@ bool parse(const char* json, size_t len, Message& out) {
   return true;
 }
 
-std::string hello(const std::string& hwId, const std::string& fw, const std::vector<std::string>& caps) {
+std::string hello(const std::string& hwId, const std::string& fw, const std::vector<std::string>& caps,
+                  const std::string& rolledBackFrom) {
   JsonDocument doc;
   doc["type"] = "hello";
   doc["hw_id"] = hwId;
   doc["fw"] = fw;
   JsonArray c = doc["caps"].to<JsonArray>();
   for (const auto& cap : caps) c.add(cap);
+  if (!rolledBackFrom.empty()) doc["rolled_back_from"] = rolledBackFrom;  // 008 R2.3
+  return serialize(doc);
+}
+
+std::string otaProgress(const std::string& version, int pct) {
+  JsonDocument doc;
+  doc["type"] = "ota.progress";
+  doc["version"] = version;
+  doc["pct"] = pct < 0 ? 0 : pct > 100 ? 100 : pct;
   return serialize(doc);
 }
 

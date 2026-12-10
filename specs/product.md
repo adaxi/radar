@@ -102,10 +102,10 @@ Consequences:
 | 002 | Flight info | `features/002-flights/` | Service done · firmware pending |
 | 003 | Weather | `features/003-weather/` | Service done · firmware pending |
 | 004 | Crypto prices | `features/004-crypto/` | Service done · firmware pending |
-| 005 | Device setup & connectivity | `features/005-device-connectivity/` | Device logic done (native tests) · needs the board |
+| 005 | Device setup & connectivity | `features/005-device-connectivity/` | Device code written · logic tested natively · needs the board |
 | 006 | Followed flight | `features/006-followed-flight/` | Service done · firmware pending |
 | 007 | radar service (remote management) | `features/007-radar-service/` | Done |
-| 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · OTA logic tested natively · needs the board |
+| 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · device code written · needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
 
 ## Open questions

@@ -58,4 +58,18 @@ int measure(const std::string& s, int scale) {
   return n * FONT_ADVANCE * scale;
 }
 
+std::string fit(const std::string& s, int width) {
+  if (measure(s) <= width) return s;
+  std::string out = s;
+  while (!out.empty() && measure(out + "..") > width) {
+    // Drop one character: its continuation bytes (10xxxxxx), then its first byte.
+    while (!out.empty()) {
+      auto b = static_cast<uint8_t>(out.back());
+      out.pop_back();
+      if ((b & 0xC0) != 0x80) break;
+    }
+  }
+  return out + "..";
+}
+
 }  // namespace ui

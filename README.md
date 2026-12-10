@@ -33,5 +33,6 @@ and link its pairing code under **Add device**.
 ## Status
 
 See the feature table in [specs/product.md](specs/product.md) and the milestones in
-[specs/plan.md](specs/plan.md). The service and emulator are complete; the firmware's
-logic is written and tested natively, and waits for the board for its hardware parts.
+[specs/plan.md](specs/plan.md). The service and emulator are complete. The firmware is
+written: its logic is tested natively, its hardware code compiles but is untested until the
+board arrives. Bench checks for that day are in `firmware/test/manual/`.

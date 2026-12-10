@@ -112,8 +112,14 @@ Then upload the `.bin` and its `.sig` on the **Firmware** page.
 
 ## 6. Hand a device over
 
-1. Flash the firmware, power the device at home and link it: the panel shows a pairing
-   code, enter it under **Add device** (007 R3).
+1. Build the firmware with your service's address and firmware key, flash it, power the
+   device and link it: the panel shows a pairing code, enter it under **Add device** (007 R3).
+
+   ```bash
+   cd firmware
+   export PLATFORMIO_BUILD_FLAGS='-D RADAR_SERVICE_URL=\"wss://radar.example.com\" -D RADAR_FW_PUBKEY=\"<base64>\"'
+   pio run -e lolin_s3 -t upload
+   ```
 2. On the device page, **Create secret** and give that secret to the recipient
    (007 R2). They sign in at `RADAR_PUBLIC_URL` with it and their name.
 3. At their home they join the device to Wi-Fi with their phone (005 R1); it reconnects

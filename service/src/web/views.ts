@@ -418,6 +418,7 @@ export function emulatorPage(): SafeHtml {
     <button id="b-pause" type="button">Pause</button>
     <button id="b-offline" type="button">Go offline</button>
     <button id="b-speed" type="button">Speed ×10</button>
+    <button id="b-boot" type="button" title="Press and hold, like the board's BOOT button">Hold BOOT</button>
     <button id="b-forget" type="button" class="secondary">Forget pairing</button>
   </div>
   <dl class="card facts">

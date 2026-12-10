@@ -88,9 +88,10 @@ State step(State s, const Inputs& in, int64_t now) {
       if (in.portalSubmitted) return to(s, Mode::Online, Reason::None, now);  // R1.5
       bool portalIdle = s.lastPortalUse == 0 || now - s.lastPortalUse >= PORTAL_IDLE_MS;
       if (s.reason == Reason::NoNetwork) {
-        // A saved network came back and nobody is on the setup page (R3.2).
+        // The background STA rejoined a saved network and nobody is on the setup page (R3.2).
+        // Only an actual join counts: leaving for a network that's in range but refuses us
+        // (password changed) would take the setup network away every 2 minutes.
         if (portalIdle && in.linkUp) return to(s, Mode::Online, Reason::None, now);
-        if (portalIdle && in.savedInRange) return to(s, Mode::Connecting, Reason::None, now);
         return s;
       }
       // Forced setup: the usual network is in range on purpose; give up after 10 idle minutes (R3.4).

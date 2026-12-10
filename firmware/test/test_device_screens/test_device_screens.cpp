@@ -47,6 +47,14 @@ void test_text_matches_the_service_font() {
   TEST_ASSERT_EQUAL_HEX16(0, c.px[1]);
 }
 
+void test_long_lines_are_shortened_by_whole_characters() {
+  TEST_ASSERT_EQUAL_STRING("short", ui::fit("short").c_str());
+  std::string cut = ui::fit("Caf\xc3\xa9-Wi-Fi-Bruxelles-Centre-Gare");  // "é" is 2 bytes
+  TEST_ASSERT_EQUAL(ui::W - 2, ui::measure(cut));  // 21 characters: 19 + ".."
+  TEST_ASSERT_EQUAL_STRING("Caf\xc3\xa9-Wi-Fi-Bruxelle..", cut.c_str());
+  TEST_ASSERT_EQUAL_STRING("ab\xc2\xb0..", ui::fit("ab\xc2\xb0" "cdefgh", 30).c_str());  // keeps "°" whole
+}
+
 void test_001_R1_3_boot() {
   boot(c, "0.1.0");
   expectGolden("boot", c);
@@ -114,6 +122,7 @@ void test_008_R3_2_safe_mode() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_text_matches_the_service_font);
+  RUN_TEST(test_long_lines_are_shortened_by_whole_characters);
   RUN_TEST(test_001_R1_3_boot);
   RUN_TEST(test_001_R2_4_status_and_connecting);
   RUN_TEST(test_005_R4_4_pairing_code);

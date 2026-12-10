@@ -39,4 +39,7 @@ class Canvas {
 /** Width in pixels of UTF-8 `s` at `scale` (6 px per character). */
 int measure(const std::string& s, int scale = 1);
 
+/** `s` shortened with ".." to fit `width` pixels, cutting whole UTF-8 characters. */
+std::string fit(const std::string& s, int width = W);
+
 }  // namespace ui

@@ -29,6 +29,7 @@ Design: ./design.md (Approved)
     `service/tools/export-firmware-fixtures.ts` with the release signing code, update window
     (`firmware/lib/ota`, `test/test_ota`). **Remaining:** download/hash/flash glue, hardware.
   - Bench sheet: `firmware/test/manual/updates.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): `src/updater.cpp`: waits for the window unless urgent, downloads with the token (esp_http_client, CA bundle), SHA-256 while writing the inactive slot, `ota::verify`, switch and reboot; progress every 10 %.
   - Verify: `test/firmware/rollout.int.test.ts` with fake-device; hardware: install now
     < 15 min; corrupted image rejected; power pulled mid-download → old firmware runs.
 
@@ -40,6 +41,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: decision logic in `firmware/lib/ota`
     (`ota::checkImage`, `test/test_ota`). **Remaining:** esp_ota_* glue, hardware checks.
   - Bench sheet: `firmware/test/manual/updates.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): pending image marked valid after `hello.ok`, rolled back after 10 min; `rolled_back_from` sent once.
   - Verify: hardware: (a) build with wrong service URL → rolls back within 10 min;
     (b) build that panics at boot → rolls back; service shows red notice.
 
@@ -51,6 +53,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: crash counter → revert after 3, safe mode after 6, reset after
     5 min (`ota::onBoot`, `test/test_ota`). **Remaining:** NVS/RTC glue, safe-mode screen.
   - Bench sheet: `firmware/test/manual/updates.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): crash counter at boot, revert/safe mode reported in the device log; bench build serial commands `crashcfg` and `crashall`.
   - Verify: `firmware/test/test_ota` (native); hardware: config that triggers a
     deliberate crash (test-only flag) → reverts; still crashing → safe mode, OTA still works.
 
@@ -89,3 +92,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Done in M3; checked live in the emulator with real data.
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
 - 2026-12-10 — Bench sheet `firmware/test/manual/updates.md`; update-progress and safe-mode screens golden-tested.
+- 2026-12-10 — Hardware glue written (see Glue notes). Safe mode stores a new config and restarts to try it instead of applying it in place, so a config the service re-sends can't crash safe mode too.

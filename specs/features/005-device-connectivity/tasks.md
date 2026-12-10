@@ -12,6 +12,7 @@ Design: ./design.md (Approved)
     in `test/test_screens` against the service's own samples). **Remaining:** Wi-Fi + WSS
     client, NVS token, hardware check.
   - Bench sheet: `firmware/test/manual/network.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): WebSocket over the ESP-IDF transport with the CA bundle, Bearer token, every message of arch §6 (`src/net.cpp`); token in NVS.
   - Verify: on hardware against a local service: pairing end to end; screen arrives < 2 s
     after `screen.put` (timestamp log); revoked token → pairing code again.
 
@@ -25,6 +26,7 @@ Design: ./design.md (Approved)
     `firmware/lib/net/wifi.*` (`test/test_wifi_sm`). **Remaining:** the radio glue (scan,
     AP+STA, NVS), hardware check.
   - Bench sheet: `firmware/test/manual/network.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): scan, strongest-first join, AP+STA background retry when the page is idle (`src/net.cpp`).
   - Verify: `firmware/test/test_wifi_sm` (native): no network 2 min → Setup; network back
     + portal idle → Online. Hardware: router off 10 min → back online < 5 min after it returns.
 
@@ -41,6 +43,7 @@ Design: ./design.md (Approved)
     phone-sized browser against a mock (wrong password, success). **Remaining:** web/DNS
     server glue, phone checklist.
   - Bench sheet: `firmware/test/manual/portal.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): AP, DNS catch-all, probe-URL redirects, `/scan` `/join` `/status`, wrong-password detection from the disconnect reason, page kept 60 s after success (`src/portal.cpp`).
   - Verify: manual checklist `firmware/test/manual/portal.md` on one iPhone and one
     Android phone (auto-open, wrong password, success, link opens service).
 
@@ -53,6 +56,7 @@ Design: ./design.md (Approved)
     `firmware/lib/net/triggers.*` (`test/test_boot_burst`); forced setup's 10-minute idle exit
     in `test/test_wifi_sm`. **Remaining:** NVS/GPIO glue, hardware check.
   - Bench sheet: `firmware/test/manual/network.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): boot-burst counter in NVS, BOOT on GPIO 0 sampled every 50 ms, `cmd setup_mode` (`src/health.cpp`, `src/net.cpp`).
   - Verify: `firmware/test/test_boot_burst` (native); hardware: unplug ×3, BOOT hold,
     remote command, each returns to normal after 10 min idle.
 
@@ -66,6 +70,7 @@ Design: ./design.md (Approved)
     (`test/test_backoff`) and the offline dot (`display::offlineDot`, `test/test_scroll`).
     **Remaining:** LittleFS persistence and the network glue.
   - Bench sheet: `firmware/test/manual/network.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): config applied and stored, Wi-Fi list merged, offline dot amber/red from a DNS check, backoff (`src/net.cpp`).
   - Verify: `firmware/test/test_backoff` (native); hardware: stop the service → screens keep
     rotating with amber dot, no setup mode; reboot offline → last screens shown; Wi-Fi
     password added in service is used after a move.
@@ -79,6 +84,7 @@ Design: ./design.md (Approved)
     glibc for 8 zones incl. half-hour and southern ones (`test/settings/tz.test.ts`).
     **Remaining:** SNTP + `setenv("TZ")`/`tzset()` in firmware, hardware check.
   - Bench sheet: `firmware/test/manual/network.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): SNTP with the config's `tz_posix`, the service's `server_time` as fallback.
   - Verify: DST switch for Europe/Brussels checked against glibc in
     `service/test/settings/tz.test.ts` (the firmware only hands the rule to its C library);
     status screen shows correct local time.
@@ -112,3 +118,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
 - 2026-12-10 — Bench sheets added (`firmware/test/manual/`); setup, join-result, link-QR and countdown screens drawn and golden-tested (`test/test_device_screens`). T6's native test is the service's glibc check.
+- 2026-12-10 — Hardware glue written (see Glue notes). A device with no saved network now starts setup at once (R1.1) instead of after 2 minutes; setup ends only on an actual rejoin (review fix).

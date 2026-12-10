@@ -53,7 +53,10 @@ struct Message {
 bool parse(const char* json, size_t len, Message& out);
 
 // Device → service messages.
-std::string hello(const std::string& hwId, const std::string& fw, const std::vector<std::string>& caps);
+std::string hello(const std::string& hwId, const std::string& fw, const std::vector<std::string>& caps,
+                  const std::string& rolledBackFrom = "");
+/** Firmware download/install progress (008 R1.5). */
+std::string otaProgress(const std::string& version, int pct);
 std::string ack(const std::string& id, bool ok, const std::string& err = "");
 
 struct Status {

@@ -56,9 +56,8 @@ struct State {
 };
 
 struct Inputs {
-  bool linkUp = false;          // joined to a network
-  bool savedInRange = false;    // a background scan found a saved network
-  bool portalSubmitted = false; // credentials just submitted and accepted
+  bool linkUp = false;           // joined to a network (in setup: the background STA joined one)
+  bool portalSubmitted = false;  // credentials just submitted and accepted
 };
 
 constexpr int64_t NO_NETWORK_MS = 2 * 60'000;    // 005 R3.1

@@ -15,7 +15,11 @@ export type Frame =
   | { kind: "pairing"; key: string; code: string }
   | { kind: "status"; key: string; lines: string[] }
   | { kind: "blank"; key: string }
-  | { kind: "pattern"; key: string };
+  | { kind: "pattern"; key: string }
+  // Screens the firmware draws itself (firmware/lib/devscreens): same layouts.
+  | { kind: "setup"; key: string; apName: string; password: string; qr: boolean[][] | null }
+  | { kind: "countdown"; key: string; seconds: number }
+  | { kind: "updating"; key: string; version: string; pct: number };
 
 export type FrameExtras = { brightness: number; offline: "none" | "service" | "internet" };
 
@@ -23,6 +27,9 @@ export const rgb565 = (r: number, g: number, b: number) => ((r & 0xf8) << 8) | (
 const ORANGE = rgb565(255, 170, 0);
 const GREY = rgb565(160, 160, 160);
 const WHITE = rgb565(255, 255, 255);
+const DARK = rgb565(50, 50, 50);
+const QR_LIGHT = rgb565(170, 170, 170); // dimmer than white: power (001 NFR1)
+const RIGHT = 67; // text column next to the QR
 
 export class Panel {
   /** Pixels currently on the panel, before brightness: tests read these (009 test strategy). */
@@ -99,6 +106,38 @@ export class Panel {
         // Same layout as the firmware's devscreens::status: big line, reason below it.
         frame.lines.forEach((line, i) => this.centered(line, i === 0 ? 14 : 34, i === 0 ? WHITE : GREY, i === 0 ? 2 : 1));
         break;
+      case "setup": {
+        // devscreens::setupWifi: QR on the left, name and password on the right (005 R1.2).
+        if (frame.qr) this.qr(frame.qr);
+        else {
+          // No QR encoder in the emulator: a marked placeholder where the panel's QR goes.
+          this.fill(3, 3, 58, 58, DARK);
+          this.text("QR", 26, 28, GREY, 1);
+        }
+        this.text("Wi-Fi", RIGHT, 3, ORANGE, 1);
+        this.text("setup", RIGHT, 12, ORANGE, 1);
+        this.text("Network", RIGHT, 26, GREY, 1);
+        this.text(frame.apName, RIGHT, 35, WHITE, 1);
+        this.text("Password", RIGHT, 47, GREY, 1);
+        this.text(frame.password, RIGHT, 56, WHITE, 1);
+        break;
+      }
+      case "countdown":
+        // devscreens::bootCountdown (005 R3.5).
+        this.centered("Keep holding", 4, GREY);
+        this.centered(String(Math.max(0, frame.seconds)), 18, ORANGE, 3);
+        this.centered("for Wi-Fi setup", 50, GREY);
+        break;
+      case "updating": {
+        // devscreens::updating (008 R1.5).
+        const pct = Math.max(0, Math.min(100, frame.pct));
+        this.centered("Updating", 6, WHITE, 2);
+        this.centered(`to v${frame.version}`, 26, GREY);
+        this.fill(14, 38, 100, 5, DARK);
+        this.fill(14, 38, pct, 5, ORANGE);
+        this.centered("Don't unplug", 52, GREY);
+        break;
+      }
       case "blank":
         break;
       case "pattern": {
@@ -117,6 +156,23 @@ export class Panel {
   /** Dim diagonal stripes in the top-right corner: data is old (006 R5.3). */
   private staleMarker(): void {
     for (let y = 0; y < 8; y++) for (let x = W - 8 + y; x < W; x++) if ((x + y) % 2 === 0) this.next[y * W + x] = rgb565(90, 90, 90);
+  }
+
+  private fill(x: number, y: number, w: number, h: number, color: number): void {
+    for (let yy = Math.max(0, y); yy < Math.min(H, y + h); yy++)
+      for (let xx = Math.max(0, x); xx < Math.min(W, x + w); xx++) this.next[yy * W + xx] = color;
+  }
+
+  /** QR modules (true = dark) scaled into the left 64×64, like setupui::draw. */
+  private qr(modules: boolean[][]): void {
+    const size = modules.length;
+    const scale = Math.floor((64 - 4) / size);
+    if (scale < 1) return;
+    const quiet = Math.min(Math.floor((64 - size * scale) / 2), Math.max(2, scale + 1));
+    const side = size * scale + 2 * quiet;
+    const o = Math.floor((64 - side) / 2);
+    this.fill(o, o, side, side, QR_LIGHT);
+    modules.forEach((row, my) => row.forEach((dark, mx) => dark && this.fill(o + quiet + mx * scale, o + quiet + my * scale, scale, scale, 0)));
   }
 
   private centered(text: string, y: number, color: number, scale = 1): void {

@@ -1,68 +1,51 @@
+// radar firmware: wires the tested logic in lib/ to the board (arch §9).
+//   display task (core 1) — panel.cpp      net task (core 0) — net.cpp, portal.cpp
+//   health task (core 0)  — health.cpp     ota task (on demand) — updater.cpp
 #include <Arduino.h>
-#include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include <esp_mac.h>
+#include <esp_task_wdt.h>
+#include <sys/time.h>
 
-#include "canvas.h"
-#include "device_screens.h"
-#include "display.h"
-#include "ota.h"
-#include "pins.h"
-#include "protocol.h"
-#include "screens.h"
-#include "setup_screen.h"
-#include "triggers.h"
-#include "wifi.h"
+#include "app.h"
+#include "health.h"
+#include "net.h"
+#include "panel.h"
+#include "storage.h"
+#include "updater.h"
 
-namespace {
+App app;
 
-MatrixPanel_I2S_DMA* display = nullptr;
-// Screens received from the service (wired to the network task in 005/T1).
-screens::Store screenStore;
-
-void initPanel() {
-  HUB75_I2S_CFG::i2s_pins gpio = {pins::R1, pins::G1, pins::B1, pins::R2, pins::G2,
-                                  pins::B2, pins::A,  pins::B,  pins::C,  pins::D,
-                                  pins::E,  pins::LAT, pins::OE, pins::CLK};
-  HUB75_I2S_CFG cfg(panel::WIDTH, panel::HEIGHT, 1, gpio);
-  cfg.double_buff = true;
-  cfg.i2sspeed = HUB75_I2S_CFG::HZ_10M;  // safe on 20 cm jumpers (arch §11)
-  cfg.clkphase = false;
-
-  display = new MatrixPanel_I2S_DMA(cfg);
-  display->begin();
-  display->setBrightness8(96);
-  display->clearScreen();
+int64_t nowMs() {
+  timeval tv;
+  gettimeofday(&tv, nullptr);
+  if (tv.tv_sec < 1700000000) return 0;  // not set yet (before 2023-11)
+  return static_cast<int64_t>(tv.tv_sec) * 1000 + tv.tv_usec / 1000;
 }
 
-ui::Canvas frame;
-
-/** Copies a device-drawn frame to the panel. */
-void show(const ui::Canvas& c) {
-  display->drawRGBBitmap(0, 0, c.px, ui::W, ui::H);
-  display->flipDMABuffer();
+std::string hwId() {
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char buf[13];
+  snprintf(buf, sizeof buf, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return buf;
 }
-
-}  // namespace
 
 void setup() {
   Serial.begin(115200);
-  initPanel();
-  devscreens::boot(frame, FW_VERSION);  // drawn before Wi-Fi starts (001 R1.3)
-  show(frame);
-  Serial.printf("radar %s booted in %lu ms, PSRAM %u bytes\n", FW_VERSION, millis(),
-                ESP.getPsramSize());
-  Serial.println(protocol::hello("000000000000", FW_VERSION, {"scroll", "slide"}).c_str());
-  Serial.printf("%u screens stored\n", static_cast<unsigned>(screenStore.size()));
+  panel::begin();  // boot screen first (001 R1.3)
+  storage::begin();
+  bool forceSetup = health::atBoot();
+  updater::begin();
 
-  // Logic built and tested natively, wired up once the board is here (005, 008, 001/T4–T5).
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  setupui::Qr qr;
-  setupui::encode(setupui::wifiQrText(setupui::apName(mac), setupui::apPassword(esp_random())), qr);
-  Serial.printf("setup AP %s, QR %d modules, brightness level %u, backoff %lld ms, boot %d, image %d\n",
-                setupui::apName(mac).c_str(), qr.size, display::driverLevel(60),
-                static_cast<long long>(wifi::backoffMs(1)), static_cast<int>(triggers::onBoot(0).setup),
-                static_cast<int>(ota::checkImage(false, false, millis())));
+  // A hung task restarts the device after 30 s (001 NFR3).
+  esp_task_wdt_config_t wdt = {.timeout_ms = 30000, .idle_core_mask = 0, .trigger_panic = true};
+  if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
+
+  Serial.printf("radar %s, hw %s, PSRAM %u bytes%s\n", FW_VERSION, hwId().c_str(), ESP.getPsramSize(),
+                app.safeMode ? ", SAFE MODE" : "");
+  net::start(forceSetup);
+  panel::start();
+  health::start();
 }
 
-void loop() { delay(1000); }
+void loop() { vTaskDelay(portMAX_DELAY); }

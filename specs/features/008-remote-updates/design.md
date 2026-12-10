@@ -56,7 +56,11 @@ sequenceDiagram
   becomes `config.good`.
 - 3 crashes within 5 min of a new config → boot with `config.good`, report (R3.1).
 - Still crashing (counter ≥ 6) → **safe mode**: display task shows a fixed "Safe mode"
-  text, no screens loaded, only `net` + `ota` run (R3.2, R3.3).
+  text, no screens loaded, only `net` + `ota` run (R3.2, R3.3). A config received in safe
+  mode is stored, not applied; if it differs from the stored one the device restarts with
+  the crash counter at 0 to try it (the service re-sends the same config on every connect,
+  so applying it in place could crash safe mode too).
+- A revert or safe mode is reported to the service as a `log` entry after `hello.ok`.
 
 ## Screen types
 - **Covers:** R4
@@ -103,3 +107,4 @@ sequenceDiagram
 - 2026-12-09 — Signing tool in TypeScript (arch D1).
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device check uses Monocypher 4.0.2 (vendored; mbedTLS has no Ed25519). Crash counter as built: revert when 3 short boots preceded this one with a pending config, safe mode after 6.
+- 2026-12-10 — Safe-mode config handling and reporting as built; SHA-256 via the Arduino Hash library (mbedTLS 4 made its SHA-256 header private); download via esp_http_client with the CA bundle.

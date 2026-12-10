@@ -29,14 +29,17 @@ Build each image with a different `FW_VERSION` (`-D FW_VERSION=\"0.1.1\"` etc.).
 
 ## 3. Safe mode (008/T4, R3.1–R3.3)
 
-Needs the test-only build flag `-D RADAR_TEST_CRASH_KEY` (crashes when the config has
-`"crash_test": true`).
+Flash the bench test build: `pio run -e lolin_s3_test -t upload`. It adds two serial
+commands (type them in the serial monitor).
 
-- [ ] Save a config with `crash_test` → 3 crashes, then the device boots the previous
-      config and the service shows the revert.
-- [ ] Keep crashing (flag that ignores the revert) → panel shows "Safe mode"; device
-      page still reachable; a config change and a firmware update both still apply.
-- [ ] After 5 min stable the crash counter resets (next deliberate crash counts from 1).
+- [ ] Type `crashcfg`, then change any setting in the service → the device crashes on
+      that config 3 times, then boots the previous one. The device's log page in the
+      service shows "config reverted after repeated crashes".
+- [ ] Type `crashall` → the device restarts and keeps crashing; after 6 crashes the panel
+      shows "Safe mode" and the log page says so. The device page is still reachable.
+- [ ] In safe mode, change a setting in the service → the device stores it and restarts
+      normally (the crash flag is cleared with it). A firmware update also works in safe mode.
+- [ ] After 5 min up, the crash counter resets (the next deliberate crash counts from 1).
 
 ## Findings
 

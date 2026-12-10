@@ -61,7 +61,7 @@ void test_parses_every_service_message() {
     if (m.type == protocol::Type::Config) {
       TEST_ASSERT_EQUAL(3, m.configVersion);
       TEST_ASSERT_EQUAL(60, m.doc["brightness"].as<int>());
-      TEST_ASSERT_EQUAL_STRING("CET-1CEST,M3.5.0,M10.5.0/3", m.doc["tz_posix"].as<const char*>());
+      TEST_ASSERT_EQUAL_STRING("<+01>-1<+02>,M3.5.0/2,M10.5.0/3", m.doc["tz_posix"].as<const char*>());
     }
     if (m.type == protocol::Type::Playlist) TEST_ASSERT_EQUAL(2, m.ids.size());
     if (m.type == protocol::Type::Cmd) {

@@ -57,9 +57,27 @@ async function start(): Promise<void> {
 
   let rot: RotState = initialRotation();
   let patternUntil = 0;
+  // Setup mode (005 R1.2, R3.4, R3.5): the emulator has no access point, so it only shows
+  // what the panel would, and leaves after 10 idle minutes or on "Leave setup mode".
+  let setup: { until: number; password: string } | undefined;
+  let bootDownAt: number | undefined; // BOOT "held" since (real time, like a finger)
+  let updating: { version: string; pct: number } | undefined;
+  const apName = () => `radar-${client.hwId.slice(-4).toUpperCase()}`;
+  const enterSetup = (now: number) => {
+    setup = { until: now + 10 * 60_000, password: String(Math.floor(Math.random() * 1e8)).padStart(8, "0") };
+    $("b-boot").textContent = "Leave setup mode";
+  };
+  const leaveSetup = () => {
+    setup = undefined;
+    $("b-boot").textContent = "Hold BOOT";
+  };
 
   const frame = (now: number, displayOff: boolean): Frame => {
     if (now < patternUntil) return { kind: "pattern", key: "pattern" };
+    if (updating) return { kind: "updating", key: "updating", ...updating };
+    const held = bootDownAt === undefined ? 0 : performance.now() - bootDownAt;
+    if (held >= 2000) return { kind: "countdown", key: "countdown", seconds: Math.ceil((5000 - held) / 1000) };
+    if (setup) return { kind: "setup", key: "setup", apName: apName(), password: setup.password, qr: null };
     if (client.connection === "pairing" && client.pairCode) return { kind: "pairing", key: `pair:${client.pairCode.code}`, code: client.pairCode.code };
     if (!client.deviceId) return { kind: "status", key: "connecting", lines: ["radar", "connecting..."] };
     if (displayOff) return { kind: "blank", key: "off" };
@@ -71,8 +89,18 @@ async function start(): Promise<void> {
     return { kind: "screen", key: `s:${screen.meta.id}`, screen, elapsedMs: now - rot.shownAt, stale: isStale(screen.meta, now) };
   };
 
+  /** BOOT held 5 s → setup mode; 10 idle minutes → leave it (like triggers.h, wifi.h). */
+  const setupTimers = (now: number) => {
+    if (bootDownAt !== undefined && performance.now() - bootDownAt >= 5000) {
+      bootDownAt = undefined;
+      enterSetup(now);
+    }
+    if (setup && now >= setup.until) leaveSetup();
+  };
+
   const loop = () => {
     const now = vnow();
+    setupTimers(now);
     const light = lighting(client.config, now);
     const screens: RotScreen[] = [...client.screens.values()].map((s) => s.meta);
     const cfg = { flight_priority: client.config.rotation?.flight_priority ?? true, display_off: light.off };
@@ -123,6 +151,15 @@ async function start(): Promise<void> {
     setSpeed(speed === 1 ? 10 : 1);
     $("b-speed").textContent = speed === 1 ? "Speed ×10" : "Speed ×1";
   };
+  // Press and hold like the real button: countdown after 2 s, setup mode at 5 s (005 R3.5).
+  const boot = $("b-boot");
+  boot.onpointerdown = () => {
+    if (setup) return leaveSetup();
+    bootDownAt = performance.now();
+  };
+  boot.onpointerup = boot.onpointerleave = () => {
+    bootDownAt = undefined;
+  };
   $("b-forget").onclick = () => {
     rot = initialRotation();
     client.forget();
@@ -155,6 +192,7 @@ async function start(): Promise<void> {
       const pct = Math.min(100, Math.floor((got / size) * 100));
       if (pct >= lastPct + 10) {
         lastPct = pct;
+        updating = { version, pct };
         client.otaProgress(version, pct);
         await new Promise((r) => setTimeout(r, 150)); // slow enough to see in the UI
       }
@@ -166,6 +204,7 @@ async function start(): Promise<void> {
       off += c.length;
     }
     const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", all))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    updating = undefined;
     if (digest !== args.sha256) return { ok: false, err: "checksum mismatch: image discarded" };
     client.installFirmware(version);
     setTimeout(() => {
@@ -200,7 +239,10 @@ async function start(): Promise<void> {
         }, 100);
         return { ok: true };
       case "ota":
-        return pretendUpdate(args);
+        return pretendUpdate(args).finally(() => (updating = undefined));
+      case "setup_mode":
+        enterSetup(now);
+        return { ok: true };
       default:
         return { ok: false, err: "not emulated (needs the real device)" };
     }
@@ -220,6 +262,7 @@ async function start(): Promise<void> {
       deviceId: () => client.deviceId,
       pairCode: () => client.pairCode?.code,
       current: () => rot.current,
+      setup: () => (setup ? { apName: apName(), password: setup.password } : undefined),
       pixel: (x: number, y: number) => panel.pixels[y * 128 + x],
       hwId: () => client.hwId,
     },

@@ -2,7 +2,7 @@
 {"type":"auth.invalid"}
 {"type":"pair.code","code":"K7MQ3X","expires_at":1796000900000}
 {"type":"pair.ok","device_id":"dev_fixture","token":"tok_abc-DEF_123"}
-{"type":"config","version":3,"doc":{"timezone":"Europe/Brussels","tz_posix":"CET-1CEST,M3.5.0,M10.5.0/3","brightness":60,"max_current_a":4,"night":{"enabled":true,"start":"23:00","end":"07:00","brightness":10,"off":false},"rotation":{"duration_s":10,"flight_priority":true,"order":["flights","weather"]},"wifi":[{"ssid":"home","psk":"supersecret"}]}}
+{"type":"config","version":3,"doc":{"timezone":"Europe/Brussels","tz_posix":"<+01>-1<+02>,M3.5.0/2,M10.5.0/3","brightness":60,"max_current_a":4,"night":{"enabled":true,"start":"23:00","end":"07:00","brightness":10,"off":false},"rotation":{"duration_s":10,"flight_priority":true,"order":["flights","followed","weather","crypto"]},"update_window":{"start":"03:00","end":"05:00"},"wifi":[{"ssid":"home","psk":"supersecret"}]}}
 {"type":"screen.del","id":"weather"}
 {"type":"playlist","ids":["weather","crypto:0"]}
 {"type":"cmd","id":"cmd_1","name":"show_screen","args":{"screen":"weather"}}

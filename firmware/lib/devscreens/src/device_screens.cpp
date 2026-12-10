@@ -49,35 +49,23 @@ void setupWifi(Canvas& c, const setupui::Qr& qr, const std::string& apName, cons
   c.text(password, RIGHT, 56, WHITE);
 }
 
-/** `s` shortened with ".." to fit the panel width (21 characters). */
-static std::string fit(const std::string& s) {
-  if (measure(s) <= W) return s;
-  std::string out = s;
-  while (!out.empty() && measure(out + "..") > W) {
-    out.pop_back();
-    while (!out.empty() && (static_cast<uint8_t>(out.back()) & 0xC0) == 0x80) out.pop_back();  // whole UTF-8 characters
-    if (!out.empty() && static_cast<uint8_t>(out.back()) >= 0xC0) out.pop_back();
-  }
-  return out + "..";
-}
-
 void setupJoin(Canvas& c, Join state, const std::string& ssid) {
   c.clear();
   c.centered("Wi-Fi setup", 6, ORANGE);
   switch (state) {
     case Join::Trying:
       c.centered("Connecting to", 22, GREY);
-      c.centered(fit(ssid), 32, WHITE);
+      c.centered(ui::fit(ssid), 32, WHITE);
       break;
     case Join::WrongPassword:
       c.centered("Wrong password", 22, RED);
-      c.centered(fit("for " + ssid), 32, GREY);
+      c.centered(ui::fit("for " + ssid), 32, GREY);
       c.centered("Try again on", 46, GREY);
       c.centered("your phone", 55, GREY);
       break;
     case Join::Failed:
       c.centered("Couldn't connect", 22, RED);
-      c.centered(fit("to " + ssid), 32, GREY);
+      c.centered(ui::fit("to " + ssid), 32, GREY);
       c.centered("Try again on", 46, GREY);
       c.centered("your phone", 55, GREY);
       break;

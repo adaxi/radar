@@ -9,7 +9,8 @@ import { Canvas, rgb } from "../src/render/canvas.js";
 import { encodeLayer } from "../src/render/encode.js";
 import { FONT_5X7, loadFont } from "../src/render/font.js";
 import { helloScreen } from "../src/screens/hello.js";
-import { GeneralSettings } from "../src/settings/schema.js";
+import { createRegistry } from "../src/screens/registry.js";
+import { defaultConfig, deviceConfig, GeneralSettings } from "../src/settings/schema.js";
 import { createProviders } from "../src/providers/index.js";
 
 const OUT = new URL("../../testdata/protocol/", import.meta.url);
@@ -90,25 +91,22 @@ writeFileSync(new URL("scroll.bin", OUT), sc.binary);
 writeFileSync(new URL("scroll.expected-0ms.rgb565", OUT), compose(scrollLayers, 0));
 writeFileSync(new URL("scroll.expected-2500ms.rgb565", OUT), compose(scrollLayers, 2500));
 
+function sampleConfig() {
+  const registry = createRegistry();
+  const doc = defaultConfig(registry);
+  doc.general.night = { ...doc.general.night, enabled: true };
+  doc.wifi = [{ ssid: "home", psk: "supersecret" }];
+  return deviceConfig(doc, registry);
+}
+
 // 3. One sample of every other service → device message (arch §6).
 const samples: ServiceMessage[] = [
   { type: "hello.ok", device_id: "dev_fixture", server_time: 1_796_000_000_000 },
   { type: "auth.invalid" },
   { type: "pair.code", code: "K7MQ3X", expires_at: 1_796_000_900_000 },
   { type: "pair.ok", device_id: "dev_fixture", token: "tok_abc-DEF_123" },
-  {
-    type: "config",
-    version: 3,
-    doc: {
-      timezone: "Europe/Brussels",
-      tz_posix: "CET-1CEST,M3.5.0,M10.5.0/3",
-      brightness: 60,
-      max_current_a: 4,
-      night: { enabled: true, start: "23:00", end: "07:00", brightness: 10, off: false },
-      rotation: { duration_s: 10, flight_priority: true, order: ["flights", "weather"] },
-      wifi: [{ ssid: "home", psk: "supersecret" }],
-    },
-  },
+  // The real device config, built the way the service builds it (deviceConfig).
+  { type: "config", version: 3, doc: sampleConfig() },
   { type: "screen.del", id: "weather" },
   { type: "playlist", ids: ["weather", "crypto:0"] },
   { type: "cmd", id: "cmd_1", name: "show_screen", args: { screen: "weather" } },

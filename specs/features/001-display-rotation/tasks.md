@@ -20,6 +20,7 @@ Design: ./design.md (Approved)
     builds for `lolin_s3`; native test passes. **Remaining:** hardware checks in
     `firmware/BOARD.md`.
   - Bench sheet: `firmware/test/manual/../../BOARD.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): `src/panel.cpp` drives the panel; boot screen via `devscreens`.
   - Verify: hardware: boot screen < 3 s after power-on (stopwatch/video); full-colour test
     pattern correct on every row (no ghosting, E line working); no flicker on phone camera.
 
@@ -33,6 +34,7 @@ Design: ./design.md (Approved)
     `testdata/protocol/` written by the service. **Remaining:** drawing to the panel, PSRAM
     slab allocator, LittleFS mirror, hardware check.
   - Bench sheet: `firmware/test/manual/display.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): screens and playlist saved to LittleFS and restored at boot (`src/storage.cpp`, `src/net.cpp`).
   - Verify: `firmware/test/test_screens` (native: put/replace/delete/expiry);
     hardware: service test screen pixel-identical to the service preview.
 
@@ -46,6 +48,7 @@ Design: ./design.md (Approved)
     flight-priority flag from config.
   - Must pass every scenario in `testdata/rotation/` — the same files the browser emulator
     passes (009 NFR1). Read them with ArduinoJson in the native test.
+  - Glue 2026-12-10 (compiles, untested on hardware): the display task runs `rotation::tick` on Unix time (`src/panel.cpp`).
   - Verify: `firmware/test/test_rotation` (native, fake clock): normal cycle order;
     priority enter < 1 frame; priority exit resumes; followed screens in priority cycle;
     event preempts once; expired skipped; empty → status screen; flag off.
@@ -60,6 +63,7 @@ Design: ./design.md (Approved)
     and the emulator does the same (`extendForScroll` in `service/src/shared/rotation.ts`).
     **Remaining:** drawing on the panel, hardware video check.
   - Bench sheet: `firmware/test/manual/display.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): slide applied every frame in the display task.
   - Verify: `firmware/test/test_scroll` (native: positions over time, duration
     extension); hardware video check of transition length ≤ 500 ms.
 
@@ -76,6 +80,7 @@ Design: ./design.md (Approved)
     gamma mapping, night off, the service's cap (`firmware/lib/display`, `test/test_night`).
     **Remaining:** driving the panel and the current measurement.
   - Bench sheet: `firmware/test/manual/power.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): night window, gamma level and per-screen cap applied each frame.
   - Verify: `firmware/test/test_night` (native); `service/test/render/current.test.ts`;
     hardware: all-white screen at max brightness draws ≤ `max_current_a` (USB meter / clamp).
 
@@ -84,6 +89,7 @@ Design: ./design.md (Approved)
   - Depends on: T3
   - Do: task watchdog 30 s on display/rotation/net; heap + PSRAM stats in `status`.
   - Bench sheet: `firmware/test/manual/display.md`
+  - Glue 2026-12-10 (compiles, untested on hardware): 30 s task watchdog on display, net and health; status reports the heap low-water mark; `hang` in the bench build (`lolin_s3_test`).
   - Verify: hardware: test-only command that blocks a task → device restarts and reports
     reset reason `task_wdt`.
 
@@ -112,3 +118,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
 - 2026-12-10 — Bench sheets for the hardware checks (`firmware/test/manual/`); device-drawn screens with golden images (`test/test_device_screens`).
+- 2026-12-10 — Hardware glue written in `firmware/src/` (display, net, health, updater, storage, portal); compiles for both builds; waits for the board.

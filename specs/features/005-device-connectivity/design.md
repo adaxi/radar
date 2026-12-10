@@ -30,7 +30,10 @@ stateDiagram-v2
   known ones strongest first (R2.2). The list is merged with the `wifi` section of the
   config from the service (R2.3); local additions from the portal are reported back.
 - While in `Setup`, the radio runs **AP+STA**: the AP serves the portal while STA keeps
-  scanning for saved networks every 30 s (R3.1, R3.2).
+  trying saved networks every 30 s while the page is idle (R3.1, R3.2). Setup ends only on
+  an actual join: a saved network in range that refuses the device (changed password)
+  must not take the setup network away.
+- A device with no saved network at all starts in setup mode at once (R1.1).
 - "Portal idle" = no HTTP request in the last 2 minutes.
 
 ## Setup mode (captive portal)
@@ -111,3 +114,4 @@ stateDiagram-v2
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-10 — QR margin and portal endpoints recorded as built; the QR library is vendored (C23 fix).
+- 2026-12-10 — Setup exit on an actual rejoin only; immediate setup without saved networks.

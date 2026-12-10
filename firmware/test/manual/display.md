@@ -32,8 +32,8 @@ Approved images: `firmware/test/golden/*.rgb565`. Compare by eye:
 
 ## Watchdog (001/T6, NFR3)
 
-Needs the test-only build flag `-D RADAR_TEST_HANG` (blocks the display task on a serial
-command `hang`).
+Needs the bench test build (`pio run -e lolin_s3_test -t upload`): typing `hang` in the
+serial monitor blocks the display task.
 
 - [ ] Send `hang` → the device restarts within 30 s. Found: ___ s
 - [ ] Next `status` in the service shows reset reason `task_wdt`.
