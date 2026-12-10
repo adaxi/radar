@@ -16,6 +16,9 @@ services:
       retries: 20
 
   radar:
+    # Published by CI for every tested commit on main (ghcr.io/adaxi/radar:latest, :sha-…).
+    # `docker compose pull && docker compose up -d` runs it; `up -d --build` builds locally.
+    image: ghcr.io/adaxi/radar:${RADAR_IMAGE_TAG:-latest}
     build: ./service
     depends_on:
       mysql:

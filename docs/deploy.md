@@ -43,10 +43,18 @@ Using an external MySQL instead: set `RADAR_DB_URL` on the `radar` service to
 
 ## 3. Start
 
+CI publishes the service image for every tested commit on `main` to
+`ghcr.io/adaxi/radar` (tags `latest`, `main` and `sha-<commit>`), so the server doesn't
+build anything:
+
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 curl -s http://localhost:8080/healthz   # {"status":"ok","db":true}
 ```
+
+To pin a version, set `RADAR_IMAGE_TAG=sha-<commit>` in `.env`. To build from your
+checkout instead (local changes), use `docker compose up -d --build`.
 
 The container listens on port 8080, published on `127.0.0.1` only (`RADAR_BIND`), so
 only the reverse proxy on the same machine reaches it. Keep it that way on a server: Docker
@@ -132,8 +140,8 @@ Then upload the `.bin` and its `.sig` on the **Firmware** page.
 - **Back up** the MySQL database (`docker compose exec mysql mysqldump -uroot -p radar`)
   and the `radar-data` volume (uploaded firmware and logos). Devices keep working without
   the service; settings and history live in the database.
-- **Update the service:** `git pull && docker compose up -d --build`. Migrations run at
-  start-up. Devices reconnect within seconds and get a full sync.
+- **Update the service:** `git pull && docker compose pull && docker compose up -d`.
+  Migrations run at start-up. Devices reconnect within seconds and get a full sync.
 - **Monitor** `GET /healthz`: `200` when the database is reachable, `503` otherwise.
 
 ## 8. Security checklist
