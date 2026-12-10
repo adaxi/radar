@@ -82,6 +82,11 @@ commands (type them in the serial monitor).
   after a valid upload) → device downloaded it, `update failed: bad signature`, kept 0.1.8;
   device page: failed, bad signature. Tampered release removed afterwards.
 - Seen, harmless: `wifi scan failed (-2)` once while an update was running.
+- **Production, 2026-12-10** (https://radar.adaxisoft.be, wss://, owner's signing key):
+  paired with the code, then 0.2.0 → 0.2.1 with Install now: downloaded over HTTPS in
+  18 s, verified, restarted, back online in 7 s, confirmed. Internal RAM ~79 KB free
+  (lowest 75 KB) with the TLS link up — only after moving mbedTLS buffers to PSRAM; before
+  that it was 40 KB (lowest 28 KB), too little for the download's second TLS connection.
 - Still to do: the panel's "Updating" and "Safe mode" screens (needs the panel).
 
 _(fill in)_
