@@ -43,4 +43,22 @@ commands (type them in the serial monitor).
 
 ## Findings
 
+**2026-12-10, before the panel had power** (bench build, bench signing key in
+`~/radar-bench-keys`, service on the dev machine; panel rows checked over the serial log).
+
+- §1 normal update: 0.1.0 → 0.1.1 → 0.1.2 → 0.1.4 with **Install now**: offer to
+  restart in ~13 s (download ~12 s for 1.4 MB), back online 4 s after the restart. Each
+  new image logs `new firmware confirmed` once the service answers.
+- §1 corrupted image: one byte flipped in `/data/firmware/radar-0.1.6.bin` → device:
+  `update failed: checksum mismatch`, kept running 0.1.4; device page: failed, same reason.
+- §2 wrong service URL (0.1.3, 0.1.5 on port 9999): rolled back at exactly 600 s to the
+  previous version; device page shows "0.1.5 didn't start properly, so the device went
+  back to 0.1.4." The service did not push the broken version again.
+- Bugs found and fixed: the Arduino core confirmed every image at boot, so rollback could
+  never happen (`verifyRollbackLater()`); creating the update task failed silently with
+  ~11 KB internal RAM left (frames and ≥512-byte allocations moved to PSRAM: ~78 KB free
+  now, arch §9); the rollback notice named the image's internal version ("1088015").
+- Still to do: rollback by choice, update window, other-key image, power pulled mid-download,
+  panic-at-boot image, §3 safe mode, and the panel's "Updating" screen.
+
 _(fill in)_

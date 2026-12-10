@@ -33,9 +33,15 @@ void begin() {
   const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
   esp_app_desc_t desc;
   // Report a rollback once: the service shows a red notice and stops offering that version.
-  if (bad && esp_ota_get_partition_description(bad, &desc) == ESP_OK && storage::text("rb_ver") != desc.version) {
-    rolledBack = desc.version;
-    slog::event("rolled back from firmware %s", desc.version);
+  if (bad && esp_ota_get_partition_description(bad, &desc) == ESP_OK) {
+    // The image's own version field isn't FW_VERSION (the core fills it in), so use the
+    // version we wrote down when installing it. Found on the bench: "1088015".
+    std::string version = storage::text("ota_ver");
+    if (version.empty()) version = desc.version;
+    if (storage::text("rb_ver") != version) {
+      rolledBack = version;
+      slog::event("rolled back from firmware %s", version.c_str());
+    }
   }
 }
 
@@ -133,6 +139,7 @@ static void install(void* arg) {
         slog::event("update %s verified and installed, restarting", o.version.c_str());
         net::send(protocol::ack(job->id, true));
         storage::setText("rb_ver", "");
+        storage::setText("ota_ver", o.version);  // named in a rollback report
         delay(1000);  // let the ack go out
         ESP.restart();
       }
