@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { FONT_5X7, loadFont } from "../render/font.js";
 
 const require = createRequire(import.meta.url);
@@ -29,6 +30,8 @@ export const STATIC: Record<string, Asset> = {
   "font-5x7.json": asset("application/json", fontJson()),
   "app.css": asset("text/css; charset=utf-8", readFileSync(new URL("../../assets/static/app.css", import.meta.url))),
   "htmx.min.js": asset("text/javascript; charset=utf-8", readFileSync(require.resolve("htmx.org/dist/htmx.min.js"))),
+  // QR encoder for the emulator's setup screen (009); an ES module with no imports.
+  "uqr.mjs": asset("text/javascript; charset=utf-8", readFileSync(join(dirname(require.resolve("uqr")), "index.mjs"))),
 };
 
 const WEB_DIR = new URL("../../dist/web/", import.meta.url);

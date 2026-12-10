@@ -433,6 +433,7 @@ export function emulatorPage(): SafeHtml {
   <details class="card"><summary>Log</summary><pre id="i-log"></pre></details>
   <p class="muted">This tab is a device: link its pairing code under <a href="/devices/add">Add device</a>.</p>
 </div>
+<script type="importmap">{"imports":{"uqr":"${assetUrl("uqr.mjs")}"}}</script>
 <script type="module" src="/static/web/emulator/main.js"></script>`,
     { signedIn: true, bare: true }, // opens in its own tab (009)
   );

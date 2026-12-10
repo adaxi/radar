@@ -17,7 +17,7 @@ export type Frame =
   | { kind: "blank"; key: string }
   | { kind: "pattern"; key: string }
   // Screens the firmware draws itself (firmware/lib/devscreens): same layouts.
-  | { kind: "setup"; key: string; apName: string; password: string; qr: boolean[][] | null }
+  | { kind: "setup"; key: string; apName: string; password: string; qr: boolean[][] }
   | { kind: "countdown"; key: string; seconds: number }
   | { kind: "updating"; key: string; version: string; pct: number };
 
@@ -108,12 +108,7 @@ export class Panel {
         break;
       case "setup": {
         // devscreens::setupWifi: QR on the left, name and password on the right (005 R1.2).
-        if (frame.qr) this.qr(frame.qr);
-        else {
-          // No QR encoder in the emulator: a marked placeholder where the panel's QR goes.
-          this.fill(3, 3, 58, 58, DARK);
-          this.text("QR", 26, 28, GREY, 1);
-        }
+        this.qr(frame.qr);
         this.text("Wi-Fi", RIGHT, 3, ORANGE, 1);
         this.text("setup", RIGHT, 12, ORANGE, 1);
         this.text("Network", RIGHT, 26, GREY, 1);

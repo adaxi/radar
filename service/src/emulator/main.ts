@@ -1,3 +1,4 @@
+import { encode } from "uqr";
 import { browseNext, initialRotation, isStale, showNow, skip, tick, type RotScreen, type RotState } from "../shared/rotation.js";
 import { EmulatorClient, type DeviceConfig } from "./client.js";
 import { Panel, type Frame, type GlyphFont } from "./panel.js";
@@ -59,12 +60,20 @@ async function start(): Promise<void> {
   let patternUntil = 0;
   // Setup mode (005 R1.2, R3.4, R3.5): the emulator has no access point, so it only shows
   // what the panel would, and leaves after 10 idle minutes or on "Leave setup mode".
-  let setup: { until: number; password: string } | undefined;
+  let setup: { until: number; password: string; qr: boolean[][] } | undefined;
   let bootDownAt: number | undefined; // BOOT "held" since (real time, like a finger)
   let updating: { version: string; pct: number } | undefined;
+  /** "Join Wi-Fi" QR payload, escaping backslash ; , : " like the firmware. */
+  const wifiQrText = (ssid: string, psk: string) => {
+    const esc = (v: string) => v.replace(/[\\;,:"]/g, (c) => `\\${c}`);
+    return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(psk)};;`;
+  };
   const apName = () => `radar-${client.hwId.slice(-4).toUpperCase()}`;
   const enterSetup = (now: number) => {
-    setup = { until: now + 10 * 60_000, password: String(Math.floor(Math.random() * 1e8)).padStart(8, "0") };
+    const password = String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+    // Same payload and error correction as the firmware (setupui::wifiQrText, ECC M).
+    const qr = encode(wifiQrText(apName(), password), { ecc: "M", border: 0 }).data;
+    setup = { until: now + 10 * 60_000, password, qr };
     $("b-boot").textContent = "Leave setup mode";
   };
   const leaveSetup = () => {
@@ -77,7 +86,7 @@ async function start(): Promise<void> {
     if (updating) return { kind: "updating", key: "updating", ...updating };
     const held = bootDownAt === undefined ? 0 : performance.now() - bootDownAt;
     if (held >= 2000) return { kind: "countdown", key: "countdown", seconds: Math.ceil((5000 - held) / 1000) };
-    if (setup) return { kind: "setup", key: "setup", apName: apName(), password: setup.password, qr: null };
+    if (setup) return { kind: "setup", key: "setup", apName: apName(), password: setup.password, qr: setup.qr };
     if (client.connection === "pairing" && client.pairCode) return { kind: "pairing", key: `pair:${client.pairCode.code}`, code: client.pairCode.code };
     if (!client.deviceId) return { kind: "status", key: "connecting", lines: ["radar", "connecting..."] };
     if (displayOff) return { kind: "blank", key: "off" };
@@ -262,7 +271,7 @@ async function start(): Promise<void> {
       deviceId: () => client.deviceId,
       pairCode: () => client.pairCode?.code,
       current: () => rot.current,
-      setup: () => (setup ? { apName: apName(), password: setup.password } : undefined),
+      setup: () => (setup ? { apName: apName(), password: setup.password, qrSize: setup.qr.length } : undefined),
       pixel: (x: number, y: number) => panel.pixels[y * 128 + x],
       hwId: () => client.hwId,
     },

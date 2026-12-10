@@ -127,6 +127,12 @@ describe("browser emulator", () => {
       password: expect.stringMatching(/^\d{8}$/),
     });
     await expect.poll(() => litIn(page, 67, 3, 100, 11)).toBe(true); // "Wi-Fi" in the text column
+    // A real QR, laid out like the firmware's: version 3 (29 modules) at 2× with a 3 px lit margin.
+    expect(await emu<{ qrSize: number }>(page, "setup()")).toMatchObject({ qrSize: 29 });
+    const QR_LIGHT = ((170 & 0xf8) << 8) | ((170 & 0xfc) << 3) | (170 >> 3);
+    await expect.poll(() => emu<number>(page, "pixel(2, 2)")).toBe(QR_LIGHT); // margin
+    await expect.poll(() => emu<number>(page, "pixel(3, 3)")).toBe(0); // top-left finder pattern, dark
+    expect(await emu<number>(page, "pixel(5, 5)")).toBe(QR_LIGHT); // its light ring
     await page.getByRole("button", { name: "Leave setup mode" }).click();
     expect(await emu(page, "setup()")).toBeUndefined();
 
