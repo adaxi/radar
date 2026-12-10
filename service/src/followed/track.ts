@@ -21,7 +21,7 @@ export const newTrack = (): TrackState => ({ phase: "waiting", lastSeen: undefin
 
 export type TrackInput = {
   now: number;
-  /** When the flight becomes active: 00:00 local on its date (006 R4.1, no schedule source). */
+  /** When the flight becomes active: lead time before departure, or 00:00 local on its date (006 R4.1). */
   windowStart: number;
   /** End of the day after its date: never seen by then → expired (006 R4.3). */
   windowEnd: number;

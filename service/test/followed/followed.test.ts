@@ -119,6 +119,7 @@ describe("following SN2093 Brussels → London (R2–R6)", () => {
       entry: { flight_no: "SN2093", date: "2026-12-20" },
       callsign: "BEL2093",
       route: r!.route,
+      schedule: null,
       state: {
         phase,
         lastSeen: seenAt === undefined ? undefined : { at: seenAt, lat: 51.2, lon: 2.0, altFt: 35000, onGround: false, gsKt: 430 },

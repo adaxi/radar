@@ -28,7 +28,14 @@ Fill in `.env`:
 | `RADAR_PUBLIC_URL` | `https://radar.example.com` — used in links, QR codes and firmware download URLs |
 | `RADAR_FW_PUBKEY` | Public key from step 4 (leave empty until then; uploads stay disabled) |
 | `RADAR_COINGECKO_KEY`, `RADAR_ADSBLOL_KEY` | Optional free keys (specs/sources.md) |
+| `RADAR_AERODATABOX_KEY` | Optional: departure/arrival times and delays for followed flights (see below) |
 | `RADAR_OFFLINE_ALERT_MIN` | Minutes offline before a device is flagged (default 60) |
+
+**Followed-flight times (optional).** Sign up at rapidapi.com, subscribe to the
+*AeroDataBox* API on its free **Basic** plan, and copy your `X-RapidAPI-Key` into
+`RADAR_AERODATABOX_KEY`. The free plan covers about 10 followed flights a month; past the
+quota the times stop updating until the next month; the rest keeps working. The free plan is for
+non-commercial use and asks you to credit AeroDataBox as the source.
 
 Using an external MySQL instead: set `RADAR_DB_URL` on the `radar` service to
 `mysql://user:pass@host:3306/radar?ssl={"rejectUnauthorized":true}` and remove the

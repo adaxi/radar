@@ -1,0 +1,26 @@
+[
+  {
+    "greatCircleDistance": { "km": 320.5 },
+    "departure": {
+      "airport": { "icao": "EBBR", "iata": "BRU", "name": "Brussels", "shortName": "Brussels", "municipalityName": "Brussels", "location": { "lat": 50.9014, "lon": 4.48444 }, "countryCode": "BE", "timeZone": "Europe/Brussels" },
+      "scheduledTime": { "utc": "2026-12-20 06:50Z", "local": "2026-12-20 07:50+01:00" },
+      "revisedTime": { "utc": "2026-12-20 06:50Z", "local": "2026-12-20 07:50+01:00" },
+      "terminal": "A",
+      "quality": ["Basic", "Live"]
+    },
+    "arrival": {
+      "airport": { "icao": "EGLL", "iata": "LHR", "name": "London Heathrow", "shortName": "Heathrow", "municipalityName": "London", "location": { "lat": 51.4706, "lon": -0.461941 }, "countryCode": "GB", "timeZone": "Europe/London" },
+      "scheduledTime": { "utc": "2026-12-20 07:55Z", "local": "2026-12-20 07:55+00:00" },
+      "predictedTime": { "utc": "2026-12-20 07:58Z", "local": "2026-12-20 07:58+00:00" },
+      "terminal": "2",
+      "quality": ["Basic"]
+    },
+    "lastUpdatedUtc": "2026-12-19 22:10Z",
+    "number": "SN 2093",
+    "status": "Expected",
+    "codeshareStatus": "IsOperator",
+    "isCargo": false,
+    "aircraft": { "model": "Airbus A320" },
+    "airline": { "name": "Brussels Airlines", "iata": "SN", "icao": "BEL" }
+  }
+]

@@ -202,7 +202,7 @@ Flash layout (assumes 16 MB flash + PSRAM, see §11): `nvs` · `otadata` · `app
 | Aircraft near a point | adsb.fi open data `/api/v3/lat/{lat}/lon/{lon}/dist/{nm}` | adsb.lol `/v2/point/...` (500/day without key → 3-min polling while on fallback) | No key; 1 req/s; readsb JSON incl. callsign, type, alt, gs (see sources.md) |
 | Callsign → airline + route | adsbdb `/v0/callsign/{cs}` | adsb.lol `routeset` | Cached per callsign for the day (002 R4) |
 | Followed flight live position | adsb.fi `/api/v2/callsign/{cs}` | adsb.lol | Flight number (IATA) → ICAO callsign via adsbdb airline lookup |
-| Followed flight schedule times | Optional free-tier key (e.g. AeroDataBox) | none → times omitted | 006 R2.4 is "when available" |
+| Followed flight schedule times | AeroDataBox free plan, optional `RADAR_AERODATABOX_KEY` | none → times omitted | 006 R2.4 is "when available" |
 | Weather | Open-Meteo `/v1/forecast?current=temperature_2m` | — | No key |
 | Crypto prices + logos | CoinGecko `/api/v3/coins/markets` (works keyless; optional free demo key) | — | One call covers all coins of all devices |
 | Airline logos | Open-source logo set, license-checked; admin upload (008 R5.2) | Text fallback (002 R6.2) | Rendered to fixed size by the service |

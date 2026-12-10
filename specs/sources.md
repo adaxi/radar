@@ -57,4 +57,15 @@ fair use for non-commercial identification in flight-tracking apps.
 
 - Record a full followed-flight timeline (takeoff → landing) as a fixture for 006/T2:
   needs a ~2 h recording script; done as part of 006/T2.
-- Optional schedule provider for followed-flight times: owner decision pending (006 design).
+
+## AeroDataBox (optional, followed-flight times)
+
+Verified 2026-12-10 from aerodatabox.com/pricing and the RapidAPI OpenAPI spec.
+
+- `GET https://aerodatabox.p.rapidapi.com/flights/number/{number}/{YYYY-MM-DD}`, headers
+  `X-RapidAPI-Key: <key>`, `X-RapidAPI-Host: aerodatabox.p.rapidapi.com`. Flight number in
+  IATA or ICAO form. 200 → array of legs, 204 → nothing found.
+- Free "Basic" plan on RapidAPI ("free forever"): 400 API units/month; this endpoint is
+  tier 2 = 2 units → ~200 calls/month; 1 request/s.
+- Terms on the free plan: no commercial use; attribute AeroDataBox; cache up to 7 days.
+- **Decision (owner, 2026-12-10):** use it when `RADAR_AERODATABOX_KEY` is set (006 design).

@@ -1,5 +1,6 @@
 import type { AdsbClient, Aircraft } from "../providers/adsb.js";
 import type { AdsbDb, Route } from "../providers/adsbdb.js";
+import type { AeroDataBox, Schedule } from "../providers/aerodatabox.js";
 import type { ProviderCache } from "../providers/cache.js";
 import type { Db } from "../store/db.js";
 import { advance, localMidnight, newTrack, pollEveryMs, type Sighting, type TrackState } from "./track.js";
@@ -9,7 +10,15 @@ import { advance, localMidnight, newTrack, pollEveryMs, type Sighting, type Trac
 // reports flights that are done so they can be removed from the settings (006 R4.4).
 
 export type FollowEntry = { flight_no: string; date: string };
-export type Tracked = { key: string; entry: FollowEntry; callsign: string | undefined; route: Route | null; state: TrackState };
+export type Tracked = {
+  key: string;
+  entry: FollowEntry;
+  callsign: string | undefined;
+  route: Route | null;
+  /** Scheduled and expected times, when a schedule key is set (006 R2.4). */
+  schedule: Schedule | null;
+  state: TrackState;
+};
 export type Resolved = { callsign: string; route: Route | null };
 
 /** Used when adsbdb doesn't know an airline code (006 design: built-in fallback). */
@@ -34,7 +43,21 @@ function sighting(a: Aircraft, at: number): Sighting {
   return { at: at - a.seenS * 1000, lat: a.lat, lon: a.lon, altFt: a.altFt, onGround: a.onGround, gsKt: a.gsKt };
 }
 
-type Entry = { state: TrackState; callsign: string | undefined; route: Route | null; lastPoll: number };
+type Entry = { state: TrackState; callsign: string | undefined; route: Route | null; schedule: Schedule | null; lastPoll: number };
+
+/** Best known departure time: expected (revised) else scheduled. */
+export const departureAt = (s: Schedule | null): number | undefined => s?.departure.expected ?? s?.departure.scheduled;
+
+/** adsbdb has no route: the schedule's airports stand in when it gives their positions. */
+function routeFrom(s: Schedule): Route | null {
+  const ap = (m: Schedule["departure"]) =>
+    m.airport.icao && m.airport.lat !== undefined && m.airport.lon !== undefined
+      ? { iata: m.airport.iata, icao: m.airport.icao, name: m.airport.name ?? m.airport.icao, lat: m.airport.lat, lon: m.airport.lon }
+      : undefined;
+  const origin = ap(s.departure);
+  const destination = ap(s.arrival);
+  return origin || destination ? { callsignIata: undefined, airline: undefined, origin, destination } : null;
+}
 
 export class FollowedTracker {
   private readonly entries = new Map<string, Entry>();
@@ -45,6 +68,7 @@ export class FollowedTracker {
   constructor(
     private readonly adsb: AdsbClient,
     private readonly routes: AdsbDb,
+    private readonly schedules: AeroDataBox,
     private readonly cache: ProviderCache,
     private readonly db?: Db,
     private readonly now: () => number = Date.now,
@@ -91,7 +115,7 @@ export class FollowedTracker {
   }
 
   /** Advances every followed flight of a device; polls those whose turn it is. */
-  async update(deviceId: string, follows: FollowEntry[], timeZone: string, lingerMs: number): Promise<Tracked[]> {
+  async update(deviceId: string, follows: FollowEntry[], timeZone: string, lingerMs: number, leadMs = 3 * 3600_000): Promise<Tracked[]> {
     const out: Tracked[] = [];
     const keys = new Set(follows.map(flightKey));
     for (const k of [...this.entries.keys()]) if (k.startsWith(`${deviceId}|`) && !keys.has(k.slice(deviceId.length + 1))) this.entries.delete(k);
@@ -104,10 +128,17 @@ export class FollowedTracker {
         e.callsign = r?.callsign ?? e.callsign;
         e.route = r?.route ?? null;
       }
+      if (e.state.phase !== "landed") {
+        const sched = await this.schedules.flight(entry.flight_no, entry.date, departureAt(e.schedule));
+        if (sched !== undefined) e.schedule = sched;
+      }
+      if (!e.route && e.schedule) e.route = routeFrom(e.schedule);
       const start = localMidnight(entry.date, timeZone);
+      const departs = departureAt(e.schedule);
       const input = {
         now: this.now(),
-        windowStart: start,
+        // From `lead` before departure when the schedule is known, else from midnight (006 R4.1).
+        windowStart: departs !== undefined ? departs - leadMs : start,
         windowEnd: start + 2 * 24 * 3600_000,
         lingerMs,
         destination: e.route?.destination ? { lat: e.route.destination.lat, lon: e.route.destination.lon } : undefined,
@@ -126,7 +157,7 @@ export class FollowedTracker {
         await this.onExpired(deviceId, entry);
         continue;
       }
-      out.push({ key, entry, callsign: e.callsign, route: e.route, state: e.state });
+      out.push({ key, entry, callsign: e.callsign, route: e.route, schedule: e.schedule, state: e.state });
     }
     return out;
   }
@@ -147,7 +178,7 @@ export class FollowedTracker {
       ? await this.db.selectFrom("followed_state").selectAll().where("device_id", "=", deviceId).where("flight_key", "=", key).executeTakeFirst()
       : undefined;
     const stored = row ? ((typeof row.state === "string" ? JSON.parse(row.state) : row.state) as TrackState) : undefined;
-    e = { state: stored ?? newTrack(), callsign: row?.callsign ?? undefined, route: null, lastPoll: 0 };
+    e = { state: stored ?? newTrack(), callsign: row?.callsign ?? undefined, route: null, schedule: null, lastPoll: 0 };
     if (e.callsign) e.route = (await this.resolve(key.split(":")[0]!))?.route ?? null;
     this.entries.set(k, e);
     return e;

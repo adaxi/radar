@@ -11,6 +11,7 @@ const EnvSchema = z.object({
   RADAR_FW_PUBKEY: z.string().optional(),
   RADAR_COINGECKO_KEY: z.string().optional(),
   RADAR_ADSBLOL_KEY: z.string().optional(),
+  RADAR_AERODATABOX_KEY: z.string().optional(),
   RADAR_OFFLINE_ALERT_MIN: z.coerce.number().int().min(1).default(60),
 });
 
@@ -24,6 +25,8 @@ export type Config = {
   firmwarePublicKey: string | undefined;
   coingeckoKey: string | undefined;
   adsblolKey: string | undefined;
+  /** Followed-flight times (006 design "Schedule times"); none → times omitted. */
+  aerodataboxKey: string | undefined;
   /** A device offline longer than this is flagged on the dashboard (007 R5.4). */
   offlineAlertMin: number;
 };
@@ -47,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     firmwarePublicKey: e.RADAR_FW_PUBKEY,
     coingeckoKey: e.RADAR_COINGECKO_KEY,
     adsblolKey: e.RADAR_ADSBLOL_KEY,
+    aerodataboxKey: e.RADAR_AERODATABOX_KEY || undefined,
     offlineAlertMin: e.RADAR_OFFLINE_ALERT_MIN,
   };
 }

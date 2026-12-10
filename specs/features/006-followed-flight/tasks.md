@@ -52,14 +52,23 @@ Design: ./design.md (Approved)
   - Verify: replay test asserts exactly one takeoff and one landing event;
     `firmware/test/test_rotation` case for event during night-off.
 
+- [x] **T6 — Optional schedule times (AeroDataBox)**
+  - Covers: R2.4, R4.1, NFR1
+  - Depends on: T2, T3
+  - Do: `RADAR_AERODATABOX_KEY`; schedule client with bucketed cache and 6 h back-off;
+    active window from departure − `lead_h`; times, delay and cancelled on the screen;
+    route from the schedule when adsbdb has none.
+  - Verify: `test/followed/schedule.test.ts` (parsing, leg choice, call budget, back-off,
+    no key → no calls), golden images with times, delayed and cancelled.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
 | R1.1–R1.5 | T1 |
-| R2.1, R2.3–R2.6 | T3 |
+| R2.1, R2.3–R2.6 | T3 (R2.4 times: T6) |
 | R2.2 | T2 |
 | R3.1–R3.3 | T4 |
-| R4.1–R4.4 | T2 |
+| R4.1–R4.4 | T2 (R4.1 lead time: T6) |
 | R5.1, R5.2 | T2 |
 | R5.3 | T3 |
 | R6.1–R6.4 | T5 |
@@ -70,3 +79,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — T0–T5 done without a schedule provider (no owner decision; times omitted, ETA from distance and speed). Tests: `test/followed/*`. The recorded real-flight timeline is replaced by a scripted one.
+- 2026-12-10 — T6 added: owner chose the optional AeroDataBox key. Done; the AeroDataBox fixture is written from its OpenAPI schema until a real answer can be recorded with a key.

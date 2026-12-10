@@ -36,12 +36,34 @@ stateDiagram-v2
 ```
 
 - **Covers:** R4, R2.2, R6
-- Departure time comes from the optional schedule provider (arch §10); without it the
-  window opens at 00:00 local on the date (R4.1).
+- Departure time comes from the optional schedule provider (see "Schedule times"): the
+  window opens `lead_h` (default 3 h) before the scheduled — or revised — departure;
+  without a key or an answer it opens at 00:00 local on the date (R4.1).
 - **Landed** heuristics, any of: ADS-B reports `ground`; altitude < 300 m within 15 km of
   the destination airport; contact lost < 1 500 m altitude within 30 km of destination
   for 10 minutes (R6.2).
 - **Expiry** deletes the row → disappears from settings and rotation (R4.2–R4.4).
+
+## Schedule times (optional)
+- **Covers:** R2.4, R4.1, NFR1
+- Owner decision 2026-12-10: AeroDataBox via RapidAPI, free "Basic" plan, enabled only when
+  `RADAR_AERODATABOX_KEY` is set. Without it everything works as before.
+- `GET https://aerodatabox.p.rapidapi.com/flights/number/{flight_no}/{date}` with
+  `X-RapidAPI-Key` / `X-RapidAPI-Host`. 200 = array of legs, 204 = not found. The leg whose
+  departure local date is the entered date is used (multi-leg flight numbers).
+- Used fields: `departure`/`arrival` `scheduledTime`, `revisedTime`, `predictedTime`,
+  `runwayTime` (`utc`), airport `iata`/`icao`/`location`, `status` (`Canceled`, `Delayed`…).
+  When adsbdb has no route, the airports from the schedule fill in the route.
+- **Quota:** 400 units/month, this endpoint costs 2 → ~200 calls. Calls per followed flight
+  are bounded by time buckets in the shared cache (one call per flight per bucket, all
+  devices together): every 12 h until 24 h before departure, every 6 h until 4 h before
+  it, then every hour until landing; none after. A flight entered 3 days ahead costs ~20 calls → about 10 followed flights a month. A 429 or
+  401 pauses lookups for 6 h.
+- **Display:** before departure "Departs 14:35" and "Arrives 17:10", with the delay in
+  minutes when the revised time is ≥ 15 min later; "Cancelled" in red. Airborne: ETA from
+  the revised/predicted arrival, else from distance and speed (as before).
+- Terms: free plan is non-commercial and asks for attribution → the followed-flight
+  settings credit "Flight times by AeroDataBox".
 
 ## Polling
 - **Covers:** R5, NFR1, NFR2
@@ -91,9 +113,7 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
 - **Integration:** fake provider timeline replayed at speed → expected events emitted once.
 
 ## Open questions
-- [ ] Optional schedule provider (e.g. AeroDataBox free tier) for departure/arrival times:
-      not decided, so not built. Without it the window opens at 00:00 local on the date,
-      and the screen shows an ETA computed from remaining distance and ground speed.
+- [x] Optional schedule provider → AeroDataBox free plan, optional key (owner, 2026-12-10).
 
 ## Changelog
 - 2026-12-09 — Draft created.
@@ -106,3 +126,4 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
   Position polls are shared per callsign every 25 s. `lead_h` is dropped until a schedule
   source exists.
 - 2026-12-09 — Sources updated after verification: adsb.fi callsign endpoint; multi-ICAO airlines.
+- 2026-12-10 — Schedule times: AeroDataBox with an optional key (owner decision); `lead_h` setting back.

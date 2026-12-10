@@ -19,6 +19,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     firmwarePublicKey: undefined,
     coingeckoKey: undefined,
     adsblolKey: undefined,
+    aerodataboxKey: undefined,
     offlineAlertMin: 60,
     ...overrides,
   };

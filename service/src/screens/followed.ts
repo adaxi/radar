@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Tracked } from "../followed/tracker.js";
+import { departureAt, type Tracked } from "../followed/tracker.js";
 import { distanceKm } from "../providers/adsb.js";
 import { Canvas, measureText, rgb } from "../render/canvas.js";
 import { FONT_5X7, loadFont } from "../render/font.js";
@@ -25,6 +25,13 @@ const settings = z.object({
     .max(3, "At most 3 flights at a time") // 006 R1.3
     .default([])
     .meta({ title: "Flights to follow", description: "Removed automatically an hour after landing", addLabel: "Add flight" }),
+  lead_h: z
+    .number()
+    .int()
+    .min(1)
+    .max(24)
+    .default(3)
+    .meta({ title: "Show from (hours before departure)", description: "Flight times by AeroDataBox, when its key is set; without them, from midnight on the date" }), // 006 R4.1
   linger_after_landing_min: z.number().int().min(10).max(600).default(60).meta({ title: "Keep showing after landing (minutes)" }),
   event_s: z.number().int().min(5).max(120).default(30).meta({ title: "Takeoff/landing message (seconds)" }),
 });
@@ -40,6 +47,8 @@ const GREY = rgb(150, 150, 150);
 const CYAN = rgb(90, 210, 255);
 const GREEN = rgb(60, 220, 90);
 const WHITE = rgb(255, 255, 255);
+const RED = rgb(255, 70, 60);
+const DELAY_SHOWN_MS = 15 * 60_000;
 
 function clock(at: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
@@ -57,8 +66,10 @@ export function progress(t: Tracked): number | undefined {
   return flown + left > 0 ? flown / (flown + left) : undefined;
 }
 
-/** Estimated arrival from remaining distance and ground speed (no schedule source, 006 R2.4). */
+/** Estimated arrival: the schedule's expected time, else remaining distance / ground speed (006 R2.4). */
 export function eta(t: Tracked): number | undefined {
+  const expected = t.schedule?.arrival.expected;
+  if (expected !== undefined) return expected;
   const d = t.route?.destination;
   const p = t.state.lastSeen;
   if (!d || !p?.gsKt || p.gsKt < 50) return undefined;
@@ -98,7 +109,16 @@ export async function renderFollowed(ctx: DeviceContext<Settings>, t: Tracked, b
     const arrive = eta(t);
     line = stale ? `Last seen ${clock(seen!.at, tz)}` : `Airborne${arrive ? `  ETA ${clock(arrive, tz)}` : ""}`; // font has no "·"
     colour = stale ? GREY : CYAN;
-  } else line = seen ? "At the airport" : "Not departed yet";
+  } else if (t.schedule?.status === "Canceled") [line, colour] = ["Cancelled", RED];
+  else {
+    const dep = t.schedule?.departure;
+    const at = departureAt(t.schedule);
+    const late = dep?.scheduled !== undefined && at !== undefined ? at - dep.scheduled : 0;
+    if (at !== undefined && at > ctx.now) {
+      line = late >= DELAY_SHOWN_MS ? `Departs ${clock(at, tz)} +${Math.round(late / 60_000)}m` : `Departs ${clock(at, tz)}`;
+      colour = late >= DELAY_SHOWN_MS ? AMBER : GREY;
+    } else line = seen ? "At the airport" : "Not departed yet";
+  }
   c.text(font, line, 4, 29, { color: colour });
 
   const share = progress(t);
@@ -111,6 +131,9 @@ export async function renderFollowed(ctx: DeviceContext<Settings>, t: Tracked, b
     const parts = [seen.altFt !== undefined ? altitudeText(seen.altFt, imperial) : undefined, seen.gsKt !== undefined ? speedText(seen.gsKt, imperial) : undefined]
       .filter((p): p is string => !!p);
     if (parts.length) c.text(font, parts.join("  "), 4, 49, { color: CYAN });
+  } else if (s.phase !== "landed" && t.schedule?.status !== "Canceled") {
+    const arrive = t.schedule?.arrival.expected ?? t.schedule?.arrival.scheduled;
+    if (arrive !== undefined) c.text(font, `Arrives ${clock(arrive, tz)}`, 4, 49, { color: GREY });
   }
   return c;
 }
@@ -128,6 +151,7 @@ export const followedScreen: ScreenType<typeof settings> = {
       ctx.settings.flights,
       ctx.general.timezone,
       ctx.settings.linger_after_landing_min * 60_000,
+      ctx.settings.lead_h * 3600_000,
     );
     const screens: Screen[] = [];
     for (const t of tracked) {

@@ -6,6 +6,7 @@ import type { AssetKind } from "../store/schema.js";
 import type { Db } from "../store/db.js";
 import { AdsbClient } from "./adsb.js";
 import { AdsbDb } from "./adsbdb.js";
+import { AeroDataBox } from "./aerodatabox.js";
 import { ProviderCache } from "./cache.js";
 import { CoinGecko } from "./coingecko.js";
 import { Http, type Fetch } from "./http.js";
@@ -19,6 +20,7 @@ export type Providers = {
   crypto: CoinGecko;
   adsb: AdsbClient;
   routes: AdsbDb;
+  schedules: AeroDataBox;
   followed: FollowedTracker;
   logos: LogoSource;
 };
@@ -45,6 +47,7 @@ export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, 
   const http = new Http(fetchImpl);
   const adsb = new AdsbClient(http, { now, adsblolKey: config?.adsblolKey, ...(sleep ? { sleep } : {}) });
   const routes = new AdsbDb(http, cache, now);
+  const schedules = new AeroDataBox(http, cache, config?.aerodataboxKey, now);
   return {
     cache,
     http,
@@ -52,7 +55,8 @@ export function createProviders({ config, db, fetch: fetchImpl, now = Date.now, 
     crypto: new CoinGecko(http, now, config?.coingeckoKey),
     adsb,
     routes,
-    followed: new FollowedTracker(adsb, routes, cache, db, now),
+    schedules,
+    followed: new FollowedTracker(adsb, routes, schedules, cache, db, now),
     logos: logos ?? (db && config ? new AssetStore(db, http, config.dataDir, now) : NO_LOGOS),
   };
 }
