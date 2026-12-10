@@ -238,6 +238,7 @@ ${
 const FW_STATE: Record<string, string> = {
   pending: "waiting for the device",
   downloading: "downloading",
+  restarting: "verified and installed, restarting…",
   installed: "installed",
   failed: "failed",
   rolled_back: "rolled back",
@@ -253,7 +254,7 @@ function firmwareSection(d: DeviceCard, releases: FirmwareRow[], notice?: string
           : `Update to ${d.fw_target}: ${FW_STATE[state] ?? state}${state === "downloading" && d.fw_progress !== null ? ` ${d.fw_progress}%` : ""}.`
       }${d.fw_message ? ` ${d.fw_message}` : ""}</p>`
     : "";
-  const busy = state === "pending" || state === "downloading";
+  const busy = state === "pending" || state === "downloading" || state === "restarting";
   return html`<section class="card stack" id="firmware"${busy ? html` hx-get="/d/${d.id}" hx-select="#firmware" hx-target="this" hx-swap="outerHTML" hx-trigger="every 2s"` : ""}>
   <h2>Firmware</h2>
   <p>This device runs <strong>${d.fw_current ?? "?"}</strong>.</p>

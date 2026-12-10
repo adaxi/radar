@@ -107,7 +107,8 @@ export class FirmwareRollout {
 
   /** `ack ok` = installed and rebooting; the next hello confirms the version. */
   private async result(deviceId: string, ok: boolean, err?: string): Promise<void> {
-    if (ok) await this.update(deviceId, { fw_progress: 100, fw_message: "Installed, restarting…" });
+    // Verified and written; the device restarts into it, and its next hello confirms it.
+    if (ok) await this.update(deviceId, { fw_state: "restarting", fw_progress: 100, fw_message: null });
     else await this.update(deviceId, { fw_state: "failed", fw_message: (err ?? "Update failed").slice(0, 200) });
   }
 

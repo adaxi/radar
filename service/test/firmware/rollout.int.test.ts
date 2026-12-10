@@ -79,6 +79,11 @@ describe("firmware rollout", () => {
     expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie: admin } })).body).toContain("Update to 0.2.0: downloading 40%.");
 
     d.sendRaw(JSON.stringify({ type: "ack", id: cmd.id, ok: true }));
+    // Between the verified install and the new version's hello (bench: it still said "downloading").
+    await expect.poll(async () => (await row(id)).fw_state).toBe("restarting");
+    expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie: admin } })).body).toContain(
+      "Update to 0.2.0: verified and installed, restarting…",
+    );
     d.close();
     await d.waitForClose();
     const rebooted = new FakeDevice(s.wsUrl, "900000000001", "0.2.0");

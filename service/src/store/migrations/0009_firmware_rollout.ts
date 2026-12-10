@@ -4,7 +4,7 @@ import type { Kysely } from "kysely";
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema
     .alterTable("devices")
-    .addColumn("fw_state", "varchar(16)") // pending | downloading | installed | failed | rolled_back
+    .addColumn("fw_state", "varchar(16)") // pending | downloading | restarting | installed | failed | rolled_back
     .addColumn("fw_progress", "integer")
     .addColumn("fw_message", "varchar(200)")
     .addColumn("fw_urgent", "boolean", (c) => c.notNull().defaultTo(false))

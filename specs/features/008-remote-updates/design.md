@@ -117,3 +117,4 @@ sequenceDiagram
 - 2026-12-10 — Bench: rollback reports use the version written to NVS (`ota_ver`) at install, not the image descriptor.
 - 2026-12-10 — Crash counter = crashes in a row (0 after 5 minutes up); revert at 3, safe mode at 6. It used to include the first boot, so a device that had run 5 minutes needed 4 and 7.
 - 2026-12-10 — Bench: the config reverted from is remembered by its hash (NVS `bad_cfg`) and ignored when the service re-sends it, in normal and safe mode; a config is only stored as pending when it differs from the current one. The service keeps the "rolled back" notice across reconnects.
+- 2026-12-10 — Bench: device page shows a "restarting" step (verified and installed, waiting for the new version's hello) instead of "downloading 100%" until the jump to "Running".
