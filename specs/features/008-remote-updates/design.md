@@ -24,7 +24,7 @@ sequenceDiagram
   S->>D: cmd ota {version, url, sha256, sig, urgent}
   D->>D: wait for update window unless urgent (R1.6)
   D->>S: GET firmware (HTTPS, token auth) → write to inactive slot
-  D->>D: verify SHA-256 + Ed25519 sig (R1.4) → set boot slot, reboot
+  D->>D: verify SHA-256 + Ed25519 sig (R1.4, Monocypher) → set boot slot, reboot
   D->>S: hello {fw: new} → service replies → mark app valid (R2.2)
   D-->>S: ack ota ok / rolled_back / failed (R1.5)
 ```
@@ -102,3 +102,4 @@ sequenceDiagram
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Signing tool in TypeScript (arch D1).
 - 2026-12-09 — Approved.
+- 2026-12-10 — Device check uses Monocypher 4.0.2 (vendored; mbedTLS has no Ed25519). Crash counter as built: revert when 3 short boots preceded this one with a pending config, safe mode after 6.

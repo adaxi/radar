@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { browseNext, initialRotation, showNow, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
+import { browseNext, extendForScroll, initialRotation, showNow, skip, tick, type RotConfig, type RotScreen } from "../../src/shared/rotation.js";
 
 // 009 NFR1: the same scenario files are run by the firmware's native tests (001/T3).
 const DIR = new URL("../../../testdata/rotation/", import.meta.url);
@@ -76,5 +76,16 @@ describe("rotation helpers", () => {
     expect(s.current).toBe("a");
     s = tick(skip(s), 1, screens, ["a", "b"], cfg);
     expect(s.current).toBe("b");
+  });
+});
+
+describe("scroll loops finish before the turn ends (001 R4.2)", () => {
+  it("extends a turn to the end of the loop in progress, same numbers as firmware/test/test_scroll", () => {
+    const wide = { x: 0, w: 256, scroll: { px_per_s: 32 } }; // one loop = 8 s
+    expect(extendForScroll(10_000, [wide])).toBe(16_000);
+    expect(extendForScroll(16_000, [wide])).toBe(16_000);
+    expect(extendForScroll(10_000, [{ x: 0, w: 120, scroll: { px_per_s: 32 } }])).toBe(10_000); // fits: no scroll
+    expect(extendForScroll(10_000, [{ x: 0, w: 256 }])).toBe(10_000); // static
+    expect(extendForScroll(10_000, [{ x: 30, w: 100, scroll: { px_per_s: 20 } }])).toBe(10_000); // 98 px visible, 5 s loop
   });
 });

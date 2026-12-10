@@ -176,3 +176,19 @@ export function browseNext(current: string | null, now: number, screens: RotScre
 export function skip(state: RotState): RotState {
   return { ...state, until: 0 };
 }
+
+/**
+ * A screen's turn, made long enough that each scrolling layer finishes the loop it is in,
+ * so text never stops mid-word (001 R4.2, design "Transitions and scrolling"). The
+ * firmware does the same in `display::extendForScroll`.
+ */
+export function extendForScroll(durationMs: number, layers: { x: number; w: number; scroll?: { px_per_s: number } }[]): number {
+  let out = durationMs;
+  for (const l of layers) {
+    const pxPerS = l.scroll?.px_per_s ?? 0;
+    if (pxPerS <= 0 || l.w <= Math.min(128 - l.x, l.w)) continue;
+    const loopMs = (l.w / pxPerS) * 1000;
+    out = Math.max(out, Math.ceil(Math.ceil(durationMs / loopMs - 1e-9) * loopMs));
+  }
+  return out;
+}

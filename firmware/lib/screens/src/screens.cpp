@@ -9,6 +9,8 @@
 #include <zlib.h>
 #endif
 
+#include "display.h"
+
 namespace screens {
 
 bool inflateZlib(const uint8_t* in, size_t inLen, uint8_t* out, size_t outLen) {
@@ -35,6 +37,10 @@ bool Store::put(const protocol::ScreenMeta& meta, const uint8_t* binary, size_t 
 
   Stored s;
   s.meta = meta;
+  // Each scrolling layer finishes its loop before the screen's turn ends (001 R4.2).
+  for (const auto& lm : meta.layers)
+    s.meta.rot.durationMs = std::max(
+        s.meta.rot.durationMs, display::extendForScroll(meta.rot.durationMs, lm.w, std::min(W - lm.x, lm.w), lm.scrollPxPerS));
   size_t offset = 0;
   for (const auto& lm : meta.layers) {
     Layer layer;

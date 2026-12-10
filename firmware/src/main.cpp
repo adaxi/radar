@@ -1,10 +1,16 @@
 #include <Arduino.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+#include <esp_mac.h>
 
+#include "display.h"
 #include "layout.h"
+#include "ota.h"
 #include "pins.h"
 #include "protocol.h"
 #include "screens.h"
+#include "setup_screen.h"
+#include "triggers.h"
+#include "wifi.h"
 
 namespace {
 
@@ -58,6 +64,16 @@ void setup() {
                 ESP.getPsramSize());
   Serial.println(protocol::hello("000000000000", FW_VERSION, {"scroll", "slide"}).c_str());
   Serial.printf("%u screens stored\n", static_cast<unsigned>(screenStore.size()));
+
+  // Logic built and tested natively, wired up once the board is here (005, 008, 001/T4–T5).
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  setupui::Qr qr;
+  setupui::encode(setupui::wifiQrText(setupui::apName(mac), setupui::apPassword(esp_random())), qr);
+  Serial.printf("setup AP %s, QR %d modules, brightness level %u, backoff %lld ms, boot %d, image %d\n",
+                setupui::apName(mac).c_str(), qr.size, display::driverLevel(60),
+                static_cast<long long>(wifi::backoffMs(1)), static_cast<int>(triggers::onBoot(0).setup),
+                static_cast<int>(ota::checkImage(false, false, millis())));
 }
 
 void loop() { delay(1000); }

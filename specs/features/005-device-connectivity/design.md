@@ -39,13 +39,16 @@ stateDiagram-v2
 - AP name `radar-XXXX` (last 4 hex of MAC); WPA2 password: 8 random digits generated per
   setup session, shown only on the panel (NFR3).
 - Panel shows: QR code `WIFI:T:WPA;S:radar-XXXX;P:12345678;;` (version 3, 29×29 modules,
-  scaled ×2 → 58 px high), AP name and password in text (R1.2). The setup screens are
+  scaled ×2 → 58 px high, 3 px lit margin instead of the standard 4-module quiet zone —
+  the dark panel around it does the rest; checked with a QR reader), AP name and password
+  in text (R1.2). The setup screens are
   built into firmware (they must work with no service).
 - DNS server answers every name with the AP IP; HTTP handlers for the OS probe URLs
   (`/generate_204`, `/hotspot-detect.html`, `/connecttest.txt`, …) redirect to `/` so
   iOS and Android open the page automatically (R1.3).
 - Portal page: plain HTML + a few lines of JS, served from flash: network list from a
-  scan, password field, "other network" field (R1.4). On submit: try to join in STA while
+  scan, password field, "other network" field (R1.4). Endpoints: `GET /scan`,
+  `POST /join`, `GET /status` (`firmware/lib/setup/src/portal_page.h`). On submit: try to join in STA while
   keeping the AP up, report result on page and panel within 30 s (R1.5, R1.6).
 - On success: page shows a link `https://<service>/d/<device-id>`; panel shows the same
   as a QR for 60 s (R1.8, R1.9). The service URL comes from firmware/NVS (arch §6).
@@ -107,3 +110,4 @@ stateDiagram-v2
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-10 — QR margin and portal endpoints recorded as built; the QR library is vendored (C23 fix).

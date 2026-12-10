@@ -1,4 +1,5 @@
 import type { ScreenMeta, ServiceMessage } from "../protocol/messages.js";
+import { extendForScroll } from "../shared/rotation.js";
 
 // The emulator's stand-in for the firmware `net` task (009 R1, R3.3): speaks the device
 // protocol (arch §6) from the browser and keeps the received screens and configuration.
@@ -196,7 +197,7 @@ export class EmulatorClient {
           layers.push(await inflate(bytes.subarray(offset, offset + l.bytes)));
           offset += l.bytes;
         }
-        this.screens.set(meta.id, { meta, layers });
+        this.screens.set(meta.id, { meta: { ...meta, duration_ms: extendForScroll(meta.duration_ms, meta.layers) }, layers });
       } catch {
         this.note(`could not decode ${meta.id}`);
       }

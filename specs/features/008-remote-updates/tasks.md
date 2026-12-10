@@ -24,7 +24,10 @@ Design: ./design.md (Approved)
     command (re-sent on reconnect while pending), token-only download, progress, installed /
     failed / rolled-back states on the device page, update window in settings; the
     emulator performs a pretend install. Tests: `test/firmware/rollout.int.test.ts`,
-    emulator test. **Remaining:** the firmware `ota` task and hardware checks.
+    emulator test. Firmware logic 2026-12-10: `cmd ota` parsing, size + SHA-256 + Ed25519
+    check (Monocypher, vendored) against `testdata/firmware/` written by
+    `service/tools/export-firmware-fixtures.ts` with the release signing code, update window
+    (`firmware/lib/ota`, `test/test_ota`). **Remaining:** download/hash/flash glue, hardware.
   - Verify: `test/firmware/rollout.int.test.ts` with fake-device; hardware: install now
     < 15 min; corrupted image rejected; power pulled mid-download → old firmware runs.
 
@@ -33,6 +36,8 @@ Design: ./design.md (Approved)
   - Depends on: T2
   - Do: enable app rollback; mark valid after first service reply; 10-min deadline;
     report `rolled_back_from`; CI runs 005 native tests on every firmware build.
+  - Progress 2026-12-10: decision logic in `firmware/lib/ota`
+    (`ota::checkImage`, `test/test_ota`). **Remaining:** esp_ota_* glue, hardware checks.
   - Verify: hardware: (a) build with wrong service URL → rolls back within 10 min;
     (b) build that panics at boot → rolls back; service shows red notice.
 
@@ -41,6 +46,8 @@ Design: ./design.md (Approved)
   - Depends on: T3, 005/T5
   - Do: crash counter; `config.pending` / `config.good`; revert after 3 crashes; safe mode
     after 6.
+  - Progress 2026-12-10: crash counter → revert after 3, safe mode after 6, reset after
+    5 min (`ota::onBoot`, `test/test_ota`). **Remaining:** NVS/RTC glue, safe-mode screen.
   - Verify: `firmware/test/test_crash_counter` (native); hardware: config that triggers a
     deliberate crash (test-only flag) → reverts; still crashing → safe mode, OTA still works.
 
@@ -77,3 +84,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1 done.
 - 2026-12-09 — Done in M3; checked live in the emulator with real data.
+- 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).

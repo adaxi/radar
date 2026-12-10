@@ -125,7 +125,12 @@ void test_store_feeds_rotation_and_expires() {
   rotation::State st;
   st = rotation::tick(st, 0, store.forRotation(), store.playlist(), {});
   TEST_ASSERT_EQUAL_STRING("scroll", st.current.c_str());  // a new plane screen interrupts
-  st = rotation::tick(st, 8000, store.forRotation(), store.playlist(), {});
+  // Its turn is stretched so the scrolling line finishes its loop (001 R4.2).
+  const uint32_t turn = store.get("scroll")->meta.rot.durationMs;
+  TEST_ASSERT_TRUE(turn > s.screen.rot.durationMs);
+  st = rotation::tick(st, s.screen.rot.durationMs, store.forRotation(), store.playlist(), {});
+  TEST_ASSERT_EQUAL_STRING("scroll", st.current.c_str());
+  st = rotation::tick(st, turn, store.forRotation(), store.playlist(), {});
   TEST_ASSERT_EQUAL_STRING("hello", st.current.c_str());
 
   store.purgeExpired(60'000);

@@ -19,6 +19,10 @@ Design: ./design.md (Approved)
   - Depends on: T1
   - Do: states per design diagram; up to 8 saved networks in NVS; strongest-first; AP+STA
     background retry; timers injected for testing.
+  - Progress 2026-12-10: saved networks (8, unused longest dropped),
+    strongest-first choice and the Connecting/Online/Setup machine with its timers in
+    `firmware/lib/net/wifi.*` (`test/test_wifi_sm`). **Remaining:** the radio glue (scan,
+    AP+STA, NVS), hardware check.
   - Verify: `firmware/test/test_wifi_sm` (native): no network 2 min → Setup; network back
     + portal idle → Online. Hardware: router off 10 min → back online < 5 min after it returns.
 
@@ -28,6 +32,12 @@ Design: ./design.md (Approved)
   - Do: AP `radar-XXXX` with random 8-digit password; panel QR + text; DNS catch-all;
     OS probe URLs; portal page (scan list, hidden SSID); join test with result on page +
     panel; success page with service link; panel QR of link for 60 s.
+  - Progress 2026-12-10: AP name, 8-digit password, Wi-Fi QR (escaping,
+    version 3 at 2×, 3 px lit margin) and the service-link QR in `firmware/lib/setup`
+    (`test/test_setup_screen`); the drawn QR was decoded with a QR reader (jsQR). Portal page
+    `lib/setup/src/portal_page.h` with its `/scan`, `/join`, `/status` contract, tried on a
+    phone-sized browser against a mock (wrong password, success). **Remaining:** web/DNS
+    server glue, phone checklist.
   - Verify: manual checklist `firmware/test/manual/portal.md` on one iPhone and one
     Android phone (auto-open, wrong password, success, link opens service).
 
@@ -36,6 +46,9 @@ Design: ./design.md (Approved)
   - Depends on: T2
   - Do: boot-burst counter (3 boots < 30 s); BOOT (GPIO 0) hold 5 s with countdown;
     `override` with 10-min idle timeout; handle `cmd setup`.
+  - Progress 2026-12-10: boot-burst counter and BOOT hold with countdown in
+    `firmware/lib/net/triggers.*` (`test/test_boot_burst`); forced setup's 10-minute idle exit
+    in `test/test_wifi_sm`. **Remaining:** NVS/GPIO glue, hardware check.
   - Verify: `firmware/test/test_boot_burst` (native); hardware: unplug ×3, BOOT hold,
     remote command, each returns to normal after 10 min idle.
 
@@ -45,6 +58,9 @@ Design: ./design.md (Approved)
   - Do: apply `config` (incl. Wi-Fi list merge); persist config + screens to LittleFS and
     load at boot; backoff 1 s → 5 min; never enter Setup when only the service is down;
     amber/red indicator dot.
+  - Progress 2026-12-10: service-list merge (`wifi::merge`), backoff
+    (`test/test_backoff`) and the offline dot (`display::offlineDot`, `test/test_scroll`).
+    **Remaining:** LittleFS persistence and the network glue.
   - Verify: `firmware/test/test_backoff` (native); hardware: stop the service → screens keep
     rotating with amber dot, no setup mode; reboot offline → last screens shown; Wi-Fi
     password added in service is used after a move.
@@ -86,3 +102,4 @@ Design: ./design.md (Approved)
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).

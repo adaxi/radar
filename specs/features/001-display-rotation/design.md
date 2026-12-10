@@ -103,3 +103,4 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Rotation follows the R3.2 change: planes join the cycle.
+- 2026-12-10 — Scroll-loop stretching is applied when a screen is stored, in the firmware and the emulator alike.

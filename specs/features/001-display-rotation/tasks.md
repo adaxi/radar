@@ -52,6 +52,10 @@ Design: ./design.md (Approved)
   - Depends on: T3
   - Do: vertical slide (300 ms) and cut; scroll layers with sub-pixel accumulator;
     duration extended to finish a scroll loop.
+  - Progress 2026-12-10: slide frames and the scroll-loop rule done in
+    `firmware/lib/display` (`test/test_scroll`); the store stretches a scrolling screen's turn,
+    and the emulator does the same (`extendForScroll` in `service/src/shared/rotation.ts`).
+    **Remaining:** drawing on the panel, hardware video check.
   - Verify: `firmware/test/test_scroll` (native: positions over time, duration
     extension); hardware video check of transition length ≤ 500 ms.
 
@@ -64,6 +68,9 @@ Design: ./design.md (Approved)
     `service/src/render/power.ts` (tested in `test/render/power.test.ts`). The constants
     (8 A full white, 0.4 A idle) are guesses to replace with measurements from this task's
     hardware check. **Remaining:** firmware brightness/night logic and the measurement.
+  - Progress 2026-12-10: firmware logic done too — night window across midnight,
+    gamma mapping, night off, the service's cap (`firmware/lib/display`, `test/test_night`).
+    **Remaining:** driving the panel and the current measurement.
   - Verify: `firmware/test/test_night` (native); `service/test/render/current.test.ts`;
     hardware: all-white screen at max brightness draws ≤ `max_current_a` (USB meter / clamp).
 
@@ -96,3 +103,4 @@ Design: ./design.md (Approved)
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
