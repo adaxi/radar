@@ -47,4 +47,19 @@ to normal after 10 minutes.
 
 ## Findings
 
+**2026-12-10, before the panel had power** (firmware f44560c + serial log, bench build;
+service on the dev machine at 192.168.0.80, router adaxisoft.be). Checked against the
+serial log (005 R7) instead of the panel; the panel half of each row is still open.
+
+- §1 pairing: board in setup → phone set up Wi-Fi → `service: connected … not paired yet`
+  → `service: pairing, code CTE3PJ` → code entered under Add device → `service: online`,
+  then config, 2 screens and the playlist within 0.6 s. Panel not checked.
+- §4 service down: `docker compose stop radar` for 75 s → `connection lost`,
+  `offline indicator: service unreachable (amber)`, no setup mode, retries 2, 4, 8 … 64 s.
+  Service back → reconnected at the next retry (127 s after the stop), indicator cleared,
+  config and screens re-sent. Panel dot not checked.
+- Bugs found and fixed on the way: LittleFS looked for a "spiffs" partition (storage never
+  mounted); background scans with no saved network made an Android phone fail to join the
+  setup AP; quick resets counted as crashes and reached safe mode (008 R3).
+
 _(fill in)_

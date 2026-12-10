@@ -23,4 +23,9 @@ Also check:
 
 ## Findings
 
-_(fill in)_
+**2026-12-10, Android, before the panel had power** (password read from the bench build's
+serial log; QR rows not possible). Joined `radar-4C84`, setup page worked, joined
+`adaxisoft.be` in 3 s (`joining` → `joined … ip 192.168.0.19`), access point off 60 s
+later. First attempts failed to join the AP: background Wi-Fi scans took it off its
+channel — fixed in f44560c. Owner request: a way to show the password while typing
+(005/T9). iPhone and the panel rows still to do.
