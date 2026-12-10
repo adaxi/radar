@@ -1,7 +1,7 @@
 # 007 radar service (remote management) — Requirements
 
 Status: Approved
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Summary
 A web application the owner self-hosts (Docker + MySQL). It manages one or more devices,
@@ -53,6 +53,7 @@ link each one before or after I hand it over.
 4. WHEN an unlinked device shows a pairing code (005 R4.4), the admin entering that code SHALL link the device to the service.
 5. Pairing codes SHALL expire after 15 minutes.
 6. The admin SHALL be able to revoke a device's credential; a revoked device SHALL fall back to showing a pairing code.
+7. The admin SHALL be able to remove a device after confirming it. WHEN a device is removed, the service SHALL delete its configuration and history, status, logs and commands, sign out everyone signed in with its device secret, and, if it is still connected, make it fall back to showing a pairing code.
 
 ### R7 — Screen building
 **User story:** As a household member, I want the screens to be up to date, so that what I
@@ -125,6 +126,7 @@ fix common problems remotely.
 - 2026-12-09 — Draft created (replaces the on-device settings page from the old 005 R2).
 - 2026-12-09 — Accounts replaced by admin + per-device shared secrets (R2); several devices (R3); service builds screens (R7); any user may trigger setup mode.
 - 2026-12-09 — Approved.
+- 2026-12-10 — R3.7 (remove a device) added at the owner's request, after unlinking left old emulator entries in the list.
 - 2026-12-09 — Owner request: time zone dropdown (R4.8), map location picker (R4.9, R4.10). Approved by owner.
 - 2026-12-09 — Owner request: in-place list editing (R4.11) and lists of allowed values (R4.12). Approved by owner.
 - 2026-12-10 — Owner request: rotation section with drag and drop (R4.13), defaults for new devices (R4.14). Approved by owner.

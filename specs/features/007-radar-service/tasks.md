@@ -126,6 +126,15 @@ Design: ./design.md (Approved)
     defaults); Playwright: drag weather above flights, switch crypto off, one Save → order and
     enabled flags saved; keyboard ↑ ↓ works too.
 
+- [x] **T14 — Remove a device**
+  - Covers: R3.7
+  - Depends on: T2
+  - Do: `POST /d/:id/remove` (admin, `confirm=on`), `DeviceRepo.remove`, danger-zone form,
+    notice on the list.
+  - Verify: `test/web/web.int.test.ts` — not confirmed: nothing happens; household and
+    signed-out users can't; confirmed: gone from the list, its history and logs and its
+    household sessions deleted, a connected fake device gets a pairing code again.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -134,6 +143,7 @@ Design: ./design.md (Approved)
 | R2.2–R2.6 | T6 |
 | R3.1, R3.2 | T3 |
 | R3.3–R3.6 | T2 |
+| R3.7 | T14 |
 | R4.1–R4.5 | T5 |
 | R4.6, R4.7 | T7 |
 | R4.8–R4.10 | T11 |
@@ -159,3 +169,4 @@ Design: ./design.md (Approved)
 - 2026-12-10 — T13 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts` (drag, ↑ ↓, switch off, one Save); checked by eye at 375 px.
 - 2026-12-10 — Gap found while writing bench sheets: R3.6 (revoke) had no button. Added "Unlink device" for the admin on the device page, with a confirm box (`test/web/web.int.test.ts`).
 - 2026-12-10 — Security review fixes (arch §8): a forged X-Forwarded-For no longer dodges the sign-in rate limit, the limiter's memory is bounded, unlinked pairing connections are capped, port 8080 binds to localhost by default. Tests: `test/web/web.int.test.ts`, `test/web/units.test.ts`, `test/gateway/pairing.int.test.ts`.
+- 2026-12-10 — T14 (remove a device, R3.7) added.

@@ -56,4 +56,16 @@ export class DeviceRepo {
   async revoke(id: string): Promise<void> {
     await this.db.updateTable("devices").set({ token_hash: null }).where("id", "=", id).execute();
   }
+
+  /**
+   * Deletes the device (007 R3.7). Its config versions, status, logs, commands and
+   * followed-flight state go with it (ON DELETE CASCADE); its household sessions are
+   * deleted here, since sessions name the device only in their scope.
+   */
+  async remove(id: string): Promise<void> {
+    await this.db.transaction().execute(async (tx) => {
+      await tx.deleteFrom("sessions").where("scope", "=", `device:${id}`).execute();
+      await tx.deleteFrom("devices").where("id", "=", id).execute();
+    });
+  }
 }

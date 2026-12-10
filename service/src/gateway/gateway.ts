@@ -160,6 +160,12 @@ export class DeviceGateway {
     this.online.get(deviceId)?.socket.close(4001, "revoked");
   }
 
+  /** Revokes, so a connected device goes back to pairing, then deletes it (007 R3.7). */
+  async remove(deviceId: string): Promise<void> {
+    await this.revoke(deviceId);
+    await this.deps.devices.remove(deviceId);
+  }
+
   pendingCodes(): string[] {
     return [...this.pairing.keys()];
   }

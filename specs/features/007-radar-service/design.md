@@ -56,6 +56,11 @@ small Docker image.
   The list and device page show an unlinked device as such ("unlinked · waiting for its
   pairing code", a notice, no Unlink button) until it pairs again; it never counts as an
   offline alert (R5.4).
+- Remove (R3.7): admin only, confirm box, in the device page's danger zone under Unlink.
+  Revokes first (closes the socket, so a connected device goes back to pairing), then
+  deletes the `devices` row — config versions, status, logs, commands and followed-flight
+  state go with it (`ON DELETE CASCADE`) — and the `device:<id>` sessions. Back to the
+  list with a "Removed …" notice. Pairing the same board again creates a new device.
 
 ## Configuration
 - **Covers:** R4

@@ -125,10 +125,11 @@ export function deviceCards(devices: DeviceCard[], now: number, alertMs: number)
   })}`;
 }
 
-export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number): SafeHtml {
+export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number, removed?: string): SafeHtml {
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
+${removed ? html`<p class="banner ok" role="status">Removed ${removed}.</p>` : ""}
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now, alertMs)}
 </section>`,
@@ -285,7 +286,15 @@ ${
   </form>
 </section>`
     : ""
-}`
+}
+<section class="card stack danger-zone">
+  <h2>Remove device</h2>
+  <p class="muted">Deletes ${d.name} from the service with its settings, history and logs, and signs out the household. If the panel is still plugged in, it shows a pairing code; linking it again creates a new device.</p>
+  <form method="post" action="/d/${d.id}/remove" class="stack">
+    <label class="check"><input type="checkbox" name="confirm" required> I want to remove ${d.name} and its history</label>
+    <button class="danger">Remove device</button>
+  </form>
+</section>`
     : ""
 }`,
     { signedIn: true, admin: opts.admin, section: "devices" },

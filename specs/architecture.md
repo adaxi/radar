@@ -166,6 +166,11 @@ device never needs a diff history. Reconnect backoff: 1 s → 5 min (005 R5.2).
 
 Files (firmware images, asset originals) live on the mounted volume `/data` (007 R1.3).
 
+Device-owned tables (`config_versions`, `device_status`, `device_logs`, `commands`,
+`followed_state`) have real foreign keys to `devices` with `ON DELETE CASCADE`, added in
+migration 0010: MySQL ignores `REFERENCES` written inline on a column, which is how the
+earlier migrations declared them. Use `addForeignKeyConstraint` for new ones.
+
 ## 8. Security
 
 - TLS everywhere; the service runs behind the owner's reverse proxy (007 R1.6, NFR1).
@@ -246,3 +251,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — Approved.
 - 2026-12-10 — Security review: one proxy hop trusted, bounded limiter, localhost port binding, pairing cap, device token pinned to the service host; NVS token limit noted.
 - 2026-12-10 — §9: internal RAM budget, from the board (11 KB left before; ~78 KB after moving frames and ≥512-byte allocations to PSRAM).
+- 2026-12-10 — §7: foreign keys were never created (inline REFERENCES is ignored by MySQL); migration 0010 adds them. Found while adding device removal (007 R3.7).

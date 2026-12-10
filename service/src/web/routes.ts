@@ -220,7 +220,8 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     const scope = req.session?.scope;
     if (scope?.startsWith("device:")) return reply.redirect(`/d/${scope.slice("device:".length)}`);
     if (scope !== "admin") return toSignIn(req, reply);
-    return send(reply, views.dashboardPage(await cards(), now(), alertMs));
+    const removed = (req.query as { removed?: string }).removed;
+    return send(reply, views.dashboardPage(await cards(), now(), alertMs, removed));
   });
 
   app.get("/partials/devices", { preHandler: requireAdmin }, async (_req, reply) =>
@@ -360,6 +361,15 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     if (req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}`, 303);
     await deps.gateway.revoke(device.id);
     return reply.redirect(`/d/${device.id}`, 303);
+  });
+
+  // Remove a device and everything it had (007 R3.7).
+  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/remove", { preHandler: requireAdmin }, async (req, reply) => {
+    const device = await deps.devices.get(req.params.id);
+    if (!device) return send(reply, views.notFoundPage(), 404);
+    if (req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}`, 303);
+    await deps.gateway.remove(device.id);
+    return reply.redirect(`/?removed=${encodeURIComponent(device.name)}`, 303);
   });
 
   // ---- Settings (007 R4) -----------------------------------------------------------

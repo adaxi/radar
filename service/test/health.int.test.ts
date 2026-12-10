@@ -22,10 +22,20 @@ describe("health and migrations (MySQL)", () => {
   });
 
   it("migrates an empty database, and is idempotent", async () => {
-    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state", "0009_firmware_rollout"]);
+    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state", "0009_firmware_rollout", "0010_device_foreign_keys"]);
     expect(await migrateToLatest(db)).toEqual([]);
     const { rows } = await sql<{ n: number }>`select count(*) as n from cache`.execute(db);
     expect(Number(rows[0]?.n)).toBe(0);
+  });
+
+  it("has real foreign keys to devices, deleting with the device (007 R3.7)", async () => {
+    // MySQL ignores inline REFERENCES, so this checks what the server actually has.
+    const { rows } = await sql<{ t: string; rule: string }>`
+      select table_name as t, delete_rule as rule from information_schema.referential_constraints
+      where constraint_schema = database() and referenced_table_name = 'devices' order by table_name`.execute(db);
+    expect(rows.map((r) => `${r.t}:${r.rule}`)).toEqual([
+      "commands:CASCADE", "config_versions:CASCADE", "device_logs:CASCADE", "device_status:CASCADE", "followed_state:CASCADE",
+    ]);
   });
 
   it("reports healthy while the database is reachable", async () => {

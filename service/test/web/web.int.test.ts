@@ -138,6 +138,42 @@ describe("web: sign-in and devices", () => {
     d.close();
   });
 
+  it("removes a device with everything it had, only for the admin and only when confirmed (007 R3.7)", async () => {
+    const cookie = cookieOf(await post("/signin", { secret: ADMIN_SECRET, name: "Owner" }));
+    const d = new FakeDevice(s.wsUrl, "0000000000cc");
+    await d.connect();
+    d.hello();
+    const { code } = await d.waitFor("pair.code");
+    const id = ((await post("/devices/add", { code, name: "Pantry" }, { cookie })).headers.location as string).split("/").pop()!;
+    await d.waitFor("pair.ok");
+    const secret = /<code>([A-Z2-7-]{29})<\/code>/.exec((await post(`/d/${id}/secret`, {}, { cookie })).body)![1]!;
+    const household = cookieOf(await post("/signin", { secret, name: "Hal" }));
+    await t.db.insertInto("device_logs").values({ device_id: id, t: new Date(), level: "w", msg: "hello" }).execute();
+    expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie } })).body).toContain("Remove device");
+
+    expect((await post(`/d/${id}/remove`, {}, { cookie })).statusCode).toBe(303); // not confirmed: nothing happens
+    expect((await post(`/d/${id}/remove`, { confirm: "on" }, { cookie: household })).statusCode).toBe(302); // admin only
+    expect(await t.db.selectFrom("devices").select("id").where("id", "=", id).executeTakeFirst()).toBeDefined();
+
+    const removed = await post(`/d/${id}/remove`, { confirm: "on" }, { cookie });
+    expect(removed.statusCode).toBe(303);
+    expect(removed.headers.location).toBe("/?removed=Pantry");
+    const list = (await s.app.inject({ url: "/?removed=Pantry", headers: { cookie } })).body;
+    expect(list).toContain("Removed Pantry.");
+    expect(list).not.toContain(`/d/${id}"`);
+    expect(await t.db.selectFrom("devices").select("id").where("id", "=", id).executeTakeFirst()).toBeUndefined();
+    expect(await t.db.selectFrom("device_logs").select("id").where("device_id", "=", id).executeTakeFirst()).toBeUndefined();
+    expect(await t.db.selectFrom("sessions").select("scope").where("scope", "=", `device:${id}`).executeTakeFirst()).toBeUndefined();
+    expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie: household } })).statusCode).toBe(302); // signed out
+
+    // Still plugged in: it goes back to showing a pairing code.
+    expect(await d.waitForClose()).toMatchObject({ code: 4001 });
+    await d.connect();
+    d.hello();
+    expect((await d.waitFor("pair.code")).code).toMatch(/^[A-Z0-9]{6}$/);
+    d.close();
+  });
+
   it("serves the stylesheet and htmx", async () => {
     expect((await s.app.inject({ url: "/static/app.css" })).statusCode).toBe(200);
     const js = await s.app.inject({ url: "/static/htmx.min.js" });
