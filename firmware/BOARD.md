@@ -1,6 +1,6 @@
 # Board check (001/T0)
 
-Status: **waiting for the board** — needs it plugged into the dev machine over USB.
+Status: **step 1 done (2026-12-10)** — chip, flash and PSRAM confirmed; step 2 needs the panel wired.
 
 The firmware assumes a **LOLIN (Wemos) S3**: ESP32-S3-WROOM-1 with 16 MB flash and 8 MB
 octal PSRAM (PlatformIO board `lolin_s3`). The partition table and the pin map depend on
@@ -8,23 +8,26 @@ this, so confirm it before wiring the panel.
 
 ## 1. Identify the chip, flash and PSRAM
 
-Plug the board in with a data-capable USB-C cable. If it isn't detected, hold **BOOT**,
-press **RST**, release BOOT.
+Plug the board in with a data-capable USB-C cable, into the port marked **USB**/**OTG**
+(native USB). The firmware logs over native USB (`ARDUINO_USB_CDC_ON_BOOT=1`), so the
+**UART**/**COM** port stays silent. It appears as `/dev/ttyACM0` (USB ID `303a:…`). If it
+isn't detected, try another cable (many are power-only), then hold **BOOT**, press **RST**,
+release BOOT.
 
 ```bash
 cd firmware
-~/.platformio/penv/bin/pio pkg exec -p tool-esptool -- esptool.py --chip esp32s3 flash_id
+~/.platformio/packages/tool-esptool/esptool --chip esp32s3 --port /dev/ttyACM0 flash-id
 ```
 
 Record here:
 
 | Item | Expected | Found |
 |------|----------|-------|
-| Chip | ESP32-S3 (QFN56) revision v0.x | |
-| Features | WiFi, BLE, Embedded PSRAM 8MB (AP_3v3) *or* external octal PSRAM | |
-| Detected flash size | 16MB | |
-| MAC | — | |
-| Silkscreen / module marking | ESP32-S3-WROOM-1 N16R8 | |
+| Chip | ESP32-S3 (QFN56) revision v0.x | ESP32-S3 (QFN56) revision v0.2 ✓ |
+| Features | WiFi, BLE, Embedded PSRAM 8MB (AP_3v3) *or* external octal PSRAM | Wi-Fi, BT 5 (LE), dual core 240 MHz, Embedded PSRAM 8MB (AP_3v3) ✓ |
+| Detected flash size | 16MB | 16MB (quad, 3.3 V) ✓ |
+| MAC | — | 58:e6:c5:5b:4c:84 (`hw_id` 58e6c55b4c84) |
+| Silkscreen / module marking | ESP32-S3-WROOM-1 N16R8 | _(check the module's shield)_ |
 
 If the flash is **8 MB** or smaller, `partitions.csv` must shrink (two 3 MB app slots
 still fit in 8 MB with a ~1.9 MB LittleFS). If PSRAM is **quad** instead of octal,
@@ -54,4 +57,6 @@ Check, and note the results below:
 
 ## Findings
 
-_(fill in after the check)_
+- 2026-12-10, step 1: board matches the `lolin_s3` target (16 MB flash, 8 MB PSRAM), so
+  `partitions.csv` and the pin map stay as they are. It came with Espressif's factory
+  firmware (USB ID `303a:4001`).
