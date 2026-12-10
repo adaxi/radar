@@ -220,6 +220,14 @@ ${
       : "Create a secret to give to the people who live with this device. It lets them change its settings."
   }</p>
   <form method="post" action="/d/${d.id}/secret"><button>${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
+</section>
+<section class="card stack">
+  <h2>Unlink</h2>
+  <p class="muted">Signs the panel out of the service: it shows a pairing code until you add it again. Its settings and history are kept.</p>
+  <form method="post" action="/d/${d.id}/unlink" class="stack">
+    <label><input type="checkbox" name="confirm" required> I want to unlink ${d.name}</label>
+    <button class="secondary">Unlink device</button>
+  </form>
 </section>`
     : ""
 }`,

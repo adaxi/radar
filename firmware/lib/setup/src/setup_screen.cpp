@@ -1,5 +1,6 @@
 #include "setup_screen.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "qrcode.h"
@@ -57,8 +58,12 @@ bool encode(const std::string& text, Qr& out) {
 int draw(const Qr& qr, uint16_t* frame, int x, int y, int maxPx, uint16_t light) {
   int scale = (maxPx - 2 * MIN_QUIET_PX) / qr.size;
   if (scale < 1) return 0;
-  int quiet = (maxPx - qr.size * scale) / 2;
+  // Lit margin of up to one module (min 2 px), centred in the box: no more lit area than needed.
+  int quiet = std::min((maxPx - qr.size * scale) / 2, std::max(MIN_QUIET_PX, scale + 1));
   int side = qr.size * scale + 2 * quiet;
+  int offset = (maxPx - side) / 2;
+  x += offset;
+  y += offset;
   for (int py = 0; py < side; py++) {
     for (int px = 0; px < side; px++) {
       int fx = x + px, fy = y + py;
@@ -69,7 +74,7 @@ int draw(const Qr& qr, uint16_t* frame, int x, int y, int maxPx, uint16_t light)
       frame[fy * FRAME_W + fx] = dark ? 0 : light;
     }
   }
-  return side;
+  return side + 2 * offset;
 }
 
 }  // namespace setupui

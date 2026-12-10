@@ -157,3 +157,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — T5–T6 done: 51 tests pass incl. a Playwright phone test; settings page checked by eye at 375 px.
 - 2026-12-10 — T12 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts`; checked by eye at 375 px.
 - 2026-12-10 — T13 done: `test/settings/form.test.ts`, `test/web/lists.int.test.ts` (drag, ↑ ↓, switch off, one Save); checked by eye at 375 px.
+- 2026-12-10 — Gap found while writing bench sheets: R3.6 (revoke) had no button. Added "Unlink device" for the admin on the device page, with a confirm box (`test/web/web.int.test.ts`).

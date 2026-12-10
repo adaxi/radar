@@ -333,6 +333,16 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     return send(reply, views.secretPage(device, secret, deps.config.publicUrl));
   });
 
+  // Revoke the device's credential: it disconnects and shows a pairing code again (007 R3.6).
+  // Settings and history stay; entering the new code links the same device back.
+  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/unlink", { preHandler: requireAdmin }, async (req, reply) => {
+    const device = await deps.devices.get(req.params.id);
+    if (!device) return send(reply, views.notFoundPage(), 404);
+    if (req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}`, 303);
+    await deps.gateway.revoke(device.id);
+    return reply.redirect(`/d/${device.id}`, 303);
+  });
+
   // ---- Settings (007 R4) -----------------------------------------------------------
 
   app.get<{ Params: { id: string }; Querystring: { saved?: string; notfound?: string } }>(

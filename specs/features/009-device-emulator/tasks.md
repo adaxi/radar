@@ -49,3 +49,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — T1–T4 done: 9 rotation scenarios in `testdata/rotation/`; `test/emulator/emulator.int.test.ts` (Playwright) and a subprotocol test in `test/gateway/pairing.int.test.ts`. Checked by hand: pairing, hello screen, offline dot, automatic reconnect after a service restart.
+- 2026-12-10 — Status screen: reason line moved to y=34 so it no longer overlaps the big line; matches the firmware.

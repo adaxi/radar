@@ -99,6 +99,30 @@ describe("web: sign-in and devices", () => {
     d.close();
   });
 
+  it("unlinks a device: it falls back to a pairing code, only for the admin (007 R3.6)", async () => {
+    const cookie = cookieOf(await post("/signin", { secret: ADMIN_SECRET, name: "Owner" }));
+    const d = new FakeDevice(s.wsUrl, "0000000000bb");
+    await d.connect();
+    d.hello();
+    const { code } = await d.waitFor("pair.code");
+    const added = await post("/devices/add", { code, name: "Kitchen" }, { cookie });
+    const page = added.headers.location as string;
+    await d.waitFor("pair.ok");
+    const id = page.split("/").pop()!;
+    expect((await s.app.inject({ url: page, headers: { cookie } })).body).toContain("Unlink device");
+
+    expect((await post(`/d/${id}/unlink`, {}, { cookie })).statusCode).toBe(303); // not confirmed: nothing happens
+    expect(s.gateway.isOnline(id)).toBe(true);
+    expect((await post(`/d/${id}/unlink`, { confirm: "on" })).statusCode).toBe(302); // signed out: to sign-in
+
+    expect((await post(`/d/${id}/unlink`, { confirm: "on" }, { cookie })).statusCode).toBe(303);
+    expect(await d.waitForClose()).toMatchObject({ code: 4001 });
+    await d.connect();
+    d.hello();
+    expect((await d.waitFor("pair.code")).code).toMatch(/^[A-Z0-9]{6}$/);
+    d.close();
+  });
+
   it("serves the stylesheet and htmx", async () => {
     expect((await s.app.inject({ url: "/static/app.css" })).statusCode).toBe(200);
     const js = await s.app.inject({ url: "/static/htmx.min.js" });

@@ -8,6 +8,7 @@ Design: ./design.md (Approved)
   - Do: identify the exact Wemos S3 module (flash size, PSRAM type/size); confirm the pin
     map avoids strapping and PSRAM pins; update the pin table and partition layout in
     design if needed.
+  - Bench sheet: `firmware/test/manual/../../BOARD.md`
   - Verify: `esptool.py flash_id` + `chip_id` output recorded in `firmware/BOARD.md`.
 
 - [ ] **T1 — Firmware skeleton and panel driver**
@@ -18,6 +19,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-09: project, partition table, panel init and boot screen written;
     builds for `lolin_s3`; native test passes. **Remaining:** hardware checks in
     `firmware/BOARD.md`.
+  - Bench sheet: `firmware/test/manual/../../BOARD.md`
   - Verify: hardware: boot screen < 3 s after power-on (stopwatch/video); full-colour test
     pattern correct on every row (no ghosting, E line working); no flicker on phone camera.
 
@@ -30,7 +32,8 @@ Design: ./design.md (Approved)
     inflate, compositor with scroll and stale marker), checked in `test/test_screens` against
     `testdata/protocol/` written by the service. **Remaining:** drawing to the panel, PSRAM
     slab allocator, LittleFS mirror, hardware check.
-  - Verify: `firmware/test/test_screen_store` (native: put/replace/delete/expiry);
+  - Bench sheet: `firmware/test/manual/display.md`
+  - Verify: `firmware/test/test_screens` (native: put/replace/delete/expiry);
     hardware: service test screen pixel-identical to the service preview.
 
 - [ ] **T3 — Rotation state machine**
@@ -56,6 +59,7 @@ Design: ./design.md (Approved)
     `firmware/lib/display` (`test/test_scroll`); the store stretches a scrolling screen's turn,
     and the emulator does the same (`extendForScroll` in `service/src/shared/rotation.ts`).
     **Remaining:** drawing on the panel, hardware video check.
+  - Bench sheet: `firmware/test/manual/display.md`
   - Verify: `firmware/test/test_scroll` (native: positions over time, duration
     extension); hardware video check of transition length ≤ 500 ms.
 
@@ -71,6 +75,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: firmware logic done too — night window across midnight,
     gamma mapping, night off, the service's cap (`firmware/lib/display`, `test/test_night`).
     **Remaining:** driving the panel and the current measurement.
+  - Bench sheet: `firmware/test/manual/power.md`
   - Verify: `firmware/test/test_night` (native); `service/test/render/current.test.ts`;
     hardware: all-white screen at max brightness draws ≤ `max_current_a` (USB meter / clamp).
 
@@ -78,6 +83,7 @@ Design: ./design.md (Approved)
   - Covers: NFR3, NFR2 (part)
   - Depends on: T3
   - Do: task watchdog 30 s on display/rotation/net; heap + PSRAM stats in `status`.
+  - Bench sheet: `firmware/test/manual/display.md`
   - Verify: hardware: test-only command that blocks a task → device restarts and reports
     reset reason `task_wdt`.
 
@@ -85,6 +91,7 @@ Design: ./design.md (Approved)
   - Covers: NFR2
   - Depends on: M3 complete (plan.md)
   - Do: run the bench device with all screens enabled for 30 days.
+  - Bench sheet: `firmware/test/manual/soak.md`
   - Verify: no unplanned resets in `status`; heap low-water mark stable.
 
 ## Coverage check
@@ -104,3 +111,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
+- 2026-12-10 — Bench sheets for the hardware checks (`firmware/test/manual/`); device-drawn screens with golden images (`test/test_device_screens`).

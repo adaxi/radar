@@ -2,8 +2,9 @@
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 #include <esp_mac.h>
 
+#include "canvas.h"
+#include "device_screens.h"
 #include "display.h"
-#include "layout.h"
 #include "ota.h"
 #include "pins.h"
 #include "protocol.h"
@@ -33,24 +34,11 @@ void initPanel() {
   display->clearScreen();
 }
 
-// Boot screen, drawn before Wi-Fi starts (001 R1.3).
-void drawBootScreen() {
-  const char* title = "radar";
-  const char* version = "v" FW_VERSION;
+ui::Canvas frame;
 
-  display->clearScreen();
-  display->setTextWrap(false);
-
-  display->setTextSize(2);
-  display->setTextColor(display->color565(255, 170, 0));
-  display->setCursor(ui::centerX(ui::textWidth(title, 2), panel::WIDTH), 20);
-  display->print(title);
-
-  display->setTextSize(1);
-  display->setTextColor(display->color565(120, 120, 120));
-  display->setCursor(ui::centerX(ui::textWidth(version), panel::WIDTH), 44);
-  display->print(version);
-
+/** Copies a device-drawn frame to the panel. */
+void show(const ui::Canvas& c) {
+  display->drawRGBBitmap(0, 0, c.px, ui::W, ui::H);
   display->flipDMABuffer();
 }
 
@@ -59,7 +47,8 @@ void drawBootScreen() {
 void setup() {
   Serial.begin(115200);
   initPanel();
-  drawBootScreen();
+  devscreens::boot(frame, FW_VERSION);  // drawn before Wi-Fi starts (001 R1.3)
+  show(frame);
   Serial.printf("radar %s booted in %lu ms, PSRAM %u bytes\n", FW_VERSION, millis(),
                 ESP.getPsramSize());
   Serial.println(protocol::hello("000000000000", FW_VERSION, {"scroll", "slide"}).c_str());

@@ -11,6 +11,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: message parsing and building done (`firmware/lib/protocol`, tested
     in `test/test_screens` against the service's own samples). **Remaining:** Wi-Fi + WSS
     client, NVS token, hardware check.
+  - Bench sheet: `firmware/test/manual/network.md`
   - Verify: on hardware against a local service: pairing end to end; screen arrives < 2 s
     after `screen.put` (timestamp log); revoked token → pairing code again.
 
@@ -23,6 +24,7 @@ Design: ./design.md (Approved)
     strongest-first choice and the Connecting/Online/Setup machine with its timers in
     `firmware/lib/net/wifi.*` (`test/test_wifi_sm`). **Remaining:** the radio glue (scan,
     AP+STA, NVS), hardware check.
+  - Bench sheet: `firmware/test/manual/network.md`
   - Verify: `firmware/test/test_wifi_sm` (native): no network 2 min → Setup; network back
     + portal idle → Online. Hardware: router off 10 min → back online < 5 min after it returns.
 
@@ -38,6 +40,7 @@ Design: ./design.md (Approved)
     `lib/setup/src/portal_page.h` with its `/scan`, `/join`, `/status` contract, tried on a
     phone-sized browser against a mock (wrong password, success). **Remaining:** web/DNS
     server glue, phone checklist.
+  - Bench sheet: `firmware/test/manual/portal.md`
   - Verify: manual checklist `firmware/test/manual/portal.md` on one iPhone and one
     Android phone (auto-open, wrong password, success, link opens service).
 
@@ -49,6 +52,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: boot-burst counter and BOOT hold with countdown in
     `firmware/lib/net/triggers.*` (`test/test_boot_burst`); forced setup's 10-minute idle exit
     in `test/test_wifi_sm`. **Remaining:** NVS/GPIO glue, hardware check.
+  - Bench sheet: `firmware/test/manual/network.md`
   - Verify: `firmware/test/test_boot_burst` (native); hardware: unplug ×3, BOOT hold,
     remote command, each returns to normal after 10 min idle.
 
@@ -61,6 +65,7 @@ Design: ./design.md (Approved)
   - Progress 2026-12-10: service-list merge (`wifi::merge`), backoff
     (`test/test_backoff`) and the offline dot (`display::offlineDot`, `test/test_scroll`).
     **Remaining:** LittleFS persistence and the network glue.
+  - Bench sheet: `firmware/test/manual/network.md`
   - Verify: `firmware/test/test_backoff` (native); hardware: stop the service → screens keep
     rotating with amber dot, no setup mode; reboot offline → last screens shown; Wi-Fi
     password added in service is used after a move.
@@ -73,13 +78,16 @@ Design: ./design.md (Approved)
     from the zone's real transitions (`service/src/settings/tz.ts`) and checked against
     glibc for 8 zones incl. half-hour and southern ones (`test/settings/tz.test.ts`).
     **Remaining:** SNTP + `setenv("TZ")`/`tzset()` in firmware, hardware check.
-  - Verify: `firmware/test/test_tz` (native: DST switch for Europe/Brussels); status
-    screen shows correct local time.
+  - Bench sheet: `firmware/test/manual/network.md`
+  - Verify: DST switch for Europe/Brussels checked against glibc in
+    `service/test/settings/tz.test.ts` (the firmware only hands the rule to its C library);
+    status screen shows correct local time.
 
 - [ ] **T7 — Usability check**
   - Covers: NFR4
   - Depends on: T3, T4
   - Do: a non-technical person sets up Wi-Fi using only the panel's instructions.
+  - Bench sheet: `firmware/test/manual/usability.md`
   - Verify: done in < 5 minutes; notes recorded in `firmware/test/manual/usability.md`.
 
 ## Coverage check
@@ -103,3 +111,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
+- 2026-12-10 — Bench sheets added (`firmware/test/manual/`); setup, join-result, link-QR and countdown screens drawn and golden-tested (`test/test_device_screens`). T6's native test is the service's glibc check.

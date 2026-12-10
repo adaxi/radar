@@ -58,7 +58,12 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
 - Rules and cases are pinned down in `testdata/rotation/`; firmware and emulator must pass them.
 - `event` screens preempt everything (incl. priority) once; see 006 design (R3.5).
 - No eligible screen → **status screen** rendered on-device: time (from NTP), Wi-Fi /
-  service state (R2.4). This is the only screen the device draws itself besides setup.
+  service state (R2.4).
+- **Device-drawn screens** (`firmware/lib/devscreens`, golden images in
+  `firmware/test/golden/`): boot, connecting, status, pairing code, test pattern — same
+  layout as the emulator — plus setup (QR, name, password), join result, settings-link QR,
+  BOOT countdown, update progress and safe mode. They use the service's 5×7 font, exported
+  by `service/tools/export-font.ts`.
 
 ## Transitions and scrolling
 - **Covers:** R4
@@ -104,3 +109,4 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
 - 2026-12-09 — Approved.
 - 2026-12-09 — Rotation follows the R3.2 change: planes join the cycle.
 - 2026-12-10 — Scroll-loop stretching is applied when a screen is stored, in the firmware and the emulator alike.
+- 2026-12-10 — Device-drawn screens listed; status reason moved to y=34 (it overlapped the big line), in the emulator too.

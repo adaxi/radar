@@ -96,7 +96,8 @@ export class Panel {
         this.centered(frame.code, 36, WHITE, 2);
         break;
       case "status":
-        frame.lines.forEach((line, i) => this.centered(line, 14 + i * 14, i === 0 ? WHITE : GREY, i === 0 ? 2 : 1));
+        // Same layout as the firmware's devscreens::status: big line, reason below it.
+        frame.lines.forEach((line, i) => this.centered(line, i === 0 ? 14 : 34, i === 0 ? WHITE : GREY, i === 0 ? 2 : 1));
         break;
       case "blank":
         break;
