@@ -9,13 +9,23 @@ void setUp() {}
 void tearDown() {}
 
 void test_R3_3_third_short_boot_enters_setup_and_resets_the_counter() {
-  Burst b = onBoot(0);
+  Burst b = onBoot(0, true);
   TEST_ASSERT_FALSE(b.setup);
-  b = onBoot(b.store);
+  b = onBoot(b.store, true);
   TEST_ASSERT_FALSE(b.setup);
-  b = onBoot(b.store);
+  b = onBoot(b.store, true);
   TEST_ASSERT_TRUE(b.setup);
   TEST_ASSERT_EQUAL_UINT8(0, b.store);
+}
+
+void test_R3_3_crashes_and_restarts_are_not_power_cycles() {
+  Burst b = onBoot(0, true);
+  b = onBoot(b.store, true);
+  b = onBoot(b.store, false);  // a crash restart: the burst is over, no setup mode
+  TEST_ASSERT_FALSE(b.setup);
+  TEST_ASSERT_EQUAL_UINT8(0, b.store);
+  b = onBoot(b.store, true);
+  TEST_ASSERT_FALSE(b.setup);
 }
 
 void test_R3_3_a_boot_that_stays_up_10_s_ends_the_burst() {
@@ -24,7 +34,7 @@ void test_R3_3_a_boot_that_stays_up_10_s_ends_the_burst() {
 }
 
 void test_R3_3_garbage_in_nvs_counts_as_a_first_boot() {
-  TEST_ASSERT_EQUAL_UINT8(1, onBoot(200).store);
+  TEST_ASSERT_EQUAL_UINT8(1, onBoot(200, true).store);
 }
 
 void test_R3_5_hold_shows_countdown_after_2_s_and_fires_once_at_5_s() {
@@ -56,6 +66,7 @@ void test_R3_5_releasing_early_cancels() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_R3_3_third_short_boot_enters_setup_and_resets_the_counter);
+  RUN_TEST(test_R3_3_crashes_and_restarts_are_not_power_cycles);
   RUN_TEST(test_R3_3_a_boot_that_stays_up_10_s_ends_the_burst);
   RUN_TEST(test_R3_3_garbage_in_nvs_counts_as_a_first_boot);
   RUN_TEST(test_R3_5_hold_shows_countdown_after_2_s_and_fires_once_at_5_s);

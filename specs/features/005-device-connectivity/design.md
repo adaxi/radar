@@ -134,3 +134,4 @@ with `RADAR_LOG_SETUP_PASSWORD`, which only `lolin_s3_test` sets (R7.4, NFR3).
 - 2026-12-10 — QR margin and portal endpoints recorded as built; the QR library is vendored (C23 fix).
 - 2026-12-10 — Setup exit on an actual rejoin only; immediate setup without saved networks.
 - 2026-12-10 — Serial log (R7) design added.
+- 2026-12-10 — Bench: only power-on resets count towards the 3-power-cycle trigger (R3.3); crash restarts had put the device in setup mode.

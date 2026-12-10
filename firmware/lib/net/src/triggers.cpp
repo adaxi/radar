@@ -2,7 +2,8 @@
 
 namespace triggers {
 
-Burst onBoot(uint8_t stored) {
+Burst onBoot(uint8_t stored, bool powerOn) {
+  if (!powerOn) return {0, false};
   uint8_t count = stored >= BURST_BOOTS ? 1 : static_cast<uint8_t>(stored + 1);
   if (count >= BURST_BOOTS) return {0, true};
   return {count, false};

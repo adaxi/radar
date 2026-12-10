@@ -34,6 +34,10 @@ bool hasPendingConfig();
 void promoteConfig();                     // pending → good
 void dropPendingConfig();                 // revert to good
 std::string loadConfig();                 // pending if any, else good, else ""
+// The config reverted from (008 R3.1) is remembered, so the service re-sending it on
+// every connect doesn't start the crash loop again. Only the latest one.
+void markPendingBad();                    // call before dropPendingConfig()
+bool isBadConfig(const std::string& json);
 
 // Screens: the `screen.put` text frame and its binary frame, by screen id.
 void saveScreen(const std::string& id, const std::string& meta, const uint8_t* bin, size_t len);

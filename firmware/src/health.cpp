@@ -28,6 +28,7 @@ bool atBoot() {
   ota::Crashes c = ota::onBoot(storage::counter("crashes"), storage::hasPendingConfig(), crashed);
   storage::setCounter("crashes", c.store);
   if (c.boot == ota::Boot::RevertConfig) {
+    storage::markPendingBad();     // so the service re-sending it doesn't loop
     storage::dropPendingConfig();  // back to the last config that ran 5 minutes (008 R3.1)
     storage::setFlag("crash_cfg", false);
     app.bootNote = "config reverted after repeated crashes";
@@ -38,7 +39,7 @@ bool atBoot() {
 #ifdef RADAR_TEST_CRASH_KEY
   if (storage::flag("crash_sticky") && !app.safeMode) abort();  // keeps crashing until safe mode
 #endif
-  triggers::Burst b = triggers::onBoot(storage::counter("burst"));
+  triggers::Burst b = triggers::onBoot(storage::counter("burst"), why == ESP_RST_POWERON);
   storage::setCounter("burst", b.store);
   return b.setup;
 }

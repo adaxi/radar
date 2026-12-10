@@ -115,3 +115,5 @@ sequenceDiagram
 - 2026-12-10 — Only panics and watchdog resets count as crashes (bench: quick resets reached safe mode).
 - 2026-12-10 — Bench: the Arduino core confirmed every new image at boot (its weak `verifyRollbackLater()` returns false), so a bad update could never roll back; `main.cpp` now overrides it. The update task's creation is checked (it failed silently with ~20 KB internal heap left) and the update fails with a reason instead.
 - 2026-12-10 — Bench: rollback reports use the version written to NVS (`ota_ver`) at install, not the image descriptor.
+- 2026-12-10 — Crash counter = crashes in a row (0 after 5 minutes up); revert at 3, safe mode at 6. It used to include the first boot, so a device that had run 5 minutes needed 4 and 7.
+- 2026-12-10 — Bench: the config reverted from is remembered by its hash (NVS `bad_cfg`) and ignored when the service re-sends it, in normal and safe mode; a config is only stored as pending when it differs from the current one. The service keeps the "rolled back" notice across reconnects.

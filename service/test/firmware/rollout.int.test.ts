@@ -118,6 +118,16 @@ describe("firmware rollout", () => {
     expect(page.body).toContain("0.2.0 didn&#39;t start properly, so the device went back to 0.1.0.");
     expect(back.messages.some((m) => m.type === "cmd" && m.name === "ota")).toBe(false);
     back.close();
+    await back.waitForClose();
+
+    // The next reconnect (no rollback to report any more) keeps the notice (found on the bench).
+    const again = new FakeDevice(s.wsUrl, "900000000003", "0.1.0");
+    await again.connect(token);
+    again.hello();
+    await again.waitFor("hello.ok");
+    await new Promise((r) => setTimeout(r, 200)); // the rollout check runs after hello.ok
+    expect((await row(id)).fw_state).toBe("rolled_back");
+    again.close();
   });
 
   it("refuses unknown versions and the version already running", async () => {

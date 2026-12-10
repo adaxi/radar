@@ -124,24 +124,28 @@ void test_R2_3_rolls_back_without_the_service_after_10_minutes() {
 }
 
 void test_R3_1_three_crashes_with_a_new_config_revert_to_the_good_one() {
-  uint8_t n = 0;
-  Crashes c{};
-  for (int i = 0; i < 3; i++) {  // first boot + 2 crashes: still trying the new config
-    c = onBoot(n, true, i > 0);  // the first boot follows a power-on
+  uint8_t n = 0;  // the device had run 5 minutes: counter cleared
+  Crashes c = onBoot(n, true, false);  // e.g. the reboot that follows the config
+  TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
+  n = c.store;
+  for (int i = 0; i < 2; i++) {  // crashes 1 and 2: still trying the new config
+    c = onBoot(n, true, true);
     TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
     n = c.store;
   }
-  c = onBoot(n, true, true);  // third crash
+  c = onBoot(n, true, true);  // third crash (bench: this took four before)
   TEST_ASSERT_EQUAL(static_cast<int>(Boot::RevertConfig), static_cast<int>(c.boot));
 }
 
-void test_R3_2_still_crashing_starts_safe_mode() {
+void test_R3_2_six_crashes_start_safe_mode() {
   uint8_t n = 0;
   Crashes c{};
-  for (int i = 0; i < 7; i++) {
-    c = onBoot(n, false, i > 0);  // config already reverted: nothing pending
+  for (int i = 0; i < 5; i++) {
+    c = onBoot(n, false, true);  // config already reverted: nothing pending
+    TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
     n = c.store;
   }
+  c = onBoot(n, false, true);  // sixth
   TEST_ASSERT_EQUAL(static_cast<int>(Boot::SafeMode), static_cast<int>(c.boot));
   TEST_ASSERT_TRUE(stable(5 * 60'000));  // 5 minutes up: the counter is cleared, next boot normal
   TEST_ASSERT_FALSE(stable(5 * 60'000 - 1));
@@ -160,10 +164,10 @@ void test_R3_restarts_and_power_cuts_are_not_crashes() {
     TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
     n = c.store;
   }
-  TEST_ASSERT_EQUAL(1, n);
-  c = onBoot(6, false, false);  // a power cut in the middle of a crash loop starts over
+  TEST_ASSERT_EQUAL(0, n);
+  c = onBoot(5, false, false);  // a power cut in the middle of a crash loop starts over
   TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
-  TEST_ASSERT_EQUAL(1, c.store);
+  TEST_ASSERT_EQUAL(0, c.store);
 }
 
 int main() {
@@ -177,7 +181,7 @@ int main() {
   RUN_TEST(test_R2_2_new_image_is_valid_once_the_service_answers);
   RUN_TEST(test_R2_3_rolls_back_without_the_service_after_10_minutes);
   RUN_TEST(test_R3_1_three_crashes_with_a_new_config_revert_to_the_good_one);
-  RUN_TEST(test_R3_2_still_crashing_starts_safe_mode);
+  RUN_TEST(test_R3_2_six_crashes_start_safe_mode);
   RUN_TEST(test_R3_crashes_without_a_new_config_do_not_revert);
   RUN_TEST(test_R3_restarts_and_power_cuts_are_not_crashes);
   return UNITY_END();

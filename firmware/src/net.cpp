@@ -183,7 +183,14 @@ void applyConfig(const std::string& json, bool fromService) {
   if (deserializeJson(doc, json)) return;
   devconfig::Config cfg;
   if (!devconfig::parse(doc.as<JsonVariantConst>(), cfg)) return;
-  if (fromService) storage::saveConfig(json);  // pending until it has run 5 minutes (008 R3.1)
+  if (fromService) {
+    if (storage::isBadConfig(json)) {  // crashed the device before: stay on the good one (008 R3.1)
+      slog::event("config ignored: it crashed the device before");
+      return;
+    }
+    // Only a different config is pending; the service re-sends the same one on every connect.
+    if (json != storage::loadConfig()) storage::saveConfig(json);  // pending until 5 minutes up
+  }
   slog::event("config %s (%u bytes)", fromService ? "received" : "restored from flash", static_cast<unsigned>(json.size()));
 
   auto saved = storage::networks();
@@ -283,7 +290,9 @@ static void handleText(const std::string& text) {
         // Safe mode (008 R3.3): don't apply it here — the service re-sends the same config
         // on every connect, and if that is what crashes, safe mode would crash too. A new
         // one is stored and tried after a restart; the crash counter starts over for it.
-        if (json != storage::loadConfig()) {
+        if (storage::isBadConfig(json)) {
+          slog::event("safe mode: config ignored, it crashed the device before");
+        } else if (json != storage::loadConfig()) {
           slog::event("safe mode: new config stored, restarting to try it");
           storage::saveConfig(json);
           storage::setFlag("crash_sticky", false);
@@ -407,7 +416,8 @@ static bool joinSaved() {
   for (int i = 0; i < n; i++) seen.push_back({WiFi.SSID(i).c_str(), WiFi.RSSI(i)});
   WiFi.scanDelete();
   auto saved = storage::networks();
-  slog::event("wifi scan: %d networks in range, %u saved", n < 0 ? 0 : n, static_cast<unsigned>(saved.size()));
+  if (n < 0) slog::event("wifi scan failed (%d), retrying", n);  // the first one, right after start-up
+  else slog::event("wifi scan: %d networks in range, %u saved", n, static_cast<unsigned>(saved.size()));
   for (const auto& c : wifi::candidates(saved, seen)) {
     if (join(c.ssid, c.psk)) {
       wifi::joined(saved, c.ssid, nowMs());

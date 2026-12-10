@@ -18,8 +18,12 @@ struct Burst {
   bool setup;     // enter setup mode
 };
 
-/** At boot, with the counter read from NVS. */
-Burst onBoot(uint8_t stored);
+/**
+ * At boot, with the counter read from NVS. Only power-ons count (someone unplugging it);
+ * any other restart — crash, update, reset — ends the burst, so a crash loop never looks
+ * like a request for setup mode (found on the bench).
+ */
+Burst onBoot(uint8_t stored, bool powerOn);
 
 /** True once the counter should be reset to 0 for this boot. */
 inline bool burstOver(int64_t uptimeMs) { return uptimeMs >= BURST_CLEAR_MS; }

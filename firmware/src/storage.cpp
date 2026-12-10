@@ -94,10 +94,28 @@ std::string loadConfig() {
   return s.empty() ? readFile("/config.good") : s;
 }
 
+static uint32_t fnv1a(const std::string& s) {
+  uint32_t h = 2166136261u;
+  for (char c : s) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+  return h;
+}
+
+static std::string hex(uint32_t h) {
+  char buf[9];
+  snprintf(buf, sizeof buf, "%08x", static_cast<unsigned>(h));
+  return buf;
+}
+
+void markPendingBad() {
+  std::string s = readFile("/config.pending");
+  if (!s.empty()) setText("bad_cfg", hex(fnv1a(s)) + ":" + std::to_string(s.size()));
+}
+
+bool isBadConfig(const std::string& json) { return text("bad_cfg") == hex(fnv1a(json)) + ":" + std::to_string(json.size()); }
+
 /** Screen ids contain ':' and '/', so files are named by a hash of the id. */
 static std::string screenPath(const std::string& id, const char* ext) {
-  uint32_t h = 2166136261u;  // FNV-1a
-  for (char c : id) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+  uint32_t h = fnv1a(id);
   char buf[32];
   snprintf(buf, sizeof buf, "/screens/%08x.%s", static_cast<unsigned>(h), ext);
   return buf;

@@ -70,7 +70,7 @@ struct Crashes {
 };
 
 /**
- * At boot: `stored` counts boots that crashed before running 5 minutes. `crashed` says
+ * At boot: `stored` counts crashes in a row (reset after 5 minutes up). `crashed` says
  * whether the last run ended in a crash (panic or watchdog); anything else — power cut,
  * unplugging, reset button, a planned restart — starts the count over, so moving the
  * device around never looks like a crash loop. With a new configuration not yet proven

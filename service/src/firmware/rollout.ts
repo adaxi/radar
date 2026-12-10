@@ -84,7 +84,10 @@ export class FirmwareRollout {
     }
     if (!row.fw_target) return;
     if (sameVersion(d.fw, row.fw_target)) {
-      if (row.fw_state !== "installed") await this.update(d.deviceId, { fw_state: "installed", fw_progress: 100, fw_message: null });
+      // A rollback notice stays until the owner picks a version (bench: the next reconnect hid it).
+      if (row.fw_state !== "installed" && row.fw_state !== "rolled_back") {
+        await this.update(d.deviceId, { fw_state: "installed", fw_progress: 100, fw_message: null });
+      }
       return;
     }
     if (row.fw_state === "pending" || row.fw_state === "downloading") {

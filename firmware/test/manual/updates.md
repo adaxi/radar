@@ -58,7 +58,20 @@ commands (type them in the serial monitor).
   never happen (`verifyRollbackLater()`); creating the update task failed silently with
   ~11 KB internal RAM left (frames and ≥512-byte allocations moved to PSRAM: ~78 KB free
   now, arch §9); the rollback notice named the image's internal version ("1088015").
-- Still to do: rollback by choice, update window, other-key image, power pulled mid-download,
-  panic-at-boot image, §3 safe mode, and the panel's "Updating" screen.
+- §2 panic at boot: 0.1.8 installed while the crash flag was set → it panicked on its first
+  boot and the bootloader went straight back to 0.1.9 (`rolled back from firmware 0.1.8`).
+  This also covers "rollback by choice" (0.1.9 → 0.1.8 installed on request).
+- §3 safe mode (0.1.9): `crashcfg` + a brightness change → 3 crashes, `config reverted after
+  repeated crashes` in the service log; the service's re-send of that config is ignored
+  (`config ignored: it crashed the device before`), device online on the good config.
+  `crashall` → 6 crashes → safe mode, online, stays there (re-sent bad config ignored).
+  An update installs in safe mode. A settings change in safe mode → stored, restart, normal.
+- More bugs found and fixed: revert took 4 crashes and safe mode 7 when the device had run
+  5 minutes (counter now = crashes in a row); crash restarts counted as power cycles and put
+  the device in Wi-Fi setup mode; the service re-sends the config on every connect, so a
+  reverted config was applied again and the device crash-looped forever (it now remembers
+  the reverted config); the service hid the red rollback notice on the next reconnect.
+- Still to do: update window (non-urgent), other-key image, power pulled mid-download, and
+  the panel's "Updating" / "Safe mode" screens.
 
 _(fill in)_
