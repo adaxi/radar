@@ -113,3 +113,4 @@ sequenceDiagram
 - 2026-12-10 — Safe-mode config handling and reporting as built; SHA-256 via the Arduino Hash library (mbedTLS 4 made its SHA-256 header private); download via esp_http_client with the CA bundle.
 - 2026-12-10 — Security review: firmware downloads only from the service's own host, no redirects (`ota::downloadAllowed`, `test/test_ota`).
 - 2026-12-10 — Only panics and watchdog resets count as crashes (bench: quick resets reached safe mode).
+- 2026-12-10 — Bench: the Arduino core confirmed every new image at boot (its weak `verifyRollbackLater()` returns false), so a bad update could never roll back; `main.cpp` now overrides it. The update task's creation is checked (it failed silently with ~20 KB internal heap left) and the update fails with a reason instead.

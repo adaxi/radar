@@ -10,10 +10,16 @@
 #include "health.h"
 #include "net.h"
 #include "panel.h"
+#include "slog.h"
 #include "storage.h"
 #include "updater.h"
 
 App app;
+
+// The Arduino core marks a freshly installed firmware as good at boot unless this says
+// otherwise, which would defeat the rollback (008 R2): `updater::checkImage` decides,
+// once the service has answered or 10 minutes have passed. Found on the bench.
+extern "C" bool verifyRollbackLater() { return true; }
 
 int64_t nowMs() {
   timeval tv;
@@ -32,7 +38,13 @@ std::string hwId() {
 
 void setup() {
   Serial.begin(115200);
+  // Allocations of 512 bytes and up (screens, JSON, strings) go to the 8 MB PSRAM, keeping
+  // internal RAM for Wi-Fi, TLS (internal-only in this core) and task stacks. Found on the
+  // bench: with the 4 KB default, internal RAM ran down to ~1 KB once screens arrived.
+  heap_caps_malloc_extmem_enable(512);
+  slog::memory("at start");
   panel::begin();  // boot screen first (001 R1.3)
+  slog::memory("after panel");
   storage::begin();
   bool forceSetup = health::atBoot();
   updater::begin();
@@ -44,6 +56,7 @@ void setup() {
   Serial.printf("radar %s, hw %s, PSRAM %u bytes%s\n", FW_VERSION, hwId().c_str(), static_cast<unsigned>(ESP.getPsramSize()),
                 app.safeMode ? ", SAFE MODE" : "");
   net::start(forceSetup);
+  slog::memory("after net");
   panel::start();
   health::start();
 }

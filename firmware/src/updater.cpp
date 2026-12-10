@@ -147,7 +147,14 @@ static void install(void* arg) {
 
 static void startInstall(const std::string& id, const ota::Offer& o) {
   if (busy.exchange(true)) return;
-  xTaskCreatePinnedToCore(install, "ota", 8192, new Job{id, o}, 1, nullptr, 0);
+  slog::event("update %s: starting (free heap %u, largest block %u)", o.version.c_str(), static_cast<unsigned>(ESP.getFreeHeap()),
+              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+  Job* job = new Job{id, o};
+  if (xTaskCreatePinnedToCore(install, "ota", 8192, job, 1, nullptr, 0) != pdPASS) {
+    delete job;
+    busy = false;
+    fail(id, "not enough memory to start the update");
+  }
 }
 
 void offer(const std::string& cmdId, JsonVariantConst args) {
@@ -156,7 +163,7 @@ void offer(const std::string& cmdId, JsonVariantConst args) {
     net::send(protocol::ack(cmdId, false, "bad ota command"));
     return;
   }
-  slog::event("update %s offered%s, waiting for the update window", o.version.c_str(), o.urgent ? " (urgent)" : "");
+  slog::event("update %s offered%s", o.version.c_str(), o.urgent ? ", install now" : ", waiting for the update window");
   std::lock_guard<std::mutex> g(m);
   waiting = o;
   waitingId = cmdId;

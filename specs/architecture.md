@@ -202,6 +202,13 @@ Files (firmware images, asset originals) live on the mounted volume `/data` (007
 Storage: **NVS** (encrypted) for Wi-Fi list, token, service URL, counters; **LittleFS**
 for the last config and screens (005 R5.1).
 
+Internal RAM is the scarce resource (measured on the board, 2026-12-10): of ~300 KB the
+HUB75 DMA buffers take ~150 KB, Wi-Fi and the tasks ~60 KB, and TLS needs ~40 KB of what
+is left (this core's mbedTLS allocates internal only). So: frame buffers live in PSRAM,
+allocations of 512 bytes and up go to PSRAM (`heap_caps_malloc_extmem_enable(512)`), and
+the serial log prints internal free / minimum / largest block every minute. Budget:
+**≥ 60 KB internal free while online**.
+
 Flash layout (assumes 16 MB flash + PSRAM, see §11): `nvs` · `otadata` · `app0` 3 MB ·
 `app1` 3 MB · `littlefs` ~9 MB.
 
@@ -238,3 +245,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-09 — From 007/T2–T4: D2 uses an escape-by-default `html` template instead of @kitajs/html; protocol gains `hello.ok` / `auth.invalid` and one binary frame per `screen.put`; fake device lives in `service/`.
 - 2026-12-09 — Approved.
 - 2026-12-10 — Security review: one proxy hop trusted, bounded limiter, localhost port binding, pairing cap, device token pinned to the service host; NVS token limit noted.
+- 2026-12-10 — §9: internal RAM budget, from the board (11 KB left before; ~78 KB after moving frames and ≥512-byte allocations to PSRAM).

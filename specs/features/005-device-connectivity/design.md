@@ -108,6 +108,9 @@ seconds since boot:
 - **Event lines** — things that aren't state: config/playlist/screen received, commands,
   join attempts and their result, socket connect failures, update failures with the reason.
 
+- **Memory lines** — internal heap free, minimum and largest block, and PSRAM free, at
+  boot stages and every minute (arch §9 budget; the soak test watches them).
+
 Secrets never go in (R7.3). The setup password is added to the setup line only when built
 with `RADAR_LOG_SETUP_PASSWORD`, which only `lolin_s3_test` sets (R7.4, NFR3).
 

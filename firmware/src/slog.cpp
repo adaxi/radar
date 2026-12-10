@@ -88,6 +88,14 @@ static diag::Snapshot take() {
   return s;
 }
 
+void memory(const char* what) {
+  event("memory %s: internal %u free (min %u, largest %u), psram %u free", what,
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+        static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+        static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+}
+
 void poll() {
   diag::Snapshot now = take();
   for (const auto& l : diag::changes(last, now, SHOW_PASSWORD)) line(l.c_str());

@@ -47,7 +47,7 @@ static void task(void*) {
   pinMode(pins::BOOT_BUTTON, INPUT_PULLUP);
   triggers::Hold hold;
   bool burstCleared = false, stable = false;
-  int64_t nextSecond = 0, nextLog = 0;
+  int64_t nextSecond = 0, nextLog = 0, nextMemory = 10000;
   esp_task_wdt_add(nullptr);
   for (;;) {
     esp_task_wdt_reset();
@@ -77,6 +77,10 @@ static void task(void*) {
       stable = true;
     }
 
+    if (t >= nextMemory) {
+      nextMemory = t + 60000;
+      slog::memory("now");
+    }
     if (t >= nextSecond) {
       nextSecond = t + 1000;
       updater::checkImage(net::serviceAnswered(), t);  // 008 R2.2, R2.3
