@@ -13,7 +13,7 @@ import { COMMANDS, type CommandName, type Commands } from "../status/commands.js
 import type { DeviceHealth, LogLevel } from "../status/health.js";
 import { blockedReason } from "../screens/gating.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
-import { fieldErrors, parseForm, renderForm, toJsonSchema, type FormBody, type Suggestions } from "../settings/form.js";
+import { fieldErrors, fieldLabel, parseForm, renderForm, toJsonSchema, type FormBody, type Suggestions } from "../settings/form.js";
 import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
 import { diffConfig } from "../settings/diff.js";
 import type { SettingsService } from "../settings/service.js";
@@ -198,6 +198,23 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   const card = (d: DeviceRow): views.DeviceCard => ({ ...d, online: deps.gateway.isOnline(d.id) });
   const cards = async (): Promise<views.DeviceCard[]> => (await deps.devices.list()).map(card);
+  const isAdmin = (req: FastifyRequest) => req.session?.scope === "admin";
+  /** The device's own time zone, for times on its pages (007 design "Look and feel"). */
+  const timeZoneOf = async (id: string): Promise<string> => {
+    const tz = (await deps.settings.current(id)).doc.general?.timezone;
+    return typeof tz === "string" ? tz : "Europe/Brussels";
+  };
+  /** "crypto:0" → "Crypto prices", "flight:4ca7b1" → "Planes overhead · 4ca7b1". */
+  const SCREEN_TYPE_OF: Record<string, string> = { flight: "flights", "followed-event": "followed" };
+  const screenName = (id: string): string => {
+    const colon = id.indexOf(":");
+    const prefix = colon < 0 ? id : id.slice(0, colon);
+    const rest = colon < 0 ? "" : id.slice(colon + 1);
+    const title = deps.registry.get(SCREEN_TYPE_OF[prefix] ?? prefix)?.title;
+    if (!title) return id;
+    if (/^\d+$/.test(rest)) return Number(rest) === 0 ? title : `${title} · ${Number(rest) + 1}`; // crypto pages
+    return rest ? `${title} · ${rest.replace(/:/g, " · ")}` : title;
+  };
 
   app.get("/", async (req, reply) => {
     const scope = req.session?.scope;
@@ -236,10 +253,11 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     return send(
       reply,
       views.devicePage(card(req.device!), now(), {
-        admin: req.session?.scope === "admin",
+        admin: isAdmin(req),
         status,
         commands,
         screenIds: deps.pusher.screenIds(id),
+        screenName,
         releases,
         notice: (req.query as { fw?: string }).fw,
       }),
@@ -299,17 +317,17 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         args.screen = screen;
       }
       await deps.commands.send(id, name, args, req.session!.displayName);
-      if (req.headers["hx-request"]) return send(reply, views.commandList(id, await deps.commands.list(id), now()));
+      if (req.headers["hx-request"]) return send(reply, views.commandList(id, await deps.commands.list(id), now(), screenName));
       return reply.redirect(`/d/${id}#actions`, 303);
     },
   );
 
   app.get<{ Params: { id: string } }>("/d/:id/partials/commands", { preHandler: requireDevice }, async (req, reply) =>
-    send(reply, views.commandList(req.device!.id, await deps.commands.list(req.device!.id), now())),
+    send(reply, views.commandList(req.device!.id, await deps.commands.list(req.device!.id), now(), screenName)),
   );
 
   app.get<{ Params: { id: string } }>("/d/:id/setup-mode", { preHandler: requireDevice }, async (req, reply) =>
-    send(reply, views.setupModePage(req.device!)),
+    send(reply, views.setupModePage(req.device!, isAdmin(req))),
   );
 
   // ---- Logs (007 R5.2) ------------------------------------------------------------------
@@ -319,7 +337,8 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     { preHandler: requireDevice },
     async (req, reply) => {
       const level = ["e", "w", "i", "d"].includes(req.query.level ?? "") ? (req.query.level as LogLevel) : undefined;
-      return send(reply, views.logsPage(req.device!, await deps.health.logs(req.device!.id, level), level));
+      const logs = await deps.health.logs(req.device!.id, level);
+      return send(reply, views.logsPage(req.device!, logs, level, await timeZoneOf(req.device!.id), isAdmin(req)));
     },
   );
 
@@ -354,7 +373,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const notFound = (req.query.notfound ?? "").split(",").filter((f) => /^[A-Z0-9]{3,9}$/.test(f));
       return send(
         reply,
-        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, await suggest(), lockedFor(req.device!)), version, { saved, notFound }),
+        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, await suggest(), lockedFor(req.device!)), version, { saved, notFound }, isAdmin(req)),
       );
     },
   );
@@ -381,7 +400,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!parsed.success || Object.keys(errors).length) {
         // Nothing is saved; the form comes back with field-level messages (007 R4.3).
         const form = renderForm(formSchema, submitted, errors, await suggest(), locked);
-        return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }), 400);
+        return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }, isAdmin(req)), 400);
       }
       const author = req.session!.displayName;
       const result = await deps.settings.save(device.id, parsed.data as ConfigDoc, author, baseVersion);
@@ -391,8 +410,9 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         const form = renderForm(formSchema, submitted, {}, await suggest(), locked);
         const base = await deps.settings.version(device.id, baseVersion);
         const latest = (await deps.settings.history(device.id))[0];
-        const conflict = { by: latest?.author ?? "Someone", changes: diffConfig(base, result.conflict.doc) };
-        return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict }), 409);
+        const changes = diffConfig(base, result.conflict.doc).map((c) => ({ ...c, label: fieldLabel(formSchema, c.path) }));
+        const conflict = { by: latest?.author ?? "Someone", changes };
+        return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict }, isAdmin(req)), 409);
       }
       // Saved either way; flights that can't be found yet only get a warning (006 R1.4).
       const followed = ((parsed.data as ConfigDoc).screens.followed?.settings as { flights?: { flight_no: string }[] } | undefined)?.flights ?? [];
@@ -415,10 +435,14 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
           author: v.author,
           createdAt: v.createdAt,
           current: i === 0,
-          changes: diffConfig(versions[i + 1]?.doc ?? (await deps.settings.version(req.device!.id, 0)), v.doc),
+          changes: diffConfig(versions[i + 1]?.doc ?? (await deps.settings.version(req.device!.id, 0)), v.doc).map((c) => ({
+            ...c,
+            label: fieldLabel(formSchema, c.path),
+          })),
         })),
       );
-      return send(reply, views.historyPage(req.device!, entries, Number(req.query.restored) || undefined));
+      const restored = Number(req.query.restored) || undefined;
+      return send(reply, views.historyPage(req.device!, entries, restored, await timeZoneOf(req.device!.id), isAdmin(req)));
     },
   );
 
@@ -480,10 +504,17 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   // ---- Firmware releases (008 R1.1) -------------------------------------------------
 
+  /** Version → names of the devices that run it, marked on the releases list. */
+  const runningOn = async (): Promise<Record<string, string[]>> => {
+    const out: Record<string, string[]> = {};
+    for (const d of await deps.devices.list()) if (d.fw_current) (out[d.fw_current] ??= []).push(d.name);
+    return out;
+  };
+
   app.get<{ Querystring: { uploaded?: string } }>("/firmware", { preHandler: requireAdmin }, async (req, reply) =>
     send(
       reply,
-      views.firmwarePage(await deps.firmware.list(), { uploaded: req.query.uploaded, keyError: deps.firmware.keyError }),
+      views.firmwarePage(await deps.firmware.list(), { uploaded: req.query.uploaded, keyError: deps.firmware.keyError }, await runningOn()),
     ),
   );
 
@@ -509,7 +540,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       tooLarge = true;
     }
     const render = async (error: string, code: number) =>
-      send(reply, views.firmwarePage(await deps.firmware.list(), { error, keyError: deps.firmware.keyError }), code);
+      send(reply, views.firmwarePage(await deps.firmware.list(), { error, keyError: deps.firmware.keyError }, await runningOn()), code);
     if (tooLarge) return render("The image is larger than an app slot (3 MB).", 413);
     const result = await deps.firmware.upload({
       version: fields.version ?? "",

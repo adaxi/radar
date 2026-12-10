@@ -4,10 +4,29 @@ import type { AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../st
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, type SafeHtml } from "./html.js";
 
+/** The "Wave" mark, drawn with the palette's colours (007 design "Look and feel"). */
+const MARK = html`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16A8 8 0 0 1 19 16Z" style="fill:var(--primary)"/><path d="M13 16A8 8 0 0 0 29 16Z" style="fill:var(--spark)"/></svg>`;
+
+type Section = "devices" | "logos" | "firmware";
+const NAV: [Section, string, string][] = [
+  ["devices", "/", "Devices"],
+  ["logos", "/assets", "Logos"],
+  ["firmware", "/firmware", "Firmware"],
+];
+
 export function layout(
   title: string,
   body: SafeHtml,
-  opts: { signedIn?: boolean; head?: SafeHtml; /** No site header: pages that stand alone, like the emulator. */ bare?: boolean } = {},
+  opts: {
+    signedIn?: boolean;
+    /** Signed in as the admin: the header shows the admin sections. */
+    admin?: boolean;
+    /** Highlighted in the navigation. */
+    section?: Section;
+    head?: SafeHtml;
+    /** No site header. */
+    bare?: boolean;
+  } = {},
 ): SafeHtml {
   return html`<!doctype html>
 <html lang="en">
@@ -15,6 +34,7 @@ export function layout(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · radar</title>
+<link rel="icon" href="${assetUrl("mark.svg")}" type="image/svg+xml">
 <link rel="stylesheet" href="${assetUrl("app.css")}">
 <script src="${assetUrl("htmx.min.js")}" defer></script>
 ${opts.head ?? ""}
@@ -24,7 +44,14 @@ ${
   opts.bare
     ? ""
     : html`<header class="top">
-  <a class="brand" href="/">radar</a>
+  <a class="brand" href="/">${MARK}<span>radar</span></a>
+  ${
+    opts.signedIn && opts.admin
+      ? html`<nav class="nav" aria-label="Sections">${NAV.map(
+          ([id, href, label]) => html`<a href="${href}"${opts.section === id ? html` aria-current="page"` : ""}>${label}</a>`,
+        )}<a href="/emulator" target="_blank" rel="noopener">Emulator ↗</a></nav>`
+      : ""
+  }
   ${opts.signedIn ? html`<form method="post" action="/signout"><button class="link">Sign out</button></form>` : ""}
 </header>`
 }
@@ -80,10 +107,12 @@ export function deviceCards(devices: DeviceCard[], now: number, alertMs: number)
       : late
         ? `offline for ${d.last_seen ? duration(now - d.last_seen.getTime()) : "ever"}`
         : `offline · seen ${ago(d.last_seen, now)}`;
+    // Long offline (007 R5.4): red dot and red text; a plain offline device stays calm.
     return html`<a class="card device${late ? " alert" : ""}" href="/d/${d.id}">
   <span class="dot ${d.online ? "on" : late ? "bad" : "off"}" title="${d.online ? "online" : "offline"}"></span>
   <span class="name">${d.name}</span>
-  <span class="meta">${state} · fw ${d.fw_current ?? "?"}</span>
+  <span class="meta">${state} · firmware ${d.fw_current ?? "?"}</span>
+  <span class="chev" aria-hidden="true">›</span>
 </a>`;
   })}`;
 }
@@ -92,11 +121,10 @@ export function dashboardPage(devices: DeviceCard[], now: number, alertMs: numbe
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
-<p class="muted"><a href="/emulator" target="_blank" rel="noopener">Open emulator ↗</a> · <a href="/assets">Logos</a> · <a href="/firmware">Firmware</a></p>
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now, alertMs)}
 </section>`,
-    { signedIn: true },
+    { signedIn: true, admin: true, section: "devices" },
   );
 }
 
@@ -107,12 +135,12 @@ export function addDevicePage(opts: { error?: string; code?: string; name?: stri
 <form method="post" action="/devices/add" class="card stack">
   ${opts.error ? html`<p class="error" role="alert">${opts.error}</p>` : ""}
   <label>Pairing code <input name="code" required autocomplete="off" autocapitalize="characters"
-    inputmode="text" maxlength="12" value="${opts.code ?? ""}" placeholder="e.g. K7MQ3X">
+    inputmode="text" maxlength="12" value="${opts.code ?? ""}" placeholder="K7MQ3X">
     <small>Shown on the panel of a device that isn't linked yet.</small></label>
-  <label>Name <input name="name" required maxlength="64" value="${opts.name ?? ""}" placeholder="e.g. Living room"></label>
+  <label>Name <input name="name" required maxlength="64" value="${opts.name ?? ""}" placeholder="Living room"></label>
   <button>Link device</button>
 </form>`,
-    { signedIn: true },
+    { signedIn: true, admin: true, section: "devices" },
   );
 }
 
@@ -124,6 +152,8 @@ export type DevicePageData = {
   status: { status: DeviceStatus; updatedAt: Date } | undefined;
   commands: CommandRow[];
   screenIds: string[];
+  /** "crypto:0" → "Crypto prices": screen names people read. */
+  screenName: (id: string) => string;
 };
 
 const COMMAND_LABELS: Record<string, string> = {
@@ -138,7 +168,7 @@ function mib(bytes: number | undefined): string {
 }
 
 /** Recent commands and their state (007 R6.3); polls itself while any is still pending. */
-export function commandList(deviceId: string, commands: CommandRow[], now: number): SafeHtml {
+export function commandList(deviceId: string, commands: CommandRow[], now: number, screenName: (id: string) => string = (id) => id): SafeHtml {
   const pending = commands.some((c) => c.state === "queued" || c.state === "sent");
   const poll = pending ? html` hx-get="/d/${deviceId}/partials/commands" hx-trigger="every 2s" hx-swap="outerHTML"` : "";
   return html`<ul id="commands" class="commands"${poll}>${
@@ -146,7 +176,7 @@ export function commandList(deviceId: string, commands: CommandRow[], now: numbe
       ? html`<li class="muted">No commands sent yet.</li>`
       : commands.map((c) => {
           const args = typeof c.args === "string" ? (JSON.parse(c.args) as Record<string, unknown>) : (c.args as Record<string, unknown>);
-          const what = c.name === "show_screen" ? `${COMMAND_LABELS[c.name]}: ${String(args.screen ?? "")}` : (COMMAND_LABELS[c.name] ?? c.name);
+          const what = c.name === "show_screen" ? `${COMMAND_LABELS[c.name]}: ${screenName(String(args.screen ?? ""))}` : (COMMAND_LABELS[c.name] ?? c.name);
           return html`<li><span class="state ${c.state}">${c.state}</span> ${what} <span class="muted">· ${c.created_by} · ${ago(c.created_at, now)}${c.result ? ` · ${c.result}` : ""}</span></li>`;
         })
   }</ul>`;
@@ -160,8 +190,7 @@ export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): Sa
   const st = opts.status?.status;
   return layout(
     d.name,
-    html`${opts.admin ? html`<p><a href="/">← Devices</a></p>` : ""}
-<div class="row"><h1>${d.name}</h1><a class="button" href="/d/${d.id}/settings">Settings</a></div>
+    html`<div class="row"><h1>${d.name}</h1><a class="button secondary" href="/d/${d.id}/settings">Settings</a></div>
 
 <section class="card stack">
   <div class="row"><h2>On the panel now</h2>
@@ -176,16 +205,27 @@ export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): Sa
   <dt>Firmware</dt><dd>${d.fw_current ?? "?"}</dd>
   ${
     st
-      ? html`<dt>Wi-Fi</dt><dd>${st.ssid ?? "?"}${st.rssi !== undefined ? ` (${st.rssi} dBm)` : ""}</dd>
+      ? html`<dt>Wi-Fi</dt><dd>${st.ssid ?? "?"}${st.rssi !== undefined ? ` (${signal(st.rssi)})` : ""}</dd>
+  <dt>Showing</dt><dd>${st.screen ? opts.screenName(st.screen) : "status screen"}</dd>`
+      : html`<dt>Health</dt><dd class="muted">No status report yet.</dd>`
+  }
+</dl>
+
+<details class="card">
+  <summary>Technical details</summary>
+  <dl class="facts">
+  ${
+    st
+      ? html`<dt>Signal</dt><dd>${st.rssi !== undefined ? `${st.rssi} dBm` : "?"}</dd>
   <dt>Uptime</dt><dd>${duration(st.uptime_s * 1000)}</dd>
   <dt>Free memory</dt><dd>${mib(st.heap_free)} RAM · ${mib(st.psram_free)} PSRAM</dd>
   <dt>Last restart</dt><dd>${st.reset_reason ?? "?"}</dd>
-  <dt>Showing</dt><dd>${st.screen ?? "status screen"}</dd>
   <dt>Reported</dt><dd>${ago(opts.status!.updatedAt, now)}</dd>`
-      : html`<dt>Health</dt><dd class="muted">No status report yet.</dd>`
+      : ""
   }
   <dt>Hardware id</dt><dd><code>${d.hw_id}</code></dd>
-</dl>
+  </dl>
+</details>
 
 <section class="card stack" id="actions">
   <h2>Actions</h2>
@@ -200,16 +240,16 @@ export function devicePage(d: DeviceCard, now: number, opts: DevicePageData): Sa
     opts.screenIds.length
       ? html`<form method="post" action="/d/${d.id}/commands" hx-post="/d/${d.id}/commands" hx-target="#commands" hx-swap="outerHTML" class="row">
     <input type="hidden" name="name" value="show_screen">
-    <select name="screen" aria-label="Screen to show">${opts.screenIds.map((id) => html`<option>${id}</option>`)}</select>
+    <select name="screen" aria-label="Screen to show">${opts.screenIds.map((id) => html`<option value="${id}">${opts.screenName(id)}</option>`)}</select>
     <button class="secondary">Show now</button></form>`
       : ""
   }
-  ${commandList(d.id, opts.commands, now)}
+  ${commandList(d.id, opts.commands, now, opts.screenName)}
 </section>
 
 ${firmwareSection(d, opts.releases, opts.notice)}
 
-<p><a href="/d/${d.id}/logs">Device logs</a> · <a href="/d/${d.id}/history">Settings history</a></p>
+<p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">Settings history</a></p>
 ${
   opts.admin
     ? html`<section class="card stack">
@@ -219,20 +259,25 @@ ${
       ? "A device secret exists. Making a new one signs out everyone who used the old one."
       : "Create a secret to give to the people who live with this device. It lets them change its settings."
   }</p>
-  <form method="post" action="/d/${d.id}/secret"><button>${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
+  <form method="post" action="/d/${d.id}/secret"><button class="secondary">${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
 </section>
-<section class="card stack">
-  <h2>Unlink</h2>
+<section class="card stack danger-zone">
+  <h2>Unlink device</h2>
   <p class="muted">Signs the panel out of the service: it shows a pairing code until you add it again. Its settings and history are kept.</p>
   <form method="post" action="/d/${d.id}/unlink" class="stack">
-    <label><input type="checkbox" name="confirm" required> I want to unlink ${d.name}</label>
-    <button class="secondary">Unlink device</button>
+    <label class="check"><input type="checkbox" name="confirm" required> I want to unlink ${d.name}</label>
+    <button class="danger">Unlink device</button>
   </form>
 </section>`
     : ""
 }`,
-    { signedIn: true },
+    { signedIn: true, admin: opts.admin, section: "devices" },
   );
+}
+
+/** Signal strength in words, with the number in the technical details. */
+function signal(rssi: number): string {
+  return rssi >= -60 ? "strong signal" : rssi >= -70 ? "good signal" : rssi >= -80 ? "weak signal" : "very weak signal";
 }
 
 const FW_STATE: Record<string, string> = {
@@ -247,11 +292,9 @@ const FW_STATE: Record<string, string> = {
 /** Current firmware, the update in progress, and picking a version (008 R1.2, R1.5, R1.6, R2.3). */
 function firmwareSection(d: DeviceCard, releases: FirmwareRow[], notice?: string): SafeHtml {
   const state = d.fw_state;
-  const line = d.fw_target && state
+  const line = d.fw_target && state && state !== "installed"
     ? html`<p class="${state === "failed" || state === "rolled_back" ? "banner warn" : "muted"}" role="status">${
-        state === "installed"
-          ? `Running ${d.fw_target}.`
-          : `Update to ${d.fw_target}: ${FW_STATE[state] ?? state}${state === "downloading" && d.fw_progress !== null ? ` ${d.fw_progress}%` : ""}.`
+        `Update to ${d.fw_target}: ${FW_STATE[state] ?? state}${state === "downloading" && d.fw_progress !== null ? ` ${d.fw_progress}%` : ""}.`
       }${d.fw_message ? ` ${d.fw_message}` : ""}</p>`
     : "";
   const busy = state === "pending" || state === "downloading" || state === "restarting";
@@ -266,8 +309,8 @@ function firmwareSection(d: DeviceCard, releases: FirmwareRow[], notice?: string
     <label>Version <select name="version">${releases.map(
       (r) => html`<option value="${r.version}"${r.version === d.fw_target ? html` selected` : ""}>${r.version}${r.notes ? ` — ${r.notes.slice(0, 40)}` : ""}</option>`,
     )}</select></label>
-    <label class="check"><input type="checkbox" name="urgent" value="true"> Install now (otherwise during the night window from the settings)</label>
-    <button>Update</button>
+    <label class="check"><input type="checkbox" name="urgent" value="true"> Install now (otherwise in the update window from the settings)</label>
+    <button class="secondary">Update</button>
   </form>`
       : html`<p class="muted">No firmware uploaded yet.</p>`
   }
@@ -275,7 +318,7 @@ function firmwareSection(d: DeviceCard, releases: FirmwareRow[], notice?: string
 }
 
 /** Confirmation before cutting the device off its network (007 R6.2). */
-export function setupModePage(d: DeviceRow): SafeHtml {
+export function setupModePage(d: DeviceRow, admin: boolean): SafeHtml {
   return layout(
     "Wi-Fi setup mode",
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
@@ -283,34 +326,45 @@ export function setupModePage(d: DeviceRow): SafeHtml {
 <div class="card stack">
   <p><strong>${d.name} will go offline</strong> and open its own Wi-Fi network for setup. It stays offline until someone next to it scans the code on the panel with a phone and picks a network.</p>
   <p class="muted">If nobody does, it goes back to its saved networks after 10 minutes.</p>
-  <form method="post" action="/d/${d.id}/commands"><input type="hidden" name="name" value="setup_mode"><button>Put it in setup mode</button></form>
+  <form method="post" action="/d/${d.id}/commands" class="controls"><input type="hidden" name="name" value="setup_mode"><button>Put it in setup mode</button><a class="button secondary" href="/d/${d.id}">Cancel</a></form>
 </div>`,
-    { signedIn: true },
+    { signedIn: true, admin, section: "devices" },
   );
 }
 
-export function logsPage(d: DeviceRow, logs: LogRow[], level: string | undefined): SafeHtml {
+/** "12-10 20:44:38" in the device's time zone (007 design "Look and feel"). */
+export function localTime(t: Date, timeZone: string, withSeconds = true): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    ...(withSeconds ? { second: "2-digit" } : {}), hourCycle: "h23",
+  }).formatToParts(t);
+  const v = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${v("year")}-${v("month")}-${v("day")} ${v("hour")}:${v("minute")}${withSeconds ? `:${v("second")}` : ""}`;
+}
+
+export function logsPage(d: DeviceRow, logs: LogRow[], level: string | undefined, timeZone: string, admin: boolean): SafeHtml {
   const levels: [string, string][] = [["", "All"], ["d", "Debug+"], ["i", "Info+"], ["w", "Warnings+"], ["e", "Errors"]];
   return layout(
     `${d.name} logs`,
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
 <h1>Device logs</h1>
-<nav class="controls" aria-label="Level">${levels.map(
-      ([v, label]) => html`<a class="button ${(level ?? "") === v ? "" : "secondary"}" href="/d/${d.id}/logs${v ? `?level=${v}` : ""}">${label}</a>`,
+<nav class="seg" aria-label="Level">${levels.map(
+      ([v, label]) => html`<a href="/d/${d.id}/logs${v ? `?level=${v}` : ""}"${(level ?? "") === v ? html` aria-current="true"` : ""}>${label}</a>`,
     )}</nav>
 ${
   logs.length === 0
     ? html`<p class="muted">No log messages.</p>`
     : html`<ol class="logs card">${logs.map(
-        (l) => html`<li class="lvl-${l.level}"><time datetime="${l.t.toISOString()}">${l.t.toISOString().slice(5, 19).replace("T", " ")}</time> <b>${l.level.toUpperCase()}</b> ${l.msg}</li>`,
+        (l) => html`<li class="lvl-${l.level}"><time datetime="${l.t.toISOString()}">${localTime(l.t, timeZone)}</time> <b>${l.level.toUpperCase()}</b> ${l.msg}</li>`,
       )}</ol>`
 }
-<p class="muted">Kept for 7 days. Times are UTC.</p>`,
-    { signedIn: true },
+<p class="muted">Kept for 7 days. Times are in the device's time zone (${timeZone}).</p>`,
+    { signedIn: true, admin, section: "devices" },
   );
 }
 
 export function secretPage(d: DeviceRow, secret: string, publicUrl: string): SafeHtml {
+  // Admin only (007 R2.2).
   return layout(
     "Device secret",
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
@@ -320,7 +374,7 @@ export function secretPage(d: DeviceRow, secret: string, publicUrl: string): Saf
   <p class="secret"><code>${secret}</code></p>
   <p class="muted">They sign in at <a href="${publicUrl}/signin">${publicUrl}/signin</a> with this secret and their name.</p>
 </div>`,
-    { signedIn: true },
+    { signedIn: true, admin: true, section: "devices" },
   );
 }
 
@@ -334,6 +388,7 @@ export function settingsPage(
     conflict?: { by: string; changes: Change[] };
     notFound?: string[];
   },
+  admin = false,
 ): SafeHtml {
   const notFound = state.notFound?.length
     ? html`<p class="banner warn" role="status">Not found yet: <strong>${state.notFound.join(", ")}</strong>. It's saved — flight data often appears only close to departure, so radar keeps looking.</p>`
@@ -350,8 +405,9 @@ export function settingsPage(
   return layout(
     `${d.name} settings`,
     html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
-<div class="row"><h1>Settings</h1><a href="/d/${d.id}/history">History</a></div>
+<div class="row"><h1>Settings</h1><a class="button secondary" href="/d/${d.id}/history">History</a></div>
 ${banner}${notFound}
+${sectionMenu(form)}
 <form method="post" action="/d/${d.id}/settings" class="stack settings" novalidate>
   <input type="hidden" name="base_version" value="${version}">
   ${form}
@@ -363,8 +419,18 @@ ${banner}${notFound}
 <script src="${assetUrl("leaflet.js")}" defer></script>
 <script type="module" src="/static/web/web-client/map.js"></script>
 <script type="module" src="/static/web/web-client/lists.js"></script>`,
+      admin,
+      section: "devices",
     },
   );
+}
+
+/** Jump links to the form's sections, so the long settings page is easy to move around. */
+function sectionMenu(form: SafeHtml): SafeHtml {
+  const unescape = (t: string) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const sections = [...form.value.matchAll(/<section class="card stack" id="(f-[\w-]+)"><h2>([^<]+)<\/h2>/g)];
+  if (sections.length < 2) return html``;
+  return html`<nav class="sections" aria-label="Settings sections">${sections.map(([, id, title]) => html`<a href="#${id!}">${unescape(title!)}</a>`)}</nav>`;
 }
 
 function bytes(n: number): string {
@@ -374,11 +440,15 @@ function bytes(n: number): string {
 export function firmwarePage(
   releases: FirmwareRow[],
   state: { error?: string | undefined; uploaded?: string | undefined; keyError?: string | undefined },
+  /** Version → names of the devices running it. */
+  running: Record<string, string[]> = {},
 ): SafeHtml {
   const list = releases.length
     ? html`${releases.map(
-        (r) => html`<div class="card stack">
-  <div class="row"><strong>${r.version}</strong><span class="muted">${bytes(r.size)} · ${r.uploaded_by}</span></div>
+        (r) => html`<div class="card stack release${running[r.version]?.length ? " current" : ""}">
+  <div class="row"><strong>${r.version}</strong>${
+    running[r.version]?.length ? html`<span class="tag">Running on ${running[r.version]!.join(", ")}</span>` : ""
+  }<span class="muted">${bytes(r.size)} · ${r.uploaded_by}</span></div>
   ${r.notes ? html`<p>${r.notes}</p>` : ""}
   <small><code>sha256 ${r.sha256.slice(0, 16)}…</code></small>
 </div>`,
@@ -386,14 +456,13 @@ export function firmwarePage(
     : html`<p class="muted">No firmware uploaded yet.</p>`;
   return layout(
     "Firmware",
-    html`<p><a href="/">← Devices</a></p>
-<h1>Firmware</h1>
+    html`<h1>Firmware</h1>
 ${state.uploaded ? html`<p class="banner ok" role="status">Uploaded ${state.uploaded}.</p>` : ""}
 ${state.keyError ? html`<p class="banner warn" role="alert">${state.keyError}</p>` : ""}
 <form method="post" action="/firmware" enctype="multipart/form-data" class="card stack">
   <h2>Upload a release</h2>
   ${state.error ? html`<p class="error" role="alert">${state.error}</p>` : ""}
-  <label>Version <input name="version" required placeholder="e.g. 0.2.0" autocomplete="off"></label>
+  <label>Version <input name="version" required placeholder="0.2.0" autocomplete="off"></label>
   <label>Firmware image (.bin) <input name="image" type="file" accept=".bin" required></label>
   <label>Signature (.sig) <input name="signature_file" type="file" accept=".sig"></label>
   <label>…or paste the signature <input name="signature" autocomplete="off" placeholder="base64 from the .sig file"></label>
@@ -403,7 +472,7 @@ ${state.keyError ? html`<p class="banner warn" role="alert">${state.keyError}</p
 </form>
 <h2>Releases</h2>
 <div class="stack">${list}</div>`,
-    { signedIn: true },
+    { signedIn: true, admin: true, section: "firmware" },
   );
 }
 
@@ -415,11 +484,11 @@ export function emulatorPage(): SafeHtml {
 <div id="emulator" class="emulator" data-font="${assetUrl("font-5x7.json")}" data-fw="emulator-${SERVICE_VERSION}">
   <div class="panel-wrap"><canvas id="panel" width="768" height="384" aria-label="Virtual LED panel"></canvas></div>
   <div class="controls">
-    <button id="b-next" type="button">Next screen</button>
-    <button id="b-pause" type="button">Pause</button>
-    <button id="b-offline" type="button">Go offline</button>
-    <button id="b-speed" type="button">Speed ×10</button>
-    <button id="b-boot" type="button" title="Press and hold, like the board's BOOT button">Hold BOOT</button>
+    <button class="secondary" id="b-next" type="button">Next screen</button>
+    <button class="secondary" id="b-pause" type="button">Pause</button>
+    <button class="secondary" id="b-offline" type="button">Go offline</button>
+    <button class="secondary" id="b-speed" type="button">Speed ×10</button>
+    <button id="b-boot" class="secondary" type="button" title="Press and hold, like the board's BOOT button">Hold BOOT</button>
     <button id="b-forget" type="button" class="secondary">Forget pairing</button>
   </div>
   <dl class="card facts">
@@ -436,21 +505,21 @@ export function emulatorPage(): SafeHtml {
 </div>
 <script type="importmap">{"imports":{"uqr":"${assetUrl("uqr.mjs")}"}}</script>
 <script type="module" src="/static/web/emulator/main.js"></script>`,
-    { signedIn: true, bare: true }, // opens in its own tab (009)
+    { signedIn: true, bare: true }, // stands alone in its own tab (009 design, owner request)
   );
 }
 
-export function changeList(changes: Change[]): SafeHtml {
+export function changeList(changes: (Change & { label?: string })[]): SafeHtml {
   if (changes.length === 0) return html`<p class="muted">No changes.</p>`;
   return html`<ul class="changes">${changes.map(
-    (c) => html`<li><code>${c.path}</code>: <del>${c.before}</del> → <ins>${c.after}</ins></li>`,
+    (c) => html`<li><span class="what" title="${c.path}">${c.label ?? c.path}</span>: <del>${c.before}</del> → <ins>${c.after}</ins></li>`,
   )}</ul>`;
 }
 
-export type HistoryEntry = { version: number; author: string; createdAt: Date; changes: Change[]; current: boolean };
+export type HistoryEntry = { version: number; author: string; createdAt: Date; changes: (Change & { label?: string })[]; current: boolean };
 
 /** Who changed what, when; any older version can be restored (007 R4.6). */
-export function historyPage(d: DeviceRow, entries: HistoryEntry[], restored?: number): SafeHtml {
+export function historyPage(d: DeviceRow, entries: HistoryEntry[], restored: number | undefined, timeZone: string, admin: boolean): SafeHtml {
   return layout(
     `${d.name} history`,
     html`<p><a href="/d/${d.id}/settings">← Settings</a></p>
@@ -462,7 +531,7 @@ ${
     : entries.map(
         (e) => html`<section class="card stack">
   <div class="row"><strong>Version ${e.version}${e.current ? " (current)" : ""}</strong>
-    <span class="muted">${e.author} · <time datetime="${e.createdAt.toISOString()}">${e.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC</time></span></div>
+    <span class="muted">${e.author} · <time datetime="${e.createdAt.toISOString()}">${localTime(e.createdAt, timeZone, false)}</time></span></div>
   ${changeList(e.changes)}
   ${
     e.current
@@ -472,7 +541,7 @@ ${
 </section>`,
       )
 }`,
-    { signedIn: true },
+    { signedIn: true, admin, section: "devices" },
   );
 }
 
@@ -482,8 +551,7 @@ const KIND_LABELS: Record<string, string> = { airline_logo: "Airline logo", coin
 export function assetsPage(assets: AssetRow[], state: { uploaded?: string | undefined; error?: string }): SafeHtml {
   return layout(
     "Logos",
-    html`<p><a href="/">← Devices</a></p>
-<h1>Logos and icons</h1>
+    html`<h1>Logos and icons</h1>
 ${state.uploaded ? html`<p class="banner ok" role="status">Uploaded ${state.uploaded}. Screens use it from their next refresh.</p>` : ""}
 <form method="post" action="/assets" enctype="multipart/form-data" class="card stack">
   <h2>Upload or replace</h2>
@@ -494,18 +562,27 @@ ${state.uploaded ? html`<p class="banner ok" role="status">Uploaded ${state.uplo
   <small>An uploaded logo is never replaced by an automatic download.</small>
   <button>Upload</button>
 </form>
-<h2>In use</h2>
+<div class="row"><h2>In use</h2>${
+  assets.length ? html`<input type="search" id="asset-filter" placeholder="Filter: BEL, bitcoin…" aria-label="Filter logos" style="max-width:16rem">` : ""
+}</div>
 ${
   assets.length === 0
     ? html`<p class="muted">No logos yet — they're downloaded the first time a screen needs one.</p>`
-    : html`<div class="asset-grid">${assets.map(
-        (a) => html`<div class="card asset">
-  ${a.file ? html`<img src="/assets/${a.kind}/${a.asset_key}.png" alt="" width="48" height="48">` : html`<div class="asset-missing">none</div>`}
+    : html`<p class="muted">${assets.filter((a) => !a.file).length} missing · ${assets.length} in total. Missing ones are listed first.</p>
+<div class="asset-grid">${[...assets].sort((a, b) => Number(!!a.file) - Number(!!b.file)).map(
+        (a) => html`<div class="card asset${a.file ? "" : " missing"}" data-key="${a.asset_key.toLowerCase()}">
+  ${a.file ? html`<img src="/assets/${a.kind}/${a.asset_key}.png" alt="" width="48" height="48" loading="lazy">` : html`<div class="asset-missing">missing</div>`}
   <div><strong>${a.asset_key}</strong><br><small>${KIND_LABELS[a.kind] ?? a.kind} · ${a.source}</small></div>
 </div>`,
-      )}</div>`
+      )}</div>
+<script>
+document.getElementById("asset-filter")?.addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".asset[data-key]").forEach((el) => (el.hidden = q !== "" && !el.dataset.key.includes(q)));
+});
+</script>`
 }`,
-    { signedIn: true },
+    { signedIn: true, admin: true, section: "logos" },
   );
 }
 

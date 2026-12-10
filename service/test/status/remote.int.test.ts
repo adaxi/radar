@@ -70,8 +70,10 @@ describe("remote management", () => {
 
       const page = await get(`/d/${id}/history`);
       expect(page.body).toContain("Version 2 (current)");
-      expect(page.body).toMatch(/Sam[\s\S]*general\.brightness<\/code>: <del>30<\/del> → <ins>80<\/ins>/);
-      expect(page.body).toMatch(/Owner[\s\S]*general\.brightness<\/code>: <del>60<\/del> → <ins>30<\/ins>/);
+      // Field titles, not config paths (007 design "Look and feel").
+      expect(page.body).toMatch(/Sam[\s\S]*General › Brightness \(%\)<\/span>: <del>30<\/del> → <ins>80<\/ins>/);
+      expect(page.body).toMatch(/Owner[\s\S]*General › Brightness \(%\)<\/span>: <del>60<\/del> → <ins>30<\/ins>/);
+      expect(page.body).toContain('title="general.brightness"');
 
       const res = await post(`/d/${id}/history/1/restore`, {});
       expect(res.headers.location).toBe(`/d/${id}/history?restored=1`);
@@ -91,7 +93,7 @@ describe("remote management", () => {
       const res = await post(`/d/${id}/settings`, mine);
       expect(res.statusCode).toBe(409);
       expect(res.body).toContain("Sam saved changes while you were editing");
-      expect(res.body).toMatch(/general\.night\.start<\/code>: <del>23:00<\/del> → <ins>22:30<\/ins>/);
+      expect(res.body).toMatch(/General › Night › Night starts<\/span>: <del>23:00<\/del> → <ins>22:30<\/ins>/);
       d.close();
     });
   });
@@ -108,7 +110,9 @@ describe("remote management", () => {
       await expect.poll(async () => (await s.health.logs(id)).length).toBe(2);
 
       const page = await get(`/d/${id}`);
-      expect(page.body).toContain("home-wifi (-61 dBm)");
+      expect(page.body).toContain("home-wifi (good signal)");
+      expect(page.body).toContain("<dt>Showing</dt><dd>Hello (test screen)</dd>"); // names, not ids
+      expect(page.body).toContain("-61 dBm");
       expect(page.body).toContain("2 h");
       expect(page.body).toContain("power_on");
 

@@ -148,7 +148,11 @@ describe("settings and device secrets", () => {
     expect(res.headers.location).toBe(`/d/${id1}`);
     expect(res.cookies.find((c) => c.name === "radar_session")?.maxAge).toBe(30 * 24 * 3600);
 
-    expect((await get(`/d/${id1}/settings`, cookie)).statusCode).toBe(200);
+    const settings = await get(`/d/${id1}/settings`, cookie);
+    expect(settings.statusCode).toBe(200);
+    // The header's admin sections are for the admin only (007 design "Look and feel").
+    expect(settings.body).not.toContain('aria-label="Sections"');
+    expect((await get(`/d/${id1}/settings`, admin)).body).toContain('aria-label="Sections"');
     expect((await get(`/d/${id2}`, cookie)).statusCode).toBe(404);
     expect((await get("/devices/add", cookie)).statusCode).toBe(302);
     expect((await get("/", cookie)).headers.location).toBe(`/d/${id1}`);

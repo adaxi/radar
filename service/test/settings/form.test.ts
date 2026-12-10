@@ -3,7 +3,7 @@ import { z } from "zod";
 import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import type { ScreenType } from "../../src/screens/types.js";
-import { fieldErrors, parseForm, renderForm, toJsonSchema } from "../../src/settings/form.js";
+import { fieldErrors, fieldLabel, parseForm, renderForm, toJsonSchema } from "../../src/settings/form.js";
 import { buildConfigSchema, defaultConfig, deviceConfig, enabledTypes } from "../../src/settings/schema.js";
 
 const weatherLike: ScreenType = {
@@ -68,12 +68,12 @@ describe("generated form (007 R4.2)", () => {
     expect(out).toContain('<select id="f-general-units" name="general.units">');
   });
 
-  it("has one Rotation section ordering every screen, and no per-type position fields (R4.13)", () => {
+  it("has one Screens section ordering every screen, and no per-type position fields (R4.13)", () => {
     const doc = defaultConfig(registry);
     doc.screens.demo = { ...doc.screens.demo!, enabled: true, position: 1 };
     doc.screens.hello = { ...doc.screens.hello!, position: 2 };
     const out = renderForm(json, doc).value;
-    const rotation = out.slice(out.indexOf("<h2>Rotation</h2>"), out.indexOf("<h2>Demo screen</h2>"));
+    const rotation = out.slice(out.indexOf("<h2>Screens</h2>"), out.indexOf("<h2>Demo screen</h2>"));
     expect(rotation.indexOf('data-id="demo"')).toBeLessThan(rotation.indexOf('data-id="hello"'));
     expect(rotation).toMatch(/name="screens\.demo\.enabled" value="true" checked> Demo screen/);
     expect(rotation).toMatch(/name="screens\.hello\.enabled" value="true"> Hello/);
@@ -160,4 +160,19 @@ describe("generated form (007 R4.2)", () => {
     expect(out.general.night.enabled).toBe(true);
     expect(out.general.night.off).toBe(false);
   });
+
+  it("names config paths by their field titles, for the settings history (007 design)", () => {
+    const schema = toJsonSchema(buildConfigSchema(createRegistry([weatherLike])));
+    expect(fieldLabel(schema, "general.updates.window_end")).toBe("General › Update window › Until");
+    expect(fieldLabel(schema, "general.brightness")).toBe("General › Brightness (%)");
+    expect(fieldLabel(schema, "wifi.1.ssid")).toBe("Wi-Fi networks #2 › Network name");
+    expect(fieldLabel(schema, "general.nope")).toBe("General › Nope");
+  });
+
+  it("draws brightness as a slider with its value beside it", () => {
+    const schema = toJsonSchema(buildConfigSchema(createRegistry([weatherLike])));
+    const out = renderForm(schema, defaultConfig(createRegistry([weatherLike])), {}).value;
+    expect(out).toMatch(/<input type="range" id="f-general-brightness" name="general.brightness" value="60" step="1" min="0" max="100"><output for="f-general-brightness">60<\/output>/);
+  });
 });
+

@@ -101,7 +101,7 @@ describe("web: sign-in and devices", () => {
     const list = await s.app.inject({ url: "/partials/devices", headers: { cookie } });
     expect(list.body).toContain("Den &lt;b&gt;"); // escaped
     expect(list.body).toContain("dot on");
-    expect(list.body).toContain("fw 0.1.0");
+    expect(list.body).toContain("firmware 0.1.0");
 
     const page = await s.app.inject({ url: res.headers.location as string, headers: { cookie } });
     expect(page.statusCode).toBe(200);

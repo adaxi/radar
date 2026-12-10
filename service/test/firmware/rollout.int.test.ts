@@ -90,7 +90,9 @@ describe("firmware rollout", () => {
     await rebooted.connect(token);
     rebooted.hello();
     await expect.poll(async () => (await row(id)).fw_state).toBe("installed");
-    expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie: admin } })).body).toContain("Running 0.2.0.");
+    const done = (await s.app.inject({ url: `/d/${id}`, headers: { cookie: admin } })).body;
+    expect(done).toContain("This device runs <strong>0.2.0</strong>.");
+    expect(done).not.toContain("Update to 0.2.0");
     rebooted.close();
   });
 

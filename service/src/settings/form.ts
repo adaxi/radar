@@ -21,7 +21,7 @@ export type JsonSchema = {
   pattern?: string;
   format?: string;
   writeOnly?: boolean;
-  /** Custom UI from `meta({ widget })`: "timezone" (007 R4.8), "map" (007 R4.9). */
+  /** Custom UI from `meta({ widget })`: "timezone" (007 R4.8), "map" (007 R4.9), "range" (a slider). */
   widget?: string;
   /** Autocomplete list name, from `meta({ suggest })`; filled by `renderForm`'s suggestions. */
   suggest?: string;
@@ -101,6 +101,10 @@ function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: 
     const min = s.minimum !== undefined ? html` min="${s.minimum}"` : "";
     const max = s.maximum !== undefined ? html` max="${s.maximum}"` : "";
     const v = typeof value === "number" || typeof value === "string" ? value : "";
+    if (s.widget === "range" && s.minimum !== undefined && s.maximum !== undefined) {
+      // A slider with its value beside it; /static/web/web-client/lists.js keeps the number current.
+      return html`<label for="${id}">${label(s, key)}</label><div class="range"><input type="range" id="${id}" name="${path}" value="${v}" step="${step}"${min}${max}${invalid}><output for="${id}">${v}</output></div>${hint}${errorFor(path, errors)}`;
+    }
     return html`<label for="${id}">${label(s, key)}</label><input type="number" inputmode="decimal" id="${id}" name="${path}" value="${v}" step="${step}"${min}${max}${optional ? "" : html` required`}${invalid}>${hint}${errorFor(path, errors)}`;
   }
   if (s.writeOnly) {
@@ -177,7 +181,7 @@ ${lock ? html`<small class="locked">${lock}</small>` : ""}${errorFor(`${p}.enabl
       .map(([k, child]) => node(child, `${p}.${k}`, k, get(v, k), errors, !(t.required ?? []).includes(k), 2));
     return html`<section class="card stack" id="${fid(p)}"><h2>${label(t, id)}</h2>${fields}</section>`;
   });
-  return html`<section class="card stack" id="${fid(path)}"><h2>Rotation</h2>
+  return html`<section class="card stack" id="${fid(path)}"><h2>Screens</h2>
 <p class="muted">Drag to change the order. Switched-off screens are skipped.</p>
 <ol class="order" data-order="${path}">${rows}</ol>
 </section>${sections}`;
@@ -215,6 +219,31 @@ function listRow(s: JsonSchema, path: string, item: unknown, errors: FieldErrors
 <div class="list-fields">${fields}</div>${remove}
 <span class="list-tools" hidden><button type="button" class="icon" data-act="up" aria-label="Move up">↑</button><button type="button" class="icon" data-act="down" aria-label="Move down">↓</button><button type="button" class="icon" data-act="remove" aria-label="Remove">✕</button></span>
 </li>`;
+}
+
+/**
+ * A config path as people read it, from the schema's titles: "general.updates.window_end"
+ * → "General › Update window › Until" (settings history, 007 design "Look and feel").
+ */
+export function fieldLabel(schema: JsonSchema, path: string): string {
+  const parts: string[] = [];
+  let node: JsonSchema | undefined = schema;
+  for (const seg of path.split(".")) {
+    if (!node) {
+      parts.push(seg.replace(/_/g, " "));
+      continue;
+    }
+    if (/^\d+$/.test(seg) && node.items) {
+      parts[parts.length - 1] = `${parts[parts.length - 1] ?? ""} #${Number(seg) + 1}`;
+      node = node.items;
+      continue;
+    }
+    const child: JsonSchema | undefined = node.properties?.[seg];
+    if (child?.title) parts.push(child.title);
+    else if (seg !== "settings") parts.push(seg.charAt(0).toUpperCase() + seg.slice(1).replace(/_/g, " "));
+    node = child;
+  }
+  return parts.join(" › ");
 }
 
 export function renderForm(

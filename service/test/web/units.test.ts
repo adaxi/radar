@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { html, raw } from "../../src/web/html.js";
 import { FailureLimiter } from "../../src/web/rateLimit.js";
+import { localTime } from "../../src/web/views.js";
 
 describe("html templates", () => {
   it("escapes interpolated values by default", () => {
@@ -49,5 +50,13 @@ describe("FailureLimiter", () => {
     l.succeed("ip");
     for (let i = 0; i < 4; i++) l.fail("ip");
     expect(l.retryAfter("ip")).toBe(0);
+  });
+});
+
+describe("localTime", () => {
+  it("shows times in the device's time zone, summer and winter (007 design)", () => {
+    expect(localTime(new Date("2026-12-10T19:44:38Z"), "Europe/Brussels")).toBe("2026-12-10 20:44:38");
+    expect(localTime(new Date("2026-07-01T10:00:00Z"), "Europe/Brussels", false)).toBe("2026-07-01 12:00");
+    expect(localTime(new Date("2026-12-10T19:44:38Z"), "America/New_York")).toBe("2026-12-10 14:44:38");
   });
 });

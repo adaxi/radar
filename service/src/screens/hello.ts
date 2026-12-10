@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Canvas, centerX, measureText, rgb } from "../render/canvas.js";
 import { FONT_5X7, loadFont } from "../render/font.js";
+import { drawMark } from "../render/mark.js";
 import type { ScreenType } from "./types.js";
 
 const settings = z.object({});
@@ -16,8 +17,12 @@ export const helloScreen: ScreenType<typeof settings> = {
   async build(ctx) {
     const font = loadFont(FONT_5X7);
     const c = new Canvas();
+    // The Wave mark beside the name (007 design "Look and feel"): the shape is 26 px wide
+    // inside its 32 px square and centred on the 14 px tall title.
     const title = "radar";
-    c.text(font, title, centerX(measureText(font, title, 2)), 12, { color: rgb(255, 170, 0), scale: 2 });
+    const left = centerX(26 + 6 + measureText(font, title, 2));
+    drawMark(c, left - 3, 3);
+    c.text(font, title, left + 32, 12, { color: rgb(236, 233, 247), scale: 2 });
     const line = "linked";
     c.text(font, line, centerX(measureText(font, line)), 34, { color: rgb(46, 200, 90) });
     const name = ctx.name.length > 21 ? `${ctx.name.slice(0, 18)}...` : ctx.name; // font is ASCII only

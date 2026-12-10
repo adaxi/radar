@@ -144,7 +144,24 @@ small Docker image.
 ## Data model
 See arch §7.
 
-## Error handling
+## Look and feel
+Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark).
+
+- **Palette "Dusk"** (CSS custom properties in `assets/static/app.css`). Light: indigo
+  `#4c3fc4` primary, magenta `#c2286f` accent, page `#f6f5fb`, text `#1b1830`. Dark:
+  `#a99cff` / `#ff7eb6` on `#14121f`. Text and controls meet WCAG AA (≥ 4.5:1) in both modes;
+  the old orange failed (3.1:1, 1.9:1 in dark mode).
+- **Mark "Wave"**: two offset half circles, primary over accent (`assets/static/mark.svg`,
+  also the favicon). Abstract on purpose. The same shape is drawn on the panel's hello
+  screen (`render/mark.ts`) and on the device's Wi-Fi setup page.
+- **One filled button per view** (the page's main action); everything else is outlined.
+  Destructive actions are red and grouped at the bottom.
+- **Navigation** in the header, for the admin: Devices, Logos, Firmware, and Emulator ↗,
+  which opens in its own tab without a header (009 design, owner request).
+- **Words, not identifiers**: settings history shows field titles, the device page screen
+  names, never requirement IDs or config paths. Times are in the device's time zone.
+
+
 | Situation | Behaviour |
 |-----------|-----------|
 | DB unreachable at start | Retry for 60 s, then exit non-zero (container restarts) |
@@ -176,3 +193,4 @@ See arch §7.
 - 2026-12-09 — From T2–T4: Origin-check CSRF instead of form tokens; pairing codes in memory; re-pairing the same hardware keeps its device id.
 - 2026-12-09 — From T5–T6: forms generated via JSON Schema; device secret format; content-hash asset URLs.
 - 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10); approved.
+- 2026-12-10 — Look and feel (Dusk palette, Wave mark, button and navigation rules) after a UI/UX review.

@@ -1,7 +1,7 @@
 // In-place editing for the settings form: lists of entries (coins, Wi-Fi networks,
 // followed flights — 007 R4.11) and the screen rotation order (007 R4.13). Rows move by
 // drag and drop (mouse, touch, pen) or with the ↑ ↓ buttons. The server renders a working
-// form without JavaScript; this script upgrades it.
+// form without JavaScript; this script upgrades it, and keeps slider values visible.
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const idOf = (path: string) => `f-${path.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
@@ -139,5 +139,11 @@ function setupList(list: HTMLElement): void {
 
 document.querySelectorAll<HTMLElement>(".order[data-order]").forEach(setupOrder);
 document.querySelectorAll<HTMLElement>(".list[data-list]").forEach(setupList);
+
+// Sliders show their value beside them (brightness).
+document.querySelectorAll<HTMLInputElement>('.range input[type="range"]').forEach((input) => {
+  const out = input.parentElement?.querySelector("output");
+  if (out) input.addEventListener("input", () => (out.value = input.value));
+});
 
 export {};

@@ -29,6 +29,8 @@ export const STATIC: Record<string, Asset> = {
   "leaflet.css": asset("text/css; charset=utf-8", readFileSync(require.resolve("leaflet/dist/leaflet.css"))),
   "font-5x7.json": asset("application/json", fontJson()),
   "app.css": asset("text/css; charset=utf-8", readFileSync(new URL("../../assets/static/app.css", import.meta.url))),
+  // The "Wave" mark (007 design "Look and feel"): header, favicon.
+  "mark.svg": asset("image/svg+xml", readFileSync(new URL("../../assets/static/mark.svg", import.meta.url))),
   "htmx.min.js": asset("text/javascript; charset=utf-8", readFileSync(require.resolve("htmx.org/dist/htmx.min.js"))),
   // QR encoder for the emulator's setup screen (009); an ES module with no imports.
   "uqr.mjs": asset("text/javascript; charset=utf-8", readFileSync(join(dirname(require.resolve("uqr")), "index.mjs"))),

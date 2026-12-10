@@ -35,7 +35,7 @@ export const GeneralSettings = z
       .enum(["metric", "imperial"])
       .default("metric")
       .meta({ title: "Units", description: "metric: m, km/h, °C · imperial: ft, kt, °F" }),
-    brightness: z.number().int().min(0).max(100).default(60).meta({ title: "Brightness (%)" }),
+    brightness: z.number().int().min(0).max(100).default(60).meta({ title: "Brightness (%)", widget: "range" }),
     max_current_a: z
       .number()
       .min(1)
@@ -47,7 +47,7 @@ export const GeneralSettings = z
         enabled: z.boolean().default(false).meta({ title: "Use a night schedule" }),
         start: time.default("23:00").meta({ title: "Night starts" }),
         end: time.default("07:00").meta({ title: "Night ends" }),
-        brightness: z.number().int().min(0).max(100).default(10).meta({ title: "Night brightness (%)" }),
+        brightness: z.number().int().min(0).max(100).default(10).meta({ title: "Night brightness (%)", widget: "range" }),
         off: z.boolean().default(false).meta({ title: "Turn the display off at night" }),
       })
       .prefault({})
@@ -55,17 +55,17 @@ export const GeneralSettings = z
     updates: z
       .object({
         window_start: time.default("03:00").meta({ title: "Install updates from" }),
-        window_end: time.default("05:00").meta({ title: "until", description: "Unless \"install now\" is chosen (008 R1.6)" }),
+        window_end: time.default("05:00").meta({ title: "Until", description: "Firmware updates install in this window, unless you choose \"Install now\"" }), // 008 R1.6
       })
       .prefault({})
-      .meta({ title: "Firmware updates" }),
+      .meta({ title: "Update window" }),
     rotation: z
       .object({
         duration_s: z.number().int().min(3).max(120).default(10).meta({ title: "Seconds per screen" }),
         flight_priority: z.boolean().default(true).meta({ title: "Planes overhead interrupt the rotation" }),
       })
       .prefault({})
-      .meta({ title: "Rotation" }),
+      .meta({ title: "Timing" }),
   })
   .prefault({});
 

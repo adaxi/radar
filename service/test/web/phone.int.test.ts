@@ -49,7 +49,7 @@ describe("phone browser smoke test", () => {
     expect(await noHorizontalScroll()).toBe(true);
     await page.getByLabel("Brightness (%)").first().fill("40");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect.poll(() => page.getByRole("status").textContent()).toContain("Saved and sent to the device.");
+    await expect.poll(() => page.locator(".banner[role=status]").textContent()).toContain("Saved and sent to the device.");
     expect((await device.waitFor("config", (m) => m.version === 1)).doc).toMatchObject({ brightness: 40 });
 
     await page.getByRole("link", { name: "← Living room" }).click();

@@ -106,7 +106,7 @@ Design: ./design.md (Approved)
     no password unless the bench flag is set.
   - Verify: on the board, the serial monitor shows setup, joining, pairing and online.
 
-- [ ] **T9 — Show the Wi-Fi password while typing** *(later; owner request from the bench, 2026-12-10)*
+- [ ] **T9 — Show the Wi-Fi password while typing** *(owner request from the bench, 2026-12-10; built with the Dusk restyle)*
   - Covers: NFR4 (typos in a hidden field are the likeliest setup failure)
   - Do: a "Show password" checkbox or eye button next to the password field in
     `firmware/lib/setup/src/portal_page.h`, toggling `type="password"` ↔ `text`. Off by default.
