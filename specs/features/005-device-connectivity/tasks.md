@@ -106,6 +106,12 @@ Design: ./design.md (Approved)
     no password unless the bench flag is set.
   - Verify: on the board, the serial monitor shows setup, joining, pairing and online.
 
+- [ ] **T9 — Show the Wi-Fi password while typing** *(later; owner request from the bench, 2026-12-10)*
+  - Covers: NFR4 (typos in a hidden field are the likeliest setup failure)
+  - Do: a "Show password" checkbox or eye button next to the password field in
+    `firmware/lib/setup/src/portal_page.h`, toggling `type="password"` ↔ `text`. Off by default.
+  - Verify: on the bench phone, the password can be revealed, then hidden again, before joining.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -121,7 +127,7 @@ Design: ./design.md (Approved)
 | NFR1 | T2 |
 | NFR2 | T5 |
 | NFR3 | T3 |
-| NFR4 | T7 |
+| NFR4 | T7, T9 |
 | R7.1–R7.4 | T8 |
 
 ## Changelog
@@ -131,3 +137,4 @@ Design: ./design.md (Approved)
 - 2026-12-10 — Bench sheets added (`firmware/test/manual/`); setup, join-result, link-QR and countdown screens drawn and golden-tested (`test/test_device_screens`). T6's native test is the service's glibc check.
 - 2026-12-10 — Hardware glue written (see Glue notes). A device with no saved network now starts setup at once (R1.1) instead of after 2 minutes; setup ends only on an actual rejoin (review fix).
 - 2026-12-10 — T8 (serial log, R7) added.
+- 2026-12-10 — T9 (show the Wi-Fi password in the portal) noted for later.
