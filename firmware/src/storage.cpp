@@ -11,7 +11,8 @@ namespace storage {
 static Preferences prefs;
 
 void begin() {
-  if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");
+  // The partition is named "littlefs" in partitions.csv; LittleFS looks for "spiffs" by default.
+  if (!LittleFS.begin(true, "/littlefs", 10, "littlefs")) Serial.println("LittleFS mount failed");
   LittleFS.mkdir("/screens");
   // NVS corrupted → erase our namespace and start over; the device pairs again (005 design).
   if (!prefs.begin("radar", false)) {
