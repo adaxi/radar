@@ -127,11 +127,11 @@ void test_R3_1_three_crashes_with_a_new_config_revert_to_the_good_one() {
   uint8_t n = 0;
   Crashes c{};
   for (int i = 0; i < 3; i++) {  // first boot + 2 crashes: still trying the new config
-    c = onBoot(n, true);
+    c = onBoot(n, true, i > 0);  // the first boot follows a power-on
     TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
     n = c.store;
   }
-  c = onBoot(n, true);  // third crash
+  c = onBoot(n, true, true);  // third crash
   TEST_ASSERT_EQUAL(static_cast<int>(Boot::RevertConfig), static_cast<int>(c.boot));
 }
 
@@ -139,7 +139,7 @@ void test_R3_2_still_crashing_starts_safe_mode() {
   uint8_t n = 0;
   Crashes c{};
   for (int i = 0; i < 7; i++) {
-    c = onBoot(n, false);  // config already reverted: nothing pending
+    c = onBoot(n, false, i > 0);  // config already reverted: nothing pending
     n = c.store;
   }
   TEST_ASSERT_EQUAL(static_cast<int>(Boot::SafeMode), static_cast<int>(c.boot));
@@ -148,7 +148,22 @@ void test_R3_2_still_crashing_starts_safe_mode() {
 }
 
 void test_R3_crashes_without_a_new_config_do_not_revert() {
-  TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(onBoot(4, false).boot));
+  TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(onBoot(4, false, true).boot));
+}
+
+void test_R3_restarts_and_power_cuts_are_not_crashes() {
+  // Found on the bench: seven quick resets put the board in safe mode.
+  uint8_t n = 0;
+  Crashes c{};
+  for (int i = 0; i < 10; i++) {
+    c = onBoot(n, true, false);
+    TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
+    n = c.store;
+  }
+  TEST_ASSERT_EQUAL(1, n);
+  c = onBoot(6, false, false);  // a power cut in the middle of a crash loop starts over
+  TEST_ASSERT_EQUAL(static_cast<int>(Boot::Normal), static_cast<int>(c.boot));
+  TEST_ASSERT_EQUAL(1, c.store);
 }
 
 int main() {
@@ -164,5 +179,6 @@ int main() {
   RUN_TEST(test_R3_1_three_crashes_with_a_new_config_revert_to_the_good_one);
   RUN_TEST(test_R3_2_still_crashing_starts_safe_mode);
   RUN_TEST(test_R3_crashes_without_a_new_config_do_not_revert);
+  RUN_TEST(test_R3_restarts_and_power_cuts_are_not_crashes);
   return UNITY_END();
 }

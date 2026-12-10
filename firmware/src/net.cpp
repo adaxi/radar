@@ -399,6 +399,9 @@ static bool join(const std::string& ssid, const std::string& psk) {
 
 /** Saved networks in range, strongest first (005 R2.2); joins the first that works. */
 static bool joinSaved() {
+  // Nothing to look for: don't scan. A scan leaves the setup AP's channel for a moment,
+  // which makes phones fail to join it (found on the bench).
+  if (storage::networks().empty()) return false;
   int n = WiFi.scanNetworks(false);
   std::vector<wifi::Seen> seen;
   for (int i = 0; i < n; i++) seen.push_back({WiFi.SSID(i).c_str(), WiFi.RSSI(i)});

@@ -122,8 +122,8 @@ ImageAction checkImage(bool pendingVerify, bool serviceAnswered, int64_t uptimeM
   return uptimeMs >= VALIDATE_WITHIN_MS ? ImageAction::RollBack : ImageAction::None;
 }
 
-Crashes onBoot(uint8_t stored, bool pendingConfig) {
-  uint8_t n = stored >= 250 ? 250 : static_cast<uint8_t>(stored + 1);
+Crashes onBoot(uint8_t stored, bool pendingConfig, bool crashed) {
+  uint8_t n = !crashed ? 1 : stored >= 250 ? 250 : static_cast<uint8_t>(stored + 1);
   if (n > SAFE_AFTER) return {n, Boot::SafeMode};  // this boot is the 7th short one: give up on screens
   if (pendingConfig && n > REVERT_AFTER) return {n, Boot::RevertConfig};
   return {n, Boot::Normal};

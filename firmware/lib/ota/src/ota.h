@@ -70,11 +70,14 @@ struct Crashes {
 };
 
 /**
- * At boot: `stored` counts boots that died before running 5 minutes. With a new
- * configuration not yet proven (`pendingConfig`), 3 such boots revert to the last good
- * one; 6 boots, whatever the configuration, start safe mode (R3.1, R3.2).
+ * At boot: `stored` counts boots that crashed before running 5 minutes. `crashed` says
+ * whether the last run ended in a crash (panic or watchdog); anything else — power cut,
+ * unplugging, reset button, a planned restart — starts the count over, so moving the
+ * device around never looks like a crash loop. With a new configuration not yet proven
+ * (`pendingConfig`), 3 crashes revert to the last good one; 6, whatever the
+ * configuration, start safe mode (R3.1, R3.2).
  */
-Crashes onBoot(uint8_t stored, bool pendingConfig);
+Crashes onBoot(uint8_t stored, bool pendingConfig, bool crashed);
 
 /** After 5 minutes up: the counter resets and a pending configuration becomes the good one. */
 inline bool stable(int64_t uptimeMs) { return uptimeMs >= STABLE_MS; }

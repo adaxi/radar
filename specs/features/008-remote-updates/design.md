@@ -54,6 +54,9 @@ sequenceDiagram
 - Crash counter in RTC memory + NVS: incremented at boot, cleared after 5 min uptime.
 - On `config` receipt the device stores it as `config.pending`; after 5 min stable it
   becomes `config.good`.
+- A crash is a boot whose reset reason is a panic or a watchdog (`ESP_RST_PANIC`,
+  `_INT_WDT`, `_TASK_WDT`). Any other reset — power cut, unplugging, reset button, USB,
+  planned restart — starts the count over, so moving the device never triggers safe mode.
 - 3 crashes within 5 min of a new config → boot with `config.good`, report (R3.1).
 - Still crashing (counter ≥ 6) → **safe mode**: display task shows a fixed "Safe mode"
   text, no screens loaded, only `net` + `ota` run (R3.2, R3.3). A config received in safe
@@ -109,3 +112,4 @@ sequenceDiagram
 - 2026-12-10 — Device check uses Monocypher 4.0.2 (vendored; mbedTLS has no Ed25519). Crash counter as built: revert when 3 short boots preceded this one with a pending config, safe mode after 6.
 - 2026-12-10 — Safe-mode config handling and reporting as built; SHA-256 via the Arduino Hash library (mbedTLS 4 made its SHA-256 header private); download via esp_http_client with the CA bundle.
 - 2026-12-10 — Security review: firmware downloads only from the service's own host, no redirects (`ota::downloadAllowed`, `test/test_ota`).
+- 2026-12-10 — Only panics and watchdog resets count as crashes (bench: quick resets reached safe mode).

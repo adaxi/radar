@@ -21,7 +21,11 @@ extern volatile bool hang;
 namespace health {
 
 bool atBoot() {
-  ota::Crashes c = ota::onBoot(storage::counter("crashes"), storage::hasPendingConfig());
+  // Only a panic or a watchdog is a crash (008 R3): power cuts, the reset button, USB
+  // resets and planned restarts (updates, `reboot`) start the count over.
+  esp_reset_reason_t why = esp_reset_reason();
+  bool crashed = why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT;
+  ota::Crashes c = ota::onBoot(storage::counter("crashes"), storage::hasPendingConfig(), crashed);
   storage::setCounter("crashes", c.store);
   if (c.boot == ota::Boot::RevertConfig) {
     storage::dropPendingConfig();  // back to the last config that ran 5 minutes (008 R3.1)
