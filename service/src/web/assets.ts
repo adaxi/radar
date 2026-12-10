@@ -29,6 +29,9 @@ export const STATIC: Record<string, Asset> = {
   "leaflet.css": asset("text/css; charset=utf-8", readFileSync(require.resolve("leaflet/dist/leaflet.css"))),
   "font-5x7.json": asset("application/json", fontJson()),
   "app.css": asset("text/css; charset=utf-8", readFileSync(new URL("../../assets/static/app.css", import.meta.url))),
+  // Headings in Nunito (007 design "Look and feel"), served here: no third-party font host.
+  "nunito-latin.woff2": asset("font/woff2", readFileSync(require.resolve("@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2"))),
+  "nunito-latin-ext.woff2": asset("font/woff2", readFileSync(require.resolve("@fontsource-variable/nunito/files/nunito-latin-ext-wght-normal.woff2"))),
   // The "Wave" mark (007 design "Look and feel"): header, favicon.
   "mark.svg": asset("image/svg+xml", readFileSync(new URL("../../assets/static/mark.svg", import.meta.url))),
   "htmx.min.js": asset("text/javascript; charset=utf-8", readFileSync(require.resolve("htmx.org/dist/htmx.min.js"))),

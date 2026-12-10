@@ -154,6 +154,9 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - **Mark "Wave"**: two offset half circles, primary over accent (`assets/static/mark.svg`,
   also the favicon). Abstract on purpose. The same shape is drawn on the panel's hello
   screen (`render/mark.ts`) and on the device's Wi-Fi setup page.
+- **Type**: headings and the name in Nunito (variable font from `@fontsource-variable/nunito`,
+  served by the service itself, no third-party font host); body text in the system font.
+  The device's setup page keeps the system font (it is served from flash, offline).
 - **One filled button per view** (the page's main action); everything else is outlined.
   Destructive actions are red and grouped at the bottom.
 - **Navigation** in the header, for the admin: Devices, Logos, Firmware, and Emulator ↗,
@@ -194,3 +197,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-09 — From T5–T6: forms generated via JSON Schema; device secret format; content-hash asset URLs.
 - 2026-12-09 — Time zone dropdown and map picker designed (R4.8–R4.10); approved.
 - 2026-12-10 — Look and feel (Dusk palette, Wave mark, button and navigation rules) after a UI/UX review.
+- 2026-12-10 — Nunito for headings (owner choice).

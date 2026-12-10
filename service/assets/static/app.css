@@ -45,8 +45,10 @@ body {
 }
 main { max-width: 42rem; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 16px; align-content: start; }
 main > * { margin: 0; }
-h1 { font-size: 1.625rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
-h2 { font-size: 1.125rem; margin: 0; }
+h1, h2, .brand, legend { font-family: "Nunito", system-ui, sans-serif; }
+h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.2; margin: 0; }
+h2 { font-size: 1.1875rem; font-weight: 750; margin: 0; }
+legend { font-weight: 700; }
 h1 + .muted, .lead { margin-top: -8px; }
 a { color: var(--primary); text-underline-offset: 2px; }
 a:hover { color: var(--primary-hover); }
@@ -57,7 +59,7 @@ a:hover { color: var(--primary-hover); }
   display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap;
   padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card);
 }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; color: var(--text); text-decoration: none; letter-spacing: 0.01em; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.25rem; color: var(--text); text-decoration: none; letter-spacing: 0.01em; }
 .brand svg { display: block; }
 .nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 .nav a { padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 500; }
@@ -93,7 +95,7 @@ input[type="file"]::file-selector-button {
 }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--error); }
 fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0; }
-legend { font-weight: 600; padding: 0 4px; }
+legend { padding: 0 4px; }
 .field { display: grid; gap: 4px; }
 .field > label { font-weight: 600; }
 label.check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
