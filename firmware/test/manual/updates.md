@@ -71,7 +71,11 @@ commands (type them in the serial monitor).
   the device in Wi-Fi setup mode; the service re-sends the config on every connect, so a
   reverted config was applied again and the device crash-looped forever (it now remembers
   the reverted config); the service hid the red rollback notice on the next reconnect.
-- Still to do: update window (non-urgent), other-key image, power pulled mid-download, and
-  the panel's "Updating" / "Safe mode" screens.
+- §1 power pulled mid-download (owner, USB unplugged at 70 % of 0.1.7 → 0.1.9): booted
+  0.1.7 normally, online in 4.5 s, the service re-sent the update at once, it installed in
+  13 s and 0.1.9 confirmed itself. Device page now shows a "restarting" step after the
+  download (it said "downloading" until the device already ran the new version).
+- Still to do: update window (non-urgent), other-key image, and the panel's "Updating" /
+  "Safe mode" screens.
 
 _(fill in)_
