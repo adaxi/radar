@@ -68,4 +68,6 @@ Verified 2026-12-10 from aerodatabox.com/pricing and the RapidAPI OpenAPI spec.
 - Free "Basic" plan on RapidAPI ("free forever"): 400 API units/month; this endpoint is
   tier 2 = 2 units → ~200 calls/month; 1 request/s.
 - Terms on the free plan: no commercial use; attribute AeroDataBox; cache up to 7 days.
+- Live check 2026-12-10: SN2093 → 200 with scheduled, revised and runway times, `status`,
+  airport positions and `callSign` `BEL2AH` (differs from the flight number).
 - **Decision (owner, 2026-12-10):** use it when `RADAR_AERODATABOX_KEY` is set (006 design).

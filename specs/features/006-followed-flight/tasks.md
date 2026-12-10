@@ -79,4 +79,5 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — T0–T5 done without a schedule provider (no owner decision; times omitted, ETA from distance and speed). Tests: `test/followed/*`. The recorded real-flight timeline is replaced by a scripted one.
-- 2026-12-10 — T6 added: owner chose the optional AeroDataBox key. Done; the AeroDataBox fixture is written from its OpenAPI schema until a real answer can be recorded with a key.
+- 2026-12-10 — T6 added: owner chose the optional AeroDataBox key. Done.
+- 2026-12-10 — T6: real answer recorded (`aerodatabox-SN2093-recorded.json`); it showed SN2093 flies as BEL2AH, so tracking now uses the schedule's callsign.

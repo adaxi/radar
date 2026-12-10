@@ -11,7 +11,13 @@ export type Movement = {
   /** Best current estimate: runway, else revised, else predicted. */
   expected: number | undefined;
 };
-export type Schedule = { status: string; departure: Movement; arrival: Movement };
+export type Schedule = {
+  status: string;
+  /** The callsign the flight really uses on the radio (SN2093 flies as BEL2AH), when known. */
+  callsign: string | undefined;
+  departure: Movement;
+  arrival: Movement;
+};
 
 type RawTime = { utc?: string; local?: string } | null | undefined;
 type RawMovement = {
@@ -21,7 +27,7 @@ type RawMovement = {
   predictedTime?: RawTime;
   runwayTime?: RawTime;
 };
-type RawFlight = { status?: string; departure?: RawMovement; arrival?: RawMovement };
+type RawFlight = { status?: string; callSign?: string; departure?: RawMovement; arrival?: RawMovement };
 
 const HOUR = 3600_000;
 /** A refused key or used-up quota stops lookups this long. */
@@ -46,7 +52,9 @@ function movement(m: RawMovement | undefined): Movement {
 /** The leg departing on `date` (local), else the first: one flight number can fly several legs a day. */
 export function pickLeg(flights: RawFlight[], date: string): Schedule | null {
   const leg = flights.find((f) => f.departure?.scheduledTime?.local?.startsWith(date)) ?? flights[0];
-  return leg ? { status: leg.status ?? "Unknown", departure: movement(leg.departure), arrival: movement(leg.arrival) } : null;
+  if (!leg) return null;
+  const callsign = leg.callSign?.replace(/\s+/g, "").toUpperCase() || undefined;
+  return { status: leg.status ?? "Unknown", callsign, departure: movement(leg.departure), arrival: movement(leg.arrival) };
 }
 
 /** How long a lookup is good for: rarely while the flight is far off, hourly from 4 h before it (call budget). */

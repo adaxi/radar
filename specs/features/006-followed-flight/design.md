@@ -54,6 +54,8 @@ stateDiagram-v2
 - Used fields: `departure`/`arrival` `scheduledTime`, `revisedTime`, `predictedTime`,
   `runwayTime` (`utc`), airport `iata`/`icao`/`location`, `status` (`Canceled`, `Delayed`…).
   When adsbdb has no route, the airports from the schedule fill in the route.
+- `callSign` is the callsign the flight really uses (recorded 2026-12-10: SN2093 flew as
+  `BEL2AH`, not `BEL2093`). When present, ADS-B is polled by it instead of the derived one.
 - **Quota:** 400 units/month, this endpoint costs 2 → ~200 calls. Calls per followed flight
   are bounded by time buckets in the shared cache (one call per flight per bucket, all
   devices together): every 12 h until 24 h before departure, every 6 h until 4 h before
@@ -127,3 +129,4 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
   source exists.
 - 2026-12-09 — Sources updated after verification: adsb.fi callsign endpoint; multi-ICAO airlines.
 - 2026-12-10 — Schedule times: AeroDataBox with an optional key (owner decision); `lead_h` setting back.
+- 2026-12-10 — Real AeroDataBox answer recorded; ADS-B polling uses the schedule's `callSign`.

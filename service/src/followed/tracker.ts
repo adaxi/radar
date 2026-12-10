@@ -133,6 +133,8 @@ export class FollowedTracker {
         if (sched !== undefined) e.schedule = sched;
       }
       if (!e.route && e.schedule) e.route = routeFrom(e.schedule);
+      // Airlines often fly under a callsign unrelated to the flight number: trust the schedule's.
+      if (e.schedule?.callsign) e.callsign = e.schedule.callsign;
       const start = localMidnight(entry.date, timeZone);
       const departs = departureAt(e.schedule);
       const input = {

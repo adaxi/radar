@@ -8,8 +8,8 @@ import { fakeFetch, fixture, screenContext, type Route } from "../context.js";
 import { expectGolden } from "../golden.js";
 import { testConfig } from "../helpers.js";
 
-// 006/T6: optional schedule times from AeroDataBox (006 R2.4, R4.1, NFR1). The fixture is
-// written from the provider's OpenAPI schema (specs/sources.md), not recorded: no key yet.
+// 006/T6: optional schedule times from AeroDataBox (006 R2.4, R4.1, NFR1). The scenario
+// fixture is shaped after aerodatabox-SN2093-recorded.json, a real answer of 2026-12-10.
 const H = 3600_000;
 const DAY = Date.UTC(2026, 11, 20); // 2026-12-20 00:00 UTC
 const DEPARTS = DAY + 6 * H + 50 * 60_000; // 06:50Z = 07:50 Brussels
@@ -51,6 +51,7 @@ function world(opts: { key?: string; schedule?: () => { status?: number; body: u
     providers,
     general,
     settings,
+    calls: () => f.calls,
     scheduleCalls: () => f.calls.filter((u) => u.includes("aerodatabox")),
     build: () => followedScreen.build(screenContext(settings, { providers, general, now, deviceId: "dev_x" })),
     track: async () => (await providers.followed.update("dev_x", settings.flights, "Europe/Brussels", H, 3 * H))[0]!,
@@ -71,6 +72,17 @@ describe("AeroDataBox answers (006 R2.4)", () => {
     expect(s.arrival.scheduled).toBe(DAY + 7 * H + 55 * 60_000);
     expect(s.arrival.expected).toBe(DAY + 7 * H + 58 * 60_000); // predicted, no revised
     expect(pickLeg([], "2026-12-20")).toBeNull();
+  });
+
+  it("reads a real recorded answer: times, delay and the radio callsign", () => {
+    const real = fixture("followed/aerodatabox-SN2093-recorded.json") as never[];
+    const s = pickLeg(real, "2026-12-10")!;
+    expect(s.status).toBe("Arrived");
+    expect(s.callsign).toBe("BEL2AH"); // not BEL2093
+    expect(s.departure.scheduled).toBe(Date.UTC(2026, 11, 10, 8, 45));
+    expect(s.departure.expected).toBe(Date.UTC(2026, 11, 10, 9, 15)); // runway time
+    expect(s.arrival.expected).toBe(Date.UTC(2026, 11, 10, 10, 10));
+    expect(s.arrival.airport).toMatchObject({ iata: "LHR", lat: 51.4706 });
   });
 
   it("refreshes every 12 h while the flight is days away, 6 h within a day, hourly from 4 h before (quota)", () => {
@@ -127,6 +139,15 @@ describe("following SN2093 with times (006/T6)", () => {
     w.at(DAY + 7.1 * H);
     await w.build();
     expect(w.scheduleCalls()).toHaveLength(2);
+  });
+
+  it("polls ADS-B by the schedule's callsign, since SN2093 flies as BEL2AH", async () => {
+    const w = world({ key: "k", schedule: () => ({ body: [{ ...SCHEDULE[0], callSign: "BEL2AH" }] }) });
+    w.at(DEPARTS - H);
+    const t = await w.track();
+    expect(t.callsign).toBe("BEL2AH");
+    expect(w.providers.followed.callsigns("dev_x")).toEqual(["BEL2AH"]);
+    expect(w.calls().some((u) => u.includes("/callsign/BEL2AH"))).toBe(true);
   });
 
   it("treats 204 as an unknown flight and falls back to midnight", async () => {
