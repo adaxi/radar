@@ -5,7 +5,7 @@
 //       writes <dir>/radar-firmware.key (keep it safe!) and prints RADAR_FW_PUBKEY
 //   npx tsx tools/sign-firmware.ts sign <firmware.bin> <radar-firmware.key>
 //       writes <firmware.bin>.sig and prints the SHA-256
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateSigningKey, sha256, signImage } from "../src/firmware/signature.js";
 
@@ -21,6 +21,7 @@ if (command === "keygen") {
   const file = join(a, "radar-firmware.key");
   if (existsSync(file)) fail(`${file} already exists — refusing to overwrite a signing key`);
   const { privatePem, publicKey } = generateSigningKey();
+  mkdirSync(a, { recursive: true, mode: 0o700 });
   writeFileSync(file, privatePem, { mode: 0o600 });
   console.log(`private key: ${file}  (back it up; without it you can't ship updates)`);
   console.log(`RADAR_FW_PUBKEY=${publicKey}`);

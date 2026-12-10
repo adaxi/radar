@@ -13,6 +13,7 @@
 #include "net.h"
 #include "ota.h"
 #include "protocol.h"
+#include "slog.h"
 #include "storage.h"
 
 #ifndef RADAR_FW_PUBKEY
@@ -32,7 +33,10 @@ void begin() {
   const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
   esp_app_desc_t desc;
   // Report a rollback once: the service shows a red notice and stops offering that version.
-  if (bad && esp_ota_get_partition_description(bad, &desc) == ESP_OK && storage::text("rb_ver") != desc.version) rolledBack = desc.version;
+  if (bad && esp_ota_get_partition_description(bad, &desc) == ESP_OK && storage::text("rb_ver") != desc.version) {
+    rolledBack = desc.version;
+    slog::event("rolled back from firmware %s", desc.version);
+  }
 }
 
 std::string rolledBackFrom() {
@@ -41,6 +45,7 @@ std::string rolledBackFrom() {
 }
 
 static void fail(const std::string& id, const std::string& why) {
+  slog::event("update failed: %s", why.c_str());
   {
     std::lock_guard<std::mutex> g(app.lock);
     app.updatingPct = -1;
@@ -125,6 +130,7 @@ static void install(void* arg) {
       } else if (esp_ota_end(handle) != ESP_OK || esp_ota_set_boot_partition(slot) != ESP_OK) {
         fail(job->id, "could not activate the new firmware");
       } else {
+        slog::event("update %s verified and installed, restarting", o.version.c_str());
         net::send(protocol::ack(job->id, true));
         storage::setText("rb_ver", "");
         delay(1000);  // let the ack go out
@@ -150,6 +156,7 @@ void offer(const std::string& cmdId, JsonVariantConst args) {
     net::send(protocol::ack(cmdId, false, "bad ota command"));
     return;
   }
+  slog::event("update %s offered%s, waiting for the update window", o.version.c_str(), o.urgent ? " (urgent)" : "");
   std::lock_guard<std::mutex> g(m);
   waiting = o;
   waitingId = cmdId;
@@ -183,9 +190,11 @@ void checkImage(bool serviceAnswered, int64_t uptimeMs) {
   bool pending = esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
   switch (ota::checkImage(pending, serviceAnswered, uptimeMs)) {
     case ota::ImageAction::MarkValid:
+      slog::event("new firmware confirmed, rollback cancelled");
       esp_ota_mark_app_valid_cancel_rollback();
       break;
     case ota::ImageAction::RollBack:
+      slog::event("new firmware never reached the service, rolling back");
       esp_ota_mark_app_invalid_rollback_and_reboot();
       break;
     case ota::ImageAction::None:

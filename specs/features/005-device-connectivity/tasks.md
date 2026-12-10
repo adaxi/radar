@@ -96,6 +96,16 @@ Design: ./design.md (Approved)
   - Bench sheet: `firmware/test/manual/usability.md`
   - Verify: done in < 5 minutes; notes recorded in `firmware/test/manual/usability.md`.
 
+- [ ] **T8 — Serial log**
+  - Covers: R7.1–R7.4
+  - Depends on: T1
+  - Do: `lib/diag` turns two snapshots of the device state into log lines; the health task
+    snapshots `app` every 100 ms and prints the changes; events (config, screens, commands,
+    update failures, join attempts) log directly.
+  - Test: `firmware/test/test_diag` (native) — one line per change, nothing when unchanged,
+    no password unless the bench flag is set.
+  - Verify: on the board, the serial monitor shows setup, joining, pairing and online.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -112,6 +122,7 @@ Design: ./design.md (Approved)
 | NFR2 | T5 |
 | NFR3 | T3 |
 | NFR4 | T7 |
+| R7.1–R7.4 | T8 |
 
 ## Changelog
 - 2026-12-09 — Draft created.
@@ -119,3 +130,4 @@ Design: ./design.md (Approved)
 - 2026-12-10 — Device logic written and tested natively ahead of the board (see Progress notes).
 - 2026-12-10 — Bench sheets added (`firmware/test/manual/`); setup, join-result, link-QR and countdown screens drawn and golden-tested (`test/test_device_screens`). T6's native test is the service's glibc check.
 - 2026-12-10 — Hardware glue written (see Glue notes). A device with no saved network now starts setup at once (R1.1) instead of after 2 minutes; setup ends only on an actual rejoin (review fix).
+- 2026-12-10 — T8 (serial log, R7) added.

@@ -9,6 +9,7 @@
 #include "net.h"
 #include "ota.h"
 #include "pins.h"
+#include "slog.h"
 #include "storage.h"
 #include "triggers.h"
 #include "updater.h"
@@ -42,7 +43,7 @@ static void task(void*) {
   pinMode(pins::BOOT_BUTTON, INPUT_PULLUP);
   triggers::Hold hold;
   bool burstCleared = false, stable = false;
-  int64_t nextSecond = 0;
+  int64_t nextSecond = 0, nextLog = 0;
   esp_task_wdt_add(nullptr);
   for (;;) {
     esp_task_wdt_reset();
@@ -56,6 +57,10 @@ static void task(void*) {
       app.countdown = p.countdown;
     }
     if (p.setup) net::requestSetup(wifi::Reason::BootButton);
+    if (t >= nextLog) {
+      nextLog = t + 100;
+      slog::poll();  // 005 R7.1
+    }
 
     if (!burstCleared && triggers::burstOver(t)) {
       storage::setCounter("burst", 0);
@@ -64,6 +69,7 @@ static void task(void*) {
     if (!stable && ota::stable(t)) {
       storage::setCounter("crashes", 0);  // ran 5 minutes: not a crash loop
       storage::promoteConfig();           // and this config is good (008 R3.1)
+      slog::event("ran 5 minutes: crash counter cleared, config marked good");
       stable = true;
     }
 

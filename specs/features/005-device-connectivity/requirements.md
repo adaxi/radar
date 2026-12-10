@@ -1,7 +1,7 @@
 # 005 Device setup & connectivity — Requirements
 
 Status: Approved
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Summary
 Get the device online and keep it online at a home the owner never visits. The recipient
@@ -79,6 +79,16 @@ outage, so that it isn't a dead box on the wall.
 1. WHEN connected, the system SHALL sync the clock via NTP.
 2. The system SHALL use the configured time zone (default Europe/Brussels) including DST.
 
+### R7 — Serial log
+**User story:** As the owner, I want to see what the device is doing over USB, so that I
+can test and debug it without the panel (or when the panel shows nothing useful).
+
+**Acceptance criteria**
+1. WHEN the device's connection state changes (Wi-Fi mode, setup screen, joining a network, link to the service, offline indicator, pairing code, update progress, BOOT countdown), the device SHALL write one line describing the new state to its USB serial log.
+2. WHEN the device receives a configuration, a playlist, a screen or a command, or an update fails, it SHALL write one line saying so (with the reason for a failure).
+3. The serial log SHALL NOT contain Wi-Fi passwords or the device credential.
+4. The serial log SHALL NOT contain the setup access point password, except in the bench test build (`lolin_s3_test`, never shipped), where it is printed so the portal can be tested without the panel.
+
 ## Non-functional requirements
 - **NFR1 (recovery):** WHEN a saved network comes back after an outage, the device SHALL be back online within 5 minutes without anyone touching it.
 - **NFR2 (security):** Wi-Fi passwords and the device credential SHALL be stored encrypted on the device and never sent back to any UI.
@@ -101,3 +111,4 @@ outage, so that it isn't a dead box on the wall.
 - 2026-12-09 — Service builds screens: screen push (R4.6), offline uses last screens (R5); BOOT-button option (R3.5).
 - 2026-12-09 — BOOT button confirmed reachable (R3.5 no longer optional); service link after setup (R1.8, R1.9).
 - 2026-12-09 — Approved.
+- 2026-12-10 — R7 (serial log) added so the network, portal and update checks can run before the panel has power; owner-approved.

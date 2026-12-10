@@ -17,6 +17,7 @@
 #include "app.h"
 #include "portal.h"
 #include "protocol.h"
+#include "slog.h"
 #include "storage.h"
 #include "updater.h"
 
@@ -183,6 +184,7 @@ void applyConfig(const std::string& json, bool fromService) {
   devconfig::Config cfg;
   if (!devconfig::parse(doc.as<JsonVariantConst>(), cfg)) return;
   if (fromService) storage::saveConfig(json);  // pending until it has run 5 minutes (008 R3.1)
+  slog::event("config %s (%u bytes)", fromService ? "received" : "restored from flash", static_cast<unsigned>(json.size()));
 
   auto saved = storage::networks();
   wifi::merge(saved, cfg.wifi);  // 005 R2.3
@@ -201,6 +203,7 @@ void applyConfig(const std::string& json, bool fromService) {
 
 static void handleCommand(const protocol::Message& m) {
   const std::string& name = m.name;
+  slog::event("command: %s", name.c_str());
   if (name == "reboot") {
     send(protocol::ack(m.id, true));
     delay(500);
@@ -255,6 +258,7 @@ static void handleText(const std::string& text) {
       break;
     }
     case protocol::Type::AuthInvalid:  // revoked (007 R3.6): forget the token, pair again
+      slog::event("service: token rejected, pairing again");
       storage::setToken("");
       sock.close();
       break;
@@ -280,6 +284,7 @@ static void handleText(const std::string& text) {
         // on every connect, and if that is what crashes, safe mode would crash too. A new
         // one is stored and tried after a restart; the crash counter starts over for it.
         if (json != storage::loadConfig()) {
+          slog::event("safe mode: new config stored, restarting to try it");
           storage::saveConfig(json);
           storage::setFlag("crash_sticky", false);
           storage::setFlag("crash_cfg", false);
@@ -299,6 +304,7 @@ static void handleText(const std::string& text) {
       awaitingBinary = true;
       break;
     case protocol::Type::ScreenDel: {
+      slog::event("screen %s removed", m.id.c_str());
       {
         std::lock_guard<std::mutex> g(app.lock);
         app.store.remove(m.id);
@@ -307,6 +313,7 @@ static void handleText(const std::string& text) {
       break;
     }
     case protocol::Type::Playlist: {
+      slog::event("playlist: %u screens", static_cast<unsigned>(m.ids.size()));
       {
         std::lock_guard<std::mutex> g(app.lock);
         app.store.setPlaylist(m.ids);
@@ -332,6 +339,7 @@ static void handleBinary(const std::string& data) {
     ok = app.store.put(pendingMeta, bin, data.size());
   }
   if (ok) storage::saveScreen(pendingMeta.rot.id, pendingText, bin, data.size());
+  slog::event("screen %s %s (%u bytes)", pendingMeta.rot.id.c_str(), ok ? "received" : "rejected", static_cast<unsigned>(data.size()));
 }
 
 /** Screens and playlist from flash, shown before the network is up (005 R5.1). */
@@ -371,14 +379,20 @@ static bool wrongPassword(uint8_t reason) {
 /** Tries one network for up to 15 s. */
 static bool join(const std::string& ssid, const std::string& psk) {
   lastDisconnect = 0;
+  slog::event("joining %s", ssid.c_str());
   WiFi.begin(ssid.c_str(), psk.c_str());
   for (int i = 0; i < 150; i++) {
-    if (WiFi.status() == WL_CONNECTED) return true;
+    if (WiFi.status() == WL_CONNECTED) {
+      slog::event("joined %s, ip %s", ssid.c_str(), WiFi.localIP().toString().c_str());
+      return true;
+    }
     if (wrongPassword(lastDisconnect)) break;
     portal::loop();
     esp_task_wdt_reset();
     delay(100);
   }
+  slog::event("could not join %s (%s, reason %u)", ssid.c_str(), wrongPassword(lastDisconnect) ? "wrong password" : "no answer",
+              static_cast<unsigned>(lastDisconnect));
   WiFi.disconnect(false, false);
   return false;
 }
@@ -390,6 +404,7 @@ static bool joinSaved() {
   for (int i = 0; i < n; i++) seen.push_back({WiFi.SSID(i).c_str(), WiFi.RSSI(i)});
   WiFi.scanDelete();
   auto saved = storage::networks();
+  slog::event("wifi scan: %d networks in range, %u saved", n < 0 ? 0 : n, static_cast<unsigned>(saved.size()));
   for (const auto& c : wifi::candidates(saved, seen)) {
     if (join(c.ssid, c.psk)) {
       wifi::joined(saved, c.ssid, nowMs());
@@ -501,6 +516,7 @@ static void task(void*) {
     // Service link: only when on a network; its absence never triggers setup (005 R5.3).
     if (WiFi.status() == WL_CONNECTED && !sock.isOpen() && t >= nextAttempt) {
       if (sock.open(url, storage::token())) {
+        slog::event("service: connected to %s:%d%s", url.host.c_str(), url.port, storage::token().empty() ? ", not paired yet" : "");
         failures = 0;
         sock.sendText(protocol::hello(hwId(), FW_VERSION, {"scroll", "slide"}, updater::rolledBackFrom()));
         nextStatus = t + 2000;
@@ -508,6 +524,8 @@ static void task(void*) {
         nextAttempt = t + wifi::backoffMs(++failures);  // 005 R5.2
         IPAddress ip;
         bool dnsOk = WiFi.hostByName(url.host.c_str(), ip) == 1;
+        slog::event("service: can't reach %s:%d (%s), retry in %d s", url.host.c_str(), url.port, dnsOk ? "name resolves" : "name doesn't resolve",
+                    static_cast<int>((nextAttempt - t) / 1000));
         std::lock_guard<std::mutex> g(app.lock);
         app.offline = dnsOk ? display::Offline::Service : display::Offline::Internet;  // 005 R5.4
         if (app.link != Link::Pairing) app.link = Link::Offline;
@@ -522,6 +540,7 @@ static void task(void*) {
         else handleText(data);
       }
       if (r < 0) {
+        slog::event("service: connection lost");
         sock.close();
         nextAttempt = t + wifi::backoffMs(++failures);
       } else {

@@ -96,6 +96,21 @@ stateDiagram-v2
 | NVS corrupted | Erase NVS namespace, start in Setup (device still pairs again) |
 | Portal open but nobody finishes | Keeps retrying saved networks (R3.2) |
 
+## Serial log (R7)
+Two kinds of line, written to the native-USB serial port at 115200 baud, prefixed with
+seconds since boot:
+
+- **State lines** — the health task copies the shown state from `app` into a plain
+  `diag::Snapshot` every 100 ms; `diag::changes(before, after)` returns one line per field
+  that changed (`wifi: setup (no network)`, `link: pairing, code 4F7K2Q`, `update: 40 %`).
+  Polling one snapshot keeps the log out of the code paths it describes; a change shorter
+  than 100 ms may be missed, which is fine for a human reading along.
+- **Event lines** — things that aren't state: config/playlist/screen received, commands,
+  join attempts and their result, socket connect failures, update failures with the reason.
+
+Secrets never go in (R7.3). The setup password is added to the setup line only when built
+with `RADAR_LOG_SETUP_PASSWORD`, which only `lolin_s3_test` sets (R7.4, NFR3).
+
 ## Testing strategy
 - **Unit (host, PlatformIO native):** state machine transitions incl. timers (R3.x),
   boot-burst counter, backoff schedule.
@@ -115,3 +130,4 @@ stateDiagram-v2
 - 2026-12-09 — Approved.
 - 2026-12-10 — QR margin and portal endpoints recorded as built; the QR library is vendored (C23 fix).
 - 2026-12-10 — Setup exit on an actual rejoin only; immediate setup without saved networks.
+- 2026-12-10 — Serial log (R7) design added.

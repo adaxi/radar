@@ -41,7 +41,7 @@ void setup() {
   esp_task_wdt_config_t wdt = {.timeout_ms = 30000, .idle_core_mask = 0, .trigger_panic = true};
   if (esp_task_wdt_reconfigure(&wdt) != ESP_OK) esp_task_wdt_init(&wdt);
 
-  Serial.printf("radar %s, hw %s, PSRAM %u bytes%s\n", FW_VERSION, hwId().c_str(), ESP.getPsramSize(),
+  Serial.printf("radar %s, hw %s, PSRAM %u bytes%s\n", FW_VERSION, hwId().c_str(), static_cast<unsigned>(ESP.getPsramSize()),
                 app.safeMode ? ", SAFE MODE" : "");
   net::start(forceSetup);
   panel::start();
