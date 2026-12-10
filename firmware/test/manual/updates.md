@@ -75,7 +75,13 @@ commands (type them in the serial monitor).
   0.1.7 normally, online in 4.5 s, the service re-sent the update at once, it installed in
   13 s and 0.1.9 confirmed itself. Device page now shows a "restarting" step after the
   download (it said "downloading" until the device already ran the new version).
-- Still to do: update window (non-urgent), other-key image, and the panel's "Updating" /
-  "Safe mode" screens.
+- §1 update window: window set to 21:05–21:11, 0.1.8 chosen without "Install now" at
+  21:01:53 → device logged "waiting for the update window", started at 21:05:01, confirmed.
+- §1 other key: image signed with a throwaway key → upload refused ("The signature doesn't
+  match this image and the configured key."). Forced (signature swapped in the database
+  after a valid upload) → device downloaded it, `update failed: bad signature`, kept 0.1.8;
+  device page: failed, bad signature. Tampered release removed afterwards.
+- Seen, harmless: `wifi scan failed (-2)` once while an update was running.
+- Still to do: the panel's "Updating" and "Safe mode" screens (needs the panel).
 
 _(fill in)_
