@@ -178,7 +178,7 @@ Device-owned tables (`config_versions`, `device_status`, `device_logs`, `command
 migration 0010: MySQL ignores `REFERENCES` written inline on a column, which is how the
 earlier migrations declared them. Use `addForeignKeyConstraint` for new ones.
 
-From 0011 (010, accounts) migrations are forward-only: 0011 drops the device secrets and
+From 0012 (010, accounts) migrations are forward-only: 0012 drops the device secrets and
 old sessions, which can't be restored.
 
 ## 8. Security

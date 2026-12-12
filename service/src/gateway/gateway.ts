@@ -191,10 +191,12 @@ export class DeviceGateway {
     const previous = this.online.get(deviceId);
     if (previous && previous !== session) previous.socket.close(4002, "replaced");
     this.online.set(deviceId, session);
-    await this.deps.devices.touch(deviceId, session.fw ?? "?", new Date(this.now()));
+    // hello.ok goes out before any await: once the session is online, pushes (config,
+    // screens) can reach it, and they must not overtake hello.ok.
     session.socket.send(
       JSON.stringify({ type: "hello.ok", device_id: deviceId, server_time: this.now() } satisfies ServiceMessage),
     );
+    await this.deps.devices.touch(deviceId, session.fw ?? "?", new Date(this.now()));
     const device = this.describe(session);
     for (const fn of this.readyListeners) fn(device);
   }

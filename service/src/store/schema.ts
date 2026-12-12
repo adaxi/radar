@@ -23,6 +23,7 @@ export interface DevicesTable {
   fw_progress: number | null;
   fw_message: string | null;
   fw_urgent: Generated<boolean>;
+  owner_id: string | null;
   last_seen: Date | null;
   created_at: ColumnType<Date, never, never>;
 }
@@ -41,6 +42,7 @@ export interface ConfigVersionsTable {
   device_id: string;
   version: number;
   doc: string;
+  author_id: string | null;
   author_name: string;
   created_at: ColumnType<Date, never, never>;
 }
@@ -78,6 +80,7 @@ export interface CommandsTable {
   device_id: string;
   name: string;
   args: string;
+  author_id: string | null;
   created_by: string;
   state: CommandState;
   result: string | null;
@@ -106,6 +109,49 @@ export interface FollowedStateTable {
   updated_at: Date;
 }
 
+export type Role = "admin" | "user";
+export interface AccountsTable {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: Role;
+  created_at: ColumnType<Date, never, never>;
+  last_sign_in_at: Date | null;
+}
+export type AccountRow = Selectable<AccountsTable>;
+
+export interface SignInLinksTable {
+  token_hash: string;
+  email: string;
+  next: string;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: ColumnType<Date, never, never>;
+}
+
+export interface DeviceSharesTable {
+  device_id: string;
+  email: string;
+  created_by: string;
+  created_at: ColumnType<Date, never, never>;
+}
+
+export type DeviceEventKind = "shared" | "unshared" | "left" | "moved";
+export interface DeviceEventsTable {
+  id: Generated<number>;
+  device_id: string;
+  t: ColumnType<Date, Date | undefined, never>;
+  actor_id: string | null;
+  actor_name: string;
+  kind: DeviceEventKind;
+  detail: string;
+}
+
+export interface MailCountsTable {
+  month: string;
+  sent: number;
+}
+
 export interface Database {
   cache: CacheTable;
   devices: DevicesTable;
@@ -117,4 +163,9 @@ export interface Database {
   commands: CommandsTable;
   assets: AssetsTable;
   followed_state: FollowedStateTable;
+  accounts: AccountsTable;
+  sign_in_links: SignInLinksTable;
+  device_shares: DeviceSharesTable;
+  device_events: DeviceEventsTable;
+  mail_counts: MailCountsTable;
 }

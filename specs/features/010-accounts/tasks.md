@@ -1,23 +1,23 @@
 # 010 Accounts and sign-in by email — Tasks
 
-Status: Draft
+Status: Approved
 Design: ./design.md (Approved)
 
 T1–T5 are building blocks with no UI change; the switch from secrets to accounts happens
 in T6, so the service stays usable until then. T12 deploys it.
 
-- [ ] **T1 — Migration 0011 and store types**
-  - Covers: R8.1, R8.3, R8.5, R8.6, R4.5 (columns), arch §7
-  - Do: migration `0011_accounts`: create `accounts`, `sign_in_links`, `device_shares`,
-    `device_events`, `mail_counts`; `devices` + `owner_id` (FK restrict), − `secret_hash`,
-    − `secret_version`; recreate `sessions` with `account_id` (FK cascade);
-    `config_versions` and `commands` + `author_id` (FK set null). All foreign keys with
-    `addForeignKeyConstraint`. No `down`. Kysely types in `store/schema.ts`.
+- [x] **T1 — Migration 0011 and store types**
+  - Covers: R8.1, R8.3, R8.4, R8.6, R4.5 (columns), arch §7
+  - Do: migration `0011_accounts`, adds only (design "Moving from shared secrets"):
+    create `accounts`, `sign_in_links`, `device_shares`, `device_events`, `mail_counts`;
+    `devices` + `owner_id` (FK restrict); `config_versions` and `commands` + `author_id`
+    (FK set null). All foreign keys with `addForeignKeyConstraint`. Kysely types in
+    `store/schema.ts`.
   - Verify: `test/accounts/migration.int.test.ts`: a database migrated to 0010 with a
-    paired device, config history, a command, a session and a device secret → after 0011
-    the device row and token are intact and a FakeDevice connects with its token (R8.3),
-    history names are intact (R8.4), `sessions` is empty (R8.5), no shares (R8.6), and the
-    foreign keys exist in `information_schema`.
+    paired device, config history and a command → after 0011 the device row and token
+    are intact and a FakeDevice connects with its token (R8.3), history names are intact
+    (R8.4), no shares and no owner (R8.6), and the foreign keys exist in
+    `information_schema`; `down` then `up` again works.
 
 - [ ] **T2 — Email addresses and the hourly limiter**
   - Covers: R1.11, NFR2
@@ -69,7 +69,8 @@ in T6, so the service stays usable until then. T12 deploys it.
     routes `GET/POST /signin` (Turnstile widget, the step order of the design, paused
     page), `GET/POST /signin/link`, `/welcome`, `POST /signout`; `Referrer-Policy` and
     `no-store` on link pages. Remove `RADAR_ADMIN_SECRET`, the secret sign-in and the
-    device-secret routes and views. Until T7, admins see everything as before and users
+    device-secret routes and views. Migration `0012_drop_secrets` (drop the secret
+    columns, recreate `sessions` per account). Until T7, admins see everything as before and users
     see an empty dashboard.
   - Verify: `test/accounts/signin.int.test.ts` with `CapturingMailer` and a fake
     verifier: identical pages for known and unknown addresses (R1.3); link works once
@@ -81,7 +82,7 @@ in T6, so the service stays usable until then. T12 deploys it.
     on GET and POST and signed-in pages still work (R10.3, R10.4); new address → user,
     admin list → admin, welcome asks for a name (R2.1, R2.2, R3.2); role change applies
     on the next request (R3.4); the first admin adopts migrated devices (R8.2); the old
-    admin secret no longer signs in (R8.5); email addresses absent from info logs (NFR4).
+    admin secret no longer signs in and a session from before 0012 is rejected (R8.5); email addresses absent from info logs (NFR4).
 
 - [ ] **T7 — Device ownership and access**
   - Covers: R4.1–R4.5, R6.5, 007 R3.2, R3.4, R3.6, R3.7
@@ -172,7 +173,7 @@ in T6, so the service stays usable until then. T12 deploys it.
 | R8.1, R8.3 | T1, T12 |
 | R8.2 | T6, T12 |
 | R8.4, R8.6 | T1 |
-| R8.5 | T1, T6 |
+| R8.5 | T6 |
 | R9.1–R9.8 | T8 |
 | R10.1, R10.2, R10.5 | T4 |
 | R10.3, R10.4 | T6 |
@@ -184,3 +185,6 @@ in T6, so the service stays usable until then. T12 deploys it.
 
 ## Changelog
 - 2026-12-12 — Draft created.
+- 2026-12-12 — Approved by the owner.
+- 2026-12-12 — T1 and T6: migration split into 0011 (adds, T1) and 0012 (drops secrets and old sessions, T6); see the design changelog.
+- 2026-12-12 — T1 done: `test/accounts/migration.int.test.ts` (5 tests); health test updated for 0011 and the new foreign keys; 200 tests pass. Found on the way: the gateway could send a config push before `hello.ok` to a reconnecting device (a flaky pairing test); `hello.ok` now goes out before any await.

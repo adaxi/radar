@@ -256,14 +256,17 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 
 ### Moving from shared secrets
 - **Covers:** R8, 007 R1.4
-- Migration `0011_accounts`, run on start like the others:
-  1. create `accounts`, `sign_in_links`, `device_shares`, `device_events`;
-  2. `devices`: add `owner_id` (nullable, FK `accounts.id`, `ON DELETE RESTRICT` so an
-     account can't vanish while it owns devices), drop `secret_hash` and
-     `secret_version`;
-  3. drop and recreate `sessions` as `(id_hash, account_id → accounts ON DELETE CASCADE,
-     expires_at, created_at)`. Every old session ends (R8.5);
-  4. `config_versions`, `commands`: add `author_id`.
+- Two migrations, both run on start like the others, and deployed together:
+  - `0011_accounts` only **adds**, so the code before T6 keeps working on it:
+    1. create `accounts`, `sign_in_links`, `device_shares`, `device_events`,
+       `mail_counts`;
+    2. `devices`: add `owner_id` (nullable, FK `accounts.id`, `ON DELETE RESTRICT` so an
+       account can't vanish while it owns devices);
+    3. `config_versions`, `commands`: add `author_id`.
+  - `0012_drop_secrets` ships with the switch to accounts (T6):
+    1. `devices`: drop `secret_hash` and `secret_version`;
+    2. drop and recreate `sessions` as `(id_hash, account_id → accounts ON DELETE
+       CASCADE, expires_at, created_at)`. Every old session ends (R8.5).
 - Device tokens (`token_hash`) and everything device-owned are untouched, so paired
   devices stay connected (R8.3) and pre-existing devices have no shares (R8.6).
 - `RADAR_ADMIN_SECRET` is no longer read; Zod ignores unknown variables, so an old `.env`
@@ -271,8 +274,8 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 - Order on the deployed server: set `RADAR_ADMIN_EMAILS`, the `RADAR_SCW_*` variables,
   `RADAR_MAIL_FROM` and the Turnstile keys, deploy, sign in with the admin address → the existing devices,
   the board included, are in your account.
-- `down` isn't provided for 0011 (the secrets can't be restored); arch §7 notes that
-  migrations are forward-only from here.
+- `0011` has a `down`; `0012` doesn't (the secrets can't be restored). Arch §7 notes that
+  migrations are forward-only from 0012.
 
 ## Data model
 
@@ -351,8 +354,8 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
   - admin: account list and detail (R6.1, R6.2); move owner keeps config and connection,
     drops the new owner's share, writes an event (R7.2–R7.4);
   - migration: a database at 0010 with a device, history, a session and a device secret
-    → after 0011 the FakeDevice still connects with its token, history names are intact,
-    the old session is rejected, and the first admin adopts the device (R8.1–R8.6).
+    → after 0011 and 0012 the FakeDevice still connects with its token, history names are
+    intact, the old session is rejected, and the first admin adopts the device (R8.1–R8.6).
 - **Phone UI (Playwright):** sign in end to end with the captured link, welcome name,
   share a device, and the account page at 375 px (007 NFR6).
 - **Manual, once:** the Turnstile widget passes on a phone and in dark mode; a real email from Scaleway TEM arrives, isn't marked as spam, and its link
@@ -379,3 +382,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — Human check with Cloudflare Turnstile before sending a sign-in link (R1.12, R1.13), at the owner's request.
 - 2026-12-12 — Email through Scaleway TEM instead of Postmark (owner's provider); monthly email budget with `mail_counts` (R10).
 - 2026-12-12 — Approved by the owner.
+- 2026-12-12 — From T1: the migration is split into 0011 (adds only) and 0012 (drops the secrets and old sessions, with T6), because the code before T6 still signs in with secrets.

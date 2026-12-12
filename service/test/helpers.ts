@@ -27,12 +27,12 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 
 export type TestDb = { container: StartedMySqlContainer; db: Db };
 
-/** Fresh MySQL 8.4 in Docker, migrated. */
-export async function startDb(): Promise<TestDb> {
+/** Fresh MySQL 8.4 in Docker, migrated unless `migrate` is false. */
+export async function startDb({ migrate = true } = {}): Promise<TestDb> {
   const container = await new MySqlContainer("mysql:8.4").start();
   // Same option as docker-compose.yml: plain connection on a private network.
   const db = createDb(`${container.getConnectionUri()}?allowPublicKeyRetrieval=true`);
-  await migrateToLatest(db);
+  if (migrate) await migrateToLatest(db);
   return { container, db };
 }
 

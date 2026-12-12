@@ -22,7 +22,7 @@ describe("health and migrations (MySQL)", () => {
   });
 
   it("migrates an empty database, and is idempotent", async () => {
-    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state", "0009_firmware_rollout", "0010_device_foreign_keys"]);
+    expect(await migrateToLatest(db)).toEqual(["0001_cache", "0002_devices", "0003_sessions", "0004_config_versions", "0005_firmware_releases", "0006_status_logs_commands", "0007_assets", "0008_followed_state", "0009_firmware_rollout", "0010_device_foreign_keys", "0011_accounts"]);
     expect(await migrateToLatest(db)).toEqual([]);
     const { rows } = await sql<{ n: number }>`select count(*) as n from cache`.execute(db);
     expect(Number(rows[0]?.n)).toBe(0);
@@ -34,7 +34,8 @@ describe("health and migrations (MySQL)", () => {
       select table_name as t, delete_rule as rule from information_schema.referential_constraints
       where constraint_schema = database() and referenced_table_name = 'devices' order by table_name`.execute(db);
     expect(rows.map((r) => `${r.t}:${r.rule}`)).toEqual([
-      "commands:CASCADE", "config_versions:CASCADE", "device_logs:CASCADE", "device_status:CASCADE", "followed_state:CASCADE",
+      "commands:CASCADE", "config_versions:CASCADE", "device_events:CASCADE", "device_logs:CASCADE", "device_shares:CASCADE",
+      "device_status:CASCADE", "followed_state:CASCADE",
     ]);
   });
 
