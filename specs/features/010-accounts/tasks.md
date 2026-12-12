@@ -1,0 +1,186 @@
+# 010 Accounts and sign-in by email — Tasks
+
+Status: Draft
+Design: ./design.md (Approved)
+
+T1–T5 are building blocks with no UI change; the switch from secrets to accounts happens
+in T6, so the service stays usable until then. T12 deploys it.
+
+- [ ] **T1 — Migration 0011 and store types**
+  - Covers: R8.1, R8.3, R8.5, R8.6, R4.5 (columns), arch §7
+  - Do: migration `0011_accounts`: create `accounts`, `sign_in_links`, `device_shares`,
+    `device_events`, `mail_counts`; `devices` + `owner_id` (FK restrict), − `secret_hash`,
+    − `secret_version`; recreate `sessions` with `account_id` (FK cascade);
+    `config_versions` and `commands` + `author_id` (FK set null). All foreign keys with
+    `addForeignKeyConstraint`. No `down`. Kysely types in `store/schema.ts`.
+  - Verify: `test/accounts/migration.int.test.ts`: a database migrated to 0010 with a
+    paired device, config history, a command, a session and a device secret → after 0011
+    the device row and token are intact and a FakeDevice connects with its token (R8.3),
+    history names are intact (R8.4), `sessions` is empty (R8.5), no shares (R8.6), and the
+    foreign keys exist in `information_schema`.
+
+- [ ] **T2 — Email addresses and the hourly limiter**
+  - Covers: R1.11, NFR2
+  - Do: `accounts/email.ts` `normaliseEmail()`; `WindowLimiter` (N per hour per key,
+    bounded memory) next to `FailureLimiter` in `web/rateLimit.ts`.
+  - Verify: `test/accounts/units.test.ts` (case and spaces, invalid addresses, 254-char
+    limit); `test/web/units.test.ts` (5 per address, 20 per IP, window slides, memory
+    bounded).
+
+- [ ] **T3 — Mailer: Scaleway TEM, log and capture**
+  - Covers: R1.10, NFR5, arch D10
+  - Depends on: T1
+  - Do: `mail/mailer.ts` with `ScalewayMailer` (one `fetch`, 10 s timeout, non-2xx =
+    failure), `LogMailer`, `CapturingMailer` for tests; the sign-in email text and HTML;
+    env `RADAR_MAIL`, `RADAR_SCW_SECRET_KEY`, `RADAR_SCW_PROJECT_ID`, `RADAR_SCW_REGION`,
+    `RADAR_MAIL_FROM`, validated in `config.ts` (Scaleway variables required unless
+    `RADAR_MAIL=log`).
+  - Verify: `test/mail/mailer.test.ts` against a local HTTP stub: URL with region, header,
+    JSON body shape with `project_id`; 4xx, 5xx and timeout → failure; email body has the
+    link and "15 minutes" (NFR5); `test/config.test.ts` (missing key refused unless log).
+
+- [ ] **T4 — Monthly email budget**
+  - Covers: R10.1, R10.2, R10.5
+  - Depends on: T1
+  - Do: `mail/budget.ts` `MailBudget` with `reserve()` (one `INSERT … ON DUPLICATE KEY
+    UPDATE`) and `paused()`, UTC month from the injected clock; env
+    `RADAR_MAIL_MONTHLY_CAP` (default 200); one warning log when the cap is reached.
+  - Verify: `test/mail/budget.int.test.ts`: cap 2 → third reserve refused; 10 concurrent
+    reserves with cap 3 → exactly 3 succeed; a new `MailBudget` on the same DB sees the
+    count (R10.5); next month (fake clock) reserves again; default 200 (R10.2).
+
+- [ ] **T5 — Turnstile verifier**
+  - Covers: R1.12, R1.13, arch D11
+  - Do: `accounts/turnstile.ts` `TurnstileVerifier.verify(token, ip)` (siteverify POST,
+    10 s timeout, checks `success`, `action = signin`, `hostname`); results `pass` /
+    `fail` / `unreachable`; env `RADAR_CAPTCHA`, `RADAR_TURNSTILE_SITE_KEY`,
+    `RADAR_TURNSTILE_SECRET`; `RADAR_CAPTCHA=off` refused at start unless `RADAR_MAIL=log`.
+  - Verify: `test/accounts/turnstile.test.ts` against a local stub (pass, `success:false`,
+    wrong action, wrong hostname, 5xx and timeout → unreachable); `test/config.test.ts`
+    (off without log refused).
+
+- [ ] **T6 — Sign-in by link, accounts and sessions**
+  - Covers: R1.1–R1.10, R1.12, R1.13, R2.1–R2.3, R3.1, R3.2, R3.4, R8.2, R8.5, R10.3,
+    R10.4, NFR1, NFR3, NFR4
+  - Depends on: T2–T5
+  - Do: `accounts/accounts.ts` (find or create, admin from `RADAR_ADMIN_EMAILS`, adopt
+    owner-less devices on admin creation), `accounts/links.ts` (issue, peek, consume,
+    purge with the hourly job); `SessionStore` keyed by account, lookup joins `accounts`;
+    routes `GET/POST /signin` (Turnstile widget, the step order of the design, paused
+    page), `GET/POST /signin/link`, `/welcome`, `POST /signout`; `Referrer-Policy` and
+    `no-store` on link pages. Remove `RADAR_ADMIN_SECRET`, the secret sign-in and the
+    device-secret routes and views. Until T7, admins see everything as before and users
+    see an empty dashboard.
+  - Verify: `test/accounts/signin.int.test.ts` with `CapturingMailer` and a fake
+    verifier: identical pages for known and unknown addresses (R1.3); link works once
+    and dies after 15 min (R1.4); a newer link kills older ones (R1.5); used/expired page
+    (R1.6); GET doesn't consume, POST does (NFR3); DB holds only the hash (NFR1); another
+    browser can use the link (R1.7); 30-day cookie (R1.8); sign-out ends one session
+    (R1.9); mailer failure → 503 and no usable link (R1.10); failed or missing check and
+    unreachable verifier send nothing (R1.12, R1.13); paused budget shows the paused page
+    on GET and POST and signed-in pages still work (R10.3, R10.4); new address → user,
+    admin list → admin, welcome asks for a name (R2.1, R2.2, R3.2); role change applies
+    on the next request (R3.4); the first admin adopts migrated devices (R8.2); the old
+    admin secret no longer signs in (R8.5); email addresses absent from info logs (NFR4).
+
+- [ ] **T7 — Device ownership and access**
+  - Covers: R4.1–R4.5, R6.5, 007 R3.2, R3.4, R3.6, R3.7
+  - Depends on: T6
+  - Do: `accounts/access.ts` `access()`; `requireDevice` uses it (404 when null),
+    `requireOwner` for unlink and remove; pairing open to every account and sets
+    `owner_id`; dashboard "My devices" / "Shared with me"; `author_id` written with
+    config saves, restores and commands.
+  - Verify: `test/accounts/access.test.ts` (every role × relation); `test/accounts/
+    devices.int.test.ts`: pairing sets the owner (R4.2); another user gets 404 on every
+    device route (R4.4); owner can unlink and remove, admin can do all on any device
+    (R4.3, R6.5); config history stores author id and name (R4.5). Existing
+    `test/web/web.int.test.ts` updated to sign in with accounts.
+
+- [ ] **T8 — Sharing and device events**
+  - Covers: R9.1–R9.8, R7.4 (events table), NFR4
+  - Depends on: T7
+  - Do: `accounts/shares.ts`; Sharing section on the device page (owner and admin),
+    "Shared with you by …" and Leave for members; `device_events` writer; history page
+    merges events with config versions.
+  - Verify: `test/accounts/sharing.int.test.ts`: share with an existing account →
+    member sees and edits settings but can't unlink, remove or share (R9.1, R9.4); share
+    with an unknown address → active once that account is created, no email captured
+    (R9.2, R9.3); owner sees members and pending shares, stop sharing ends access on the
+    next request (R9.5); leave with confirm (R9.6); own address and duplicate refused
+    (R9.7); events in history (R9.8); a member can't see other members' addresses (NFR4).
+
+- [ ] **T9 — Account page and removing an account**
+  - Covers: R5.1–R5.4
+  - Depends on: T8
+  - Do: `/account` (email, display name, sign out, danger zone); confirm page listing
+    devices and their members; `AccountStore.remove()` in the order of the design
+    (gateway removal per owned device, then shares, links, account).
+  - Verify: `test/accounts/removal.int.test.ts`: confirm lists devices and members
+    (R5.1); after removal a connected FakeDevice falls back to pairing, the account's
+    shares and links are gone, sessions end (R5.2); its changes on another account's
+    device still show its name (R5.3); an admin has no remove button and the route
+    refuses (R5.4).
+
+- [ ] **T10 — Admin pages**
+  - Covers: R3.3, R6.1–R6.4, R7.1–R7.4, R10.6
+  - Depends on: T9
+  - Do: nav "Accounts"; `/admin/accounts` with this month's email count; `/admin/
+    accounts/:id` with role switch and remove; `/admin/devices`; Owner select and Move on
+    the device page; last-admin guard with row locks.
+  - Verify: `test/accounts/admin.int.test.ts`: list columns and email count (R6.1,
+    R10.6); detail shows owned and shared devices (R6.2); role switch (R6.3); demoting or
+    removing the last admin refused, also with two concurrent demotions (R3.3); remove
+    another account (R6.4); devices list with owners and members (R7.1); move keeps config
+    and the FakeDevice connection, drops the new owner's share and writes an event
+    (R7.2–R7.4); a user gets 404 on every `/admin` route.
+
+- [ ] **T11 — Phone check and deployment docs**
+  - Covers: 007 NFR6, R1.1, deployment
+  - Depends on: T10
+  - Do: Playwright phone run; update `docs/deploy.md` (Scaleway TEM domain and IAM key,
+    Turnstile widget, new variables, migration order), `.env.example`,
+    `docker-compose.yml`, `README.md`.
+  - Verify: `test/web/phone.int.test.ts`: sign in with the captured link, welcome name,
+    share a device and the account page at 375 px without horizontal scroll; docs
+    reviewed by the owner.
+
+- [ ] **T12 — Deploy and check on radar.adaxisoft.be**
+  - Covers: R8.1–R8.3, R1.12, NFR5 (manual)
+  - Depends on: T11
+  - Do (with the owner): back up the database; set the new variables; deploy; sign in
+    with the admin address.
+  - Verify: the board stays online through the deploy without pairing again and appears
+    in the admin's devices (R8.2, R8.3); the Turnstile widget passes on a phone and in
+    dark mode (R1.12); a real email from Scaleway TEM arrives, isn't marked as spam, and
+    its link still works after the mail app previewed it (NFR3, NFR5); the email count
+    on the admin page went up by one. Results in `docs/deploy.md` or the changelog here.
+
+## Coverage check
+| Requirement | Tasks |
+|-------------|-------|
+| R1.1–R1.10 | T6 (R1.1 also T11) |
+| R1.11 | T2 |
+| R1.12, R1.13 | T5, T6 (R1.12 also T12) |
+| R2.1–R2.3 | T6 |
+| R3.1, R3.2, R3.4 | T6 |
+| R3.3 | T10 |
+| R4.1–R4.5 | T7 (R4.5 columns T1) |
+| R5.1–R5.4 | T9 |
+| R6.1–R6.4 | T10 |
+| R6.5 | T7 |
+| R7.1–R7.4 | T10 (events table T8) |
+| R8.1, R8.3 | T1, T12 |
+| R8.2 | T6, T12 |
+| R8.4, R8.6 | T1 |
+| R8.5 | T1, T6 |
+| R9.1–R9.8 | T8 |
+| R10.1, R10.2, R10.5 | T4 |
+| R10.3, R10.4 | T6 |
+| R10.6 | T10 |
+| NFR1, NFR3 | T6 (NFR3 also T12) |
+| NFR2 | T2 |
+| NFR4 | T6, T8 |
+| NFR5 | T3, T12 |
+
+## Changelog
+- 2026-12-12 — Draft created.

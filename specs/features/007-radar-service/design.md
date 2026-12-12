@@ -21,7 +21,7 @@ small Docker image.
 |----------|---------|---------|
 | `RADAR_DB_URL` | `mysql://radar:pw@mysql:3306/radar?allowPublicKeyRetrieval=true` | MySQL (R1.3); extra `mysql2` options as query parameters, e.g. `ssl` for a remote DB |
 | `RADAR_PUBLIC_URL` | `https://radar.example.com` | Links, QR codes, device URL |
-| `RADAR_ADMIN_SECRET` | 32+ random chars | Admin sign-in (R2.1) |
+| ~~`RADAR_ADMIN_SECRET`~~ | | Removed by 010; see 010 design "Configuration" for the email variables |
 | `RADAR_DATA_DIR` | `/data` | Volume for firmware + assets (R1.3) |
 | `RADAR_FW_PUBKEY` | base64 Ed25519 public key | Verify uploads before offering them (008) |
 | `RADAR_COINGECKO_KEY` etc. | | Free data-source keys |
@@ -33,6 +33,9 @@ small Docker image.
 - Footprint target: < 200 MB RSS with a handful of devices (`--max-old-space-size=256`).
 
 ## Access
+> **Superseded (2026-12-12)** by 010's design (accounts and sign-in links). The session
+> cookie, CSRF rule and mobile-first layout below still apply; the secrets don't.
+
 - **Covers:** R2, NFR2–NFR4
 - Sign-in page asks for **secret** + **display name** (R2.4). Admin secret → scope `admin`;
   a device secret → scope `device:<id>` (R2.1–R2.3).
@@ -207,3 +210,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-10 — Look and feel (Dusk palette, Wave mark, button and navigation rules) after a UI/UX review.
 - 2026-12-10 — Nunito for headings (owner choice).
 - 2026-12-10 — Unlinked devices are shown as unlinked (owner: unlinking "did nothing" — it worked, but nothing on screen changed).
+- 2026-12-12 — Access section and `RADAR_ADMIN_SECRET` superseded by 010 (accounts).

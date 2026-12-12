@@ -1,7 +1,7 @@
 # radar — Build plan
 
 Status: Approved
-Last updated: 2026-12-09
+Last updated: 2026-12-12
 
 The order in which feature tasks are built. Task ids are `<feature>/T<n>`, e.g. `007/T3`
 = task T3 in `features/007-radar-service/tasks.md`. Each milestone ends with something
@@ -74,6 +74,20 @@ survives router off/on and moving to a new network with only a phone.
 | 005/T7 | Usability check: a non-technical person sets up Wi-Fi from the panel |
 | — | Pair at home, hand over, give the recipient their device secret |
 
+## M6 — Accounts
+Personal accounts replace the shared secrets (010). Can run before or after M5.
+
+| Task | What |
+|------|------|
+| 010/T1–T5 | Migration 0011, email addresses, limiter, Scaleway TEM mailer, monthly budget, Turnstile |
+| 010/T6 | Sign-in by emailed link; secrets removed |
+| 010/T7–T10 | Device ownership, sharing, account removal, admin pages |
+| 010/T11–T12 | Phone check, deployment docs, deploy to radar.adaxisoft.be |
+
+**Done when:** on radar.adaxisoft.be the owner signs in by email and finds the board in
+their account without pairing again, and a second account can be given a shared device.
+
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
+- 2026-12-12 — M6 (accounts, 010) added.

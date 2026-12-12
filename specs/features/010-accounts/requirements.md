@@ -38,6 +38,8 @@ clicking a link, so that I don't have to keep or share a secret.
 9. A signed-in user SHALL be able to sign out, which ends that browser's session only.
 10. IF the email can't be sent, THEN the service SHALL tell the person to try again later and log the error.
 11. Email addresses SHALL be compared without regard to upper and lower case, and leading and trailing spaces SHALL be ignored.
+12. Before sending a sign-in link, the service SHALL require the person to pass a check that they're human. IF the check is missing or fails, THEN the service SHALL send nothing and show the form again with a message.
+13. IF the human check can't be completed because the service providing it is unreachable, THEN the service SHALL send nothing and tell the person to try again later.
 
 ### R2 — Create an account
 **User story:** As the recipient, I want an account to be created from my email address
@@ -127,6 +129,18 @@ so that each of us can change what it shows from our own account.
 7. IF the owner shares a device with their own address or with an existing member, THEN the service SHALL say so and change nothing.
 8. The device's history SHALL record who shared it or stopped sharing it, with whom, and when.
 
+### R10 — Monthly email budget
+**User story:** As the owner, I want the service to stop sending sign-in emails before the
+email provider's free monthly allowance runs out, so that sign-in never costs money.
+
+**Acceptance criteria**
+1. The service SHALL count the sign-in emails it hands to the email provider in each calendar month (UTC), whether or not sending succeeds.
+2. The owner SHALL be able to set the monthly cap through configuration. It SHALL default to 200.
+3. WHEN the count reaches the cap, the service SHALL send no more sign-in emails until the next month begins. The sign-in page SHALL say that signing in by email is paused and give the date it works again.
+4. WHILE sending is paused, browsers already signed in SHALL stay signed in, and everything except sending sign-in links SHALL work as usual.
+5. The count SHALL survive restarts of the service.
+6. An admin SHALL see this month's count and the cap.
+
 ## Non-functional requirements
 - **NFR1 (security):** Sign-in links SHALL carry a random token of at least 128 bits, and the service SHALL store only a hash of it.
 - **NFR2 (security):** The service SHALL limit sign-in link requests to 5 per address per hour and 20 per IP address per hour.
@@ -152,3 +166,5 @@ so that each of us can change what it shows from our own account.
 - 2026-12-12 — Q2 answered by the owner: the emulator stays admin-only.
 - 2026-12-12 — Q3 answered by the owner: devices can be shared. R9 added; R4.1, R4.3, R4.4, R5.1, R5.2, R6.1, R6.2, R6.5, R7.1–R7.3 and NFR4 adjusted, R8.6 added, for owners and members.
 - 2026-12-12 — Approved by the owner.
+- 2026-12-12 — R1.12, R1.13 (human check before sending a sign-in link) added at the owner's request.
+- 2026-12-12 — R10 (monthly email budget, default cap 200) added at the owner's request: the email provider's free plan allows 300 emails a month.

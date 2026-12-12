@@ -111,7 +111,7 @@ Consequences:
 | 007 | radar service (remote management) | `features/007-radar-service/` | Done |
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · device code written · needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
-| 010 | Accounts and sign-in by email | `features/010-accounts/` | Requirements approved · design next |
+| 010 | Accounts and sign-in by email | `features/010-accounts/` | Design approved · tasks in review |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).

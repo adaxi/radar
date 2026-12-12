@@ -50,6 +50,8 @@ status. (product.md "System overview")
 | D6 | **App-level Ed25519 signature on firmware**, no Secure Boot | Secure Boot burns eFuses irreversibly — one mistake bricks a device we can't reach | Secure Boot v2 |
 | D7 | **Config as versioned JSON documents** in MySQL | History + revert (007 R4.6) and optimistic locking (R4.7) are trivial; schema evolves with screen types | One column per setting |
 | D8 | **Pairing code is the only way to link a device** — the owner pairs at home before handover | One mechanism covers 007 R3.3 and R3.4 | Baking tokens in at flash time |
+| D10 | **Sign-in by emailed single-use link** (010); email through **Scaleway Transactional Email's HTTP API** with one `fetch`, no SDK, capped per month (010 R10) | Nothing for people to remember or hand over; one HTTP call needs no dependency | Shared secrets (007 R2, deprecated); passwords; SMTP with nodemailer |
+| D11 | **Cloudflare Turnstile** checks the sign-in form before any email is sent (010 R1.12) | Free, usually no puzzle, works on phones; verified server-side with one HTTP call | hCaptcha (more puzzles); reCAPTCHA (tracking, score tuning); proof of work (doesn't detect bots) |
 
 ## 3. Service components
 
@@ -153,8 +155,13 @@ device never needs a diff history. Reconnect backoff: 1 s → 5 min (005 R5.2).
 
 | Table | Content |
 |-------|---------|
-| `devices` | id, name, hw_id, token_hash, secret_hash, secret_version, fw_current, fw_target, last_seen |
-| `config_versions` | device_id, version, doc (JSON), author_name, created_at — newest = current |
+| `devices` | id, name, hw_id, token_hash, owner_id, fw_current, fw_target, last_seen |
+| `accounts` | id, email (unique), display_name, role (admin/user), last_sign_in_at (010) |
+| `sign_in_links` | token_hash, email, next, expires_at, used_at (010) |
+| `mail_counts` | month (YYYY-MM, UTC), sent: sign-in emails per month (010 R10) |
+| `device_shares` | device_id, email: members of a device, by address (010 R9) |
+| `device_events` | device_id, t, actor, kind (shared/unshared/left/moved), detail (010) |
+| `config_versions` | device_id, version, doc (JSON), author_id, author_name, created_at — newest = current |
 | `followed_flights` | device_id, flight_no, date, state, last_data (JSON), expires_at |
 | `device_status` | latest status JSON per device |
 | `device_logs` | device_id, t, level, msg — purged after 7 days |
@@ -162,7 +169,7 @@ device never needs a diff history. Reconnect backoff: 1 s → 5 min (005 R5.2).
 | `firmware_releases` | version, notes, file path, sha256, signature, min_hw |
 | `assets` | kind (airline_logo, coin_logo, icon), key, file path, source, fetched_at |
 | `cache` | provider, key, value (JSON), expires_at — route lookups, etc. |
-| `sessions` | browser sessions: scope (admin / device_id), display_name, secret_version, expires |
+| `sessions` | browser sessions: account_id, expires_at (010) |
 
 Files (firmware images, asset originals) live on the mounted volume `/data` (007 R1.3).
 
@@ -171,15 +178,22 @@ Device-owned tables (`config_versions`, `device_status`, `device_logs`, `command
 migration 0010: MySQL ignores `REFERENCES` written inline on a column, which is how the
 earlier migrations declared them. Use `addForeignKeyConstraint` for new ones.
 
+From 0011 (010, accounts) migrations are forward-only: 0011 drops the device secrets and
+old sessions, which can't be restored.
+
 ## 8. Security
 
 - TLS everywhere; the service runs behind the owner's reverse proxy (007 R1.6, NFR1).
-- **Admin secret** from env `RADAR_ADMIN_SECRET`. **Device secrets** (web sign-in, 007 R2)
-  and **device tokens** (firmware auth, 005 R4.2) are separate random 256-bit values,
-  stored as SHA-256 hashes (they're high-entropy, so a slow hash isn't needed).
-- Regenerating a device secret bumps `secret_version`; sessions with an older version
-  are rejected (007 R2.5).
-- Sign-in rate limit: 5 attempts / minute / IP, exponential lockout (007 NFR3). The IP is
+- **People** sign in with single-use links sent by email (D10, 010). **Sign-in link
+  tokens**, **session cookies** and **device tokens** (firmware auth, 005 R4.2) are
+  random 256-bit values stored as SHA-256 hashes (they're high-entropy, so a slow hash
+  isn't needed). A link only signs in through a button on the page it opens, so mail
+  scanners can't use it (010 NFR3).
+- Roles are read from the account on every request; admins are named by
+  `RADAR_ADMIN_EMAILS` when their account is created (010 R3).
+- The sign-in form needs a passed Turnstile check before an email is sent (D11), and fails
+  closed when Turnstile can't be reached.
+- Sign-in emails: 5 per hour per address, 20 per hour per IP (010 NFR2). The IP is
   the one the reverse proxy saw: the service trusts exactly one proxy hop, so a client's own
   `X-Forwarded-For` can't change it. The limiter's memory is bounded.
 - Port 8080 is published on `127.0.0.1` only by default (`RADAR_BIND`); Docker bypasses
@@ -256,3 +270,6 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-10 — §9: internal RAM budget, from the board (11 KB left before; ~78 KB after moving frames and ≥512-byte allocations to PSRAM).
 - 2026-12-10 — §7: foreign keys were never created (inline REFERENCES is ignored by MySQL); migration 0010 adds them. Found while adding device removal (007 R3.7).
 - 2026-12-10 — §9: mbedTLS allocates from PSRAM first (bench on wss://radar.adaxisoft.be: 28 KB internal left with TLS in internal RAM).
+- 2026-12-12 — D10 (sign-in by emailed link); §7 accounts, links, shares, events, sessions per account, forward-only from 0011; §8 secrets replaced (010).
+- 2026-12-12 — D11: Cloudflare Turnstile before sign-in emails (010 R1.12).
+- 2026-12-12 — D10: Scaleway TEM instead of Postmark; §7 `mail_counts` (010 R10).
