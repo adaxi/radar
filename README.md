@@ -31,11 +31,10 @@ All data comes from free public sources. Nothing to subscribe to.
 The sign has no buttons. Everything happens in a web page that works on a phone:
 
 - **Sign in with your email.** No password: you get a link that works once.
-- **Change what it shows:** your location and watch area, which screens appear, how long
+- **Change what it shows:** your location (picked on a map) and watch area, which screens appear, how long
   each one stays, which coins and flights. Every change is kept, and you can go back to an
   earlier version.
-- **See it live:** what the sign is showing right now, whether it's online, and the planes
-  around you on a map.
+- **See it live:** what the sign is showing right now and whether it's online.
 - **Share it** with the people you live with: they sign in with their own email and can
   change the settings too.
 - **Fix it from a distance:** restart it, show a test pattern, or put it in Wi-Fi setup mode.
