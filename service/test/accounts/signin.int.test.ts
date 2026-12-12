@@ -366,10 +366,10 @@ describe("sign-in by email link (010 T6)", () => {
     expect(account.role).toBe("admin");
   });
 
-  it("until device ownership (T7), a user sees no devices and gets 404 on device and admin pages", async () => {
-    const owner = (await signInAs(t.db, { now: () => clock })).cookie;
+  it("a new user sees only their own devices, and admin pages answer 404 (R4.3, R4.4; 010 T7)", async () => {
+    const { cookie: owner, accountId } = await signInAs(t.db, { now: () => clock });
     const id = "dev_signin00000000000001";
-    await sql`INSERT INTO devices (id, name, hw_id) VALUES (${id}, 'Hall', '700000000001')`.execute(t.db);
+    await sql`INSERT INTO devices (id, name, hw_id, owner_id) VALUES (${id}, 'Hall', '700000000001', ${accountId})`.execute(t.db);
     expect((await c.get("/", { cookie: owner })).body).toContain(`/d/${id}`);
 
     const user = await signIn("plain@example.com", "Plain");
@@ -378,7 +378,8 @@ describe("sign-in by email link (010 T6)", () => {
     expect(home.body).not.toContain(`/d/${id}`);
     expect(home.body).not.toContain('aria-label="Sections"');
     expect((await c.get("/partials/devices", { cookie: user })).body).toContain("No devices yet.");
-    for (const url of [`/d/${id}`, `/d/${id}/settings`, `/d/${id}/history`, "/devices/add", "/firmware", "/assets", "/emulator"]) {
+    expect((await c.get("/devices/add", { cookie: user })).statusCode).toBe(200); // pairing is open to every account (R4.2)
+    for (const url of [`/d/${id}`, `/d/${id}/settings`, `/d/${id}/history`, "/firmware", "/assets", "/emulator"]) {
       expect((await c.get(url, { cookie: user })).statusCode, url).toBe(404);
     }
     expect((await c.post(`/d/${id}/remove`, { confirm: "on" }, { cookie: user })).statusCode).toBe(404);

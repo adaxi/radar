@@ -194,20 +194,33 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 
 ### Access to devices
 - **Covers:** R4, R6.5, R9.4; 007 R3.2, R3.6, R3.7
-- `access(session, device)`:
+- `access(viewer, device, sharedWith)`, pure (the caller reads the device's share
+  addresses, so it's unit-tested without a database):
   - `admin` when the account's role is admin;
   - `owner` when `device.owner_id = account.id`;
   - `member` when a `device_shares` row has the account's email;
   - `null` otherwise.
 - `requireDevice` (existing preHandler) uses it: `null` → the 404 page (R4.4). A new
   `requireOwner` allows `owner` and `admin` only, for unlink, remove and sharing
-  (R4.3, R9.4). Everything else on a device (settings, status, logs, commands, preview,
-  firmware, history, setup mode) stays on `requireDevice`.
+  (R4.3, R9.4); a member asking gets 403 "Only the owner can do that" (they can see the
+  device, so 404 would be a lie), anyone else the 404 of `requireDevice`. Everything else
+  on a device (settings, status, logs, commands, preview, firmware, history, setup mode)
+  stays on `requireDevice`.
 - Pairing (`POST /devices/add`) is open to any signed-in account and sets `owner_id` to
   that account (R4.2, 007 R3.4). The admin-only "register before handover" path stays
   admin-only (007 R3.3).
-- Dashboard `/`: "My devices" (owned) and "Shared with me" (member). Admins also get
-  `/admin/devices` (below).
+- Pairing hardware that is already a device (007 R3.6 keeps its id, settings and history):
+  - the claimant can access the old device (owner, member, admin) → it's linked back with
+    the same id and **the same owner**, so a member re-pairing an unlinked device doesn't
+    take it over;
+  - the old device has no owner (from before accounts) → the claimant adopts it (R8.2);
+  - otherwise (given away or reset without being removed) → the old device is removed as
+    in 007 R3.7 and a new one is created for the claimant (R4.2), so the previous owner's
+    settings, history and members don't pass to a stranger (R4.4).
+- Dashboard `/`: "My devices" (owned) and "Shared with me" (member, shown when there is
+  one), with **Add device** for everyone. Admins see their own devices here too; every
+  device is on `/admin/devices` (below), and until that page exists (T10) they reach
+  others' devices by link.
 - The emulator, firmware upload and assets stay admin-only (009 R4.1, 008).
 
 ### Sharing
@@ -268,7 +281,9 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 - `config_versions` and `commands` gain `author_id` (nullable, FK `accounts.id` `ON DELETE
   SET NULL`) next to the existing `author_name` / `created_by`, which keep being written
   with the display name at the time. Pages show the name column, so old rows (no id) and
-  rows of removed accounts read the same.
+  rows of removed accounts read the same. A restore is written as "<name> (restored vN)"
+  with the account's id. Changes the service makes itself (a followed flight that's over,
+  006 R4.4) have no account: name only, `author_id` NULL.
 
 ### Moving from shared secrets
 - **Covers:** R8, 007 R1.4
@@ -402,3 +417,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T4: `reserve()` uses an ensure-row insert then a guarded `UPDATE`; the single `INSERT … ON DUPLICATE KEY UPDATE` can't detect a refusal because mysql2 sets `CLIENT_FOUND_ROWS`.
 - 2026-12-12 — T6: the hourly job also purges expired sessions; request logs redact the link token; every page waits for the welcome name; an invalid `RADAR_ADMIN_EMAILS` is refused at start; the expired-link page shows the paused message while sending is paused. Routes in `web/account-routes.ts` as planned; until T7, accounts with role `user` see no devices and get 404 on device and admin pages.
 - 2026-12-12 — T6: link pages use `Referrer-Policy: same-origin` instead of `no-referrer`; found by the phone test: `no-referrer` makes the browser send `Origin: null` on the "Sign in" POST, which the CSRF check refuses. The token still never leaves the site in a Referer.
+- 2026-12-12 — T7: `access()` takes the device's share addresses so it stays pure; a member trying to unlink or remove gets 403, not 404; pairing hardware that is already a device keeps its owner when the claimant can access it and otherwise starts a new device (the old one removed), found while giving `link()` an owner; admins' dashboard lists their own devices, others' come with `/admin/devices` (T10); service-made changes have no `author_id`.

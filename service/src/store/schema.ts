@@ -117,6 +117,14 @@ export interface AccountsTable {
 }
 export type AccountRow = Selectable<AccountsTable>;
 
+/**
+ * Who made a change (010 R4.5): the account, and the display name it had then, which
+ * pages show. A plain string is a change made by the service itself (no account).
+ */
+export type Author = string | { id: string; name: string };
+export const authorName = (a: Author): string => (typeof a === "string" ? a : a.name);
+export const authorId = (a: Author): string | null => (typeof a === "string" ? null : a.id);
+
 export interface SignInLinksTable {
   token_hash: string;
   email: string;

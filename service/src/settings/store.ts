@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import type { Db } from "../store/db.js";
+import { authorId, authorName, type Author } from "../store/schema.js";
 import { buildConfigSchema, defaultConfig, type ConfigDoc } from "./schema.js";
 
 export type CurrentConfig = { version: number; doc: ConfigDoc };
@@ -64,7 +65,7 @@ export class ConfigStore {
    * Saves `doc` as a new version if nobody saved since `baseVersion` (007 R4.7);
    * otherwise returns the newer configuration untouched.
    */
-  async save(deviceId: string, doc: ConfigDoc, author: string, baseVersion: number): Promise<SaveResult> {
+  async save(deviceId: string, doc: ConfigDoc, author: Author, baseVersion: number): Promise<SaveResult> {
     return this.db.transaction().execute(async (trx) => {
       const { rows } = await sql<{ v: number | null }>`
         select max(version) as v from config_versions where device_id = ${deviceId} for update`.execute(trx);
@@ -73,7 +74,7 @@ export class ConfigStore {
       const version = latest + 1;
       await trx
         .insertInto("config_versions")
-        .values({ device_id: deviceId, version, doc: JSON.stringify(doc), author_name: author })
+        .values({ device_id: deviceId, version, doc: JSON.stringify(doc), author_name: authorName(author), author_id: authorId(author) })
         .execute();
       return { ok: true as const, version };
     });

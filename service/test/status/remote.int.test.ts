@@ -5,13 +5,14 @@ import { encodePng } from "../../src/render/encode.js";
 import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import { helloOn, screenContext } from "../context.js";
-import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { ADMIN_EMAIL, signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.6–R4.7 (history), R5 (status, logs, preview, offline alert), R6 (commands).
 describe("remote management", () => {
   let t: TestDb;
   let s: Running;
   let admin: string;
+  let adminId: string;
   const origin = "http://localhost:80";
 
   const post = (url: string, data: Record<string, string>, cookie = admin, extra: Record<string, string> = {}) =>
@@ -27,7 +28,8 @@ describe("remote management", () => {
     const d = new FakeDevice(s.wsUrl, hwId);
     await d.connect();
     d.hello();
-    const id = (await s.gateway.claim((await d.waitFor("pair.code")).code, name))!;
+    // Paired by the admin, so it's on the admin's dashboard (010 R4.2).
+    const id = (await s.gateway.claim((await d.waitFor("pair.code")).code, name, { accountId: adminId, email: ADMIN_EMAIL, role: "admin" }))!;
     await d.waitFor("playlist");
     return { d, id };
   };
@@ -46,7 +48,7 @@ describe("remote management", () => {
   beforeAll(async () => {
     t = await startDb();
     s = await startServer(t.db, { commands: { ackTimeoutMs: 500 }, registry: createRegistry([helloOn]) });
-    admin = await signIn("Owner");
+    ({ cookie: admin, accountId: adminId } = await signInAs(t.db));
   });
   afterAll(async () => {
     await s?.app.close();

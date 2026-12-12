@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import sharp from "sharp";
+import { access, canManage, type Access } from "../accounts/access.js";
 import type { AssetStore } from "../assets/store.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
 import type { FirmwareRollout } from "../firmware/rollout.js";
@@ -17,7 +18,7 @@ import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
 import { diffConfig } from "../settings/diff.js";
 import type { SettingsService } from "../settings/service.js";
 import type { DeviceRepo } from "../store/devices.js";
-import type { AssetKind, DeviceRow } from "../store/schema.js";
+import type { AssetKind, Author, DeviceRow } from "../store/schema.js";
 import { STATIC, webModule } from "./assets.js";
 import { registerAccountRoutes, type AccountDeps } from "./account-routes.js";
 import { send, SESSION_COOKIE } from "./reply.js";
@@ -49,6 +50,8 @@ declare module "fastify" {
   interface FastifyRequest {
     session?: Session | undefined;
     device?: DeviceRow | undefined;
+    /** What the signed-in account may do with `device` (010 R4.3). */
+    access?: Access | undefined;
   }
 }
 
@@ -116,31 +119,48 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const toSignIn = (req: FastifyRequest, reply: FastifyReply) =>
     reply.redirect(`/signin?next=${encodeURIComponent(req.url)}`);
 
-  // Until device ownership (010 T7): admins manage every device as before; other
-  // accounts see no devices, and admin pages answer as if they didn't exist.
+  // Admin pages (firmware, logos, emulator) answer other accounts as if they didn't exist.
   const isAdmin = (req: FastifyRequest) => req.session?.role === "admin";
+
+  const requireSession = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.session) return toSignIn(req, reply);
+  };
 
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!req.session) return toSignIn(req, reply);
     if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
   };
 
+  /** Owner, member or admin (010 R4.3, R6.5); anyone else: as if it didn't exist (R4.4). */
   const requireDevice = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
     if (!req.session) return toSignIn(req, reply);
-    if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
-    req.device = await deps.devices.get(req.params.id);
-    if (!req.device) return send(reply, views.notFoundPage(), 404);
+    const device = await deps.devices.get(req.params.id);
+    const a = device ? access(req.session, device, await deps.devices.sharedWith(device.id)) : null;
+    if (!device || !a) return send(reply, views.notFoundPage(), 404);
+    req.device = device;
+    req.access = a;
   };
 
-  /** Display name for attributing a change (R4.5); set before any page is reachable (R2.2). */
-  const authorOf = (req: FastifyRequest): string => req.session?.displayName ?? "?";
+  /** Unlink and remove: the owner and admins only (010 R4.3, R6.5, R9.4). */
+  const requireOwner = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    await requireDevice(req, reply);
+    if (reply.sent) return reply;
+    if (!canManage(req.access ?? null)) return send(reply, views.ownerOnlyPage(req.device!, isAdmin(req)), 403);
+  };
+
+  /** Account and display name for attributing a change (R4.5); the name is set before any page is reachable (R2.2). */
+  const authorOf = (req: FastifyRequest): Exclude<Author, string> => ({ id: req.session!.accountId, name: req.session!.displayName ?? "?" });
 
   registerAccountRoutes(app, { ...deps, now });
 
   // ---- Devices -----------------------------------------------------------------
 
   const card = (d: DeviceRow): views.DeviceCard => ({ ...d, online: deps.gateway.isOnline(d.id), linked: d.token_hash !== null });
-  const cards = async (): Promise<views.DeviceCard[]> => (await deps.devices.list()).map(card);
+  /** "My devices" and "Shared with me" (010 design "Access to devices"). */
+  const sections = async (session: Session): Promise<views.DeviceSections> => {
+    const [mine, shared] = await Promise.all([deps.devices.listOwned(session.accountId), deps.devices.listSharedWith(session.email)]);
+    return { mine: mine.map(card), shared: shared.map(card) };
+  };
   /** The device's own time zone, for times on its pages (007 design "Look and feel"). */
   const timeZoneOf = async (id: string): Promise<string> => {
     const tz = (await deps.settings.current(id)).doc.general?.timezone;
@@ -161,30 +181,31 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   app.get("/", async (req, reply) => {
     if (!req.session) return toSignIn(req, reply);
     const removed = (req.query as { removed?: string }).removed;
-    const admin = isAdmin(req);
-    return send(reply, views.dashboardPage(admin ? await cards() : [], now(), alertMs, removed, admin));
+    return send(reply, views.dashboardPage(await sections(req.session), now(), alertMs, removed, isAdmin(req)));
   });
 
   app.get("/partials/devices", async (req, reply) => {
     if (!req.session) return toSignIn(req, reply);
-    return send(reply, views.deviceCards(isAdmin(req) ? await cards() : [], now(), alertMs));
+    return send(reply, views.deviceSections(await sections(req.session), now(), alertMs));
   });
 
-  app.get("/devices/add", { preHandler: requireAdmin }, async (_req, reply) => send(reply, views.addDevicePage({})));
+  // Pairing is open to every signed-in account; the device becomes theirs (010 R4.2, 007 R3.4).
+  app.get("/devices/add", { preHandler: requireSession }, async (req, reply) => send(reply, views.addDevicePage({}, isAdmin(req))));
 
   app.post<{ Body: { code?: string; name?: string } }>(
     "/devices/add",
-    { preHandler: requireAdmin },
+    { preHandler: requireSession },
     async (req, reply) => {
+      const admin = isAdmin(req);
       const code = (req.body?.code ?? "").trim();
       const name = (req.body?.name ?? "").trim().slice(0, 64);
       if (!code || !name) {
-        return send(reply, views.addDevicePage({ error: "Enter both the code and a name.", code, name }), 400);
+        return send(reply, views.addDevicePage({ error: "Enter both the code and a name.", code, name }, admin), 400);
       }
-      const id = await deps.gateway.claim(code, name);
+      const id = await deps.gateway.claim(code, name, req.session!);
       if (!id) {
         const error = "No device is showing that code. Check the panel; codes change every 15 minutes.";
-        return send(reply, views.addDevicePage({ error, code, name }), 400);
+        return send(reply, views.addDevicePage({ error, code, name }, admin), 400);
       }
       return reply.redirect(`/d/${id}`, 303);
     },
@@ -197,6 +218,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       reply,
       views.devicePage(card(req.device!), now(), {
         admin: isAdmin(req),
+        canManage: canManage(req.access ?? null),
         status,
         commands,
         screenIds: deps.pusher.screenIds(id),
@@ -287,18 +309,16 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   // Revoke the device's credential: it disconnects and shows a pairing code again (007 R3.6).
   // Settings and history stay; entering the new code links the same device back.
-  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/unlink", { preHandler: requireAdmin }, async (req, reply) => {
-    const device = await deps.devices.get(req.params.id);
-    if (!device) return send(reply, views.notFoundPage(), 404);
+  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/unlink", { preHandler: requireOwner }, async (req, reply) => {
+    const device = req.device!;
     if (req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}`, 303);
     await deps.gateway.revoke(device.id);
     return reply.redirect(`/d/${device.id}`, 303);
   });
 
   // Remove a device and everything it had (007 R3.7).
-  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/remove", { preHandler: requireAdmin }, async (req, reply) => {
-    const device = await deps.devices.get(req.params.id);
-    if (!device) return send(reply, views.notFoundPage(), 404);
+  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/remove", { preHandler: requireOwner }, async (req, reply) => {
+    const device = req.device!;
     if (req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}`, 303);
     await deps.gateway.remove(device.id);
     return reply.redirect(`/?removed=${encodeURIComponent(device.name)}`, 303);
@@ -398,7 +418,8 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!doc) return send(reply, views.notFoundPage(), 404);
       const current = await deps.settings.current(device.id);
       // Restoring = saving an old version again, so it stays in the history too.
-      const author = `${authorOf(req).slice(0, 40)} (restored v${version})`;
+      const who = authorOf(req);
+      const author = { ...who, name: `${who.name.slice(0, 40)} (restored v${version})` };
       await deps.settings.save(device.id, doc, author, current.version);
       return reply.redirect(`/d/${device.id}/history?restored=${version}`, 303);
     },
@@ -437,7 +458,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     const kind = fields.kind as AssetKind;
     if (!KINDS.includes(kind)) return send(reply, views.assetsPage(await deps.assets.list(), { error: "Pick a kind." }), 400);
     const key = (fields.key ?? "").trim();
-    const result = await deps.assets.upload(kind, key, bytes, authorOf(req));
+    const result = await deps.assets.upload(kind, key, bytes, authorOf(req).name);
     if (!result.ok) return send(reply, views.assetsPage(await deps.assets.list(), { error: result.error }), 400);
     // Screens pick it up on their next build; rebuild online devices now.
     for (const d of await deps.devices.list()) if (deps.gateway.isOnline(d.id)) void deps.pusher.refresh(d.id);
@@ -489,7 +510,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       notes: fields.notes ?? "",
       image,
       signature: (fields.signature || fields.signature_file || "").trim(),
-      uploadedBy: authorOf(req),
+      uploadedBy: authorOf(req).name,
     });
     if (!result.ok) return render(result.error, 400);
     return reply.redirect(`/firmware?uploaded=${encodeURIComponent(result.release.version)}`, 303);

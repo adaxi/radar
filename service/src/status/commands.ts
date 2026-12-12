@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { newId } from "../crypto.js";
 import type { DeviceGateway } from "../gateway/gateway.js";
 import type { Db } from "../store/db.js";
-import type { CommandRow, CommandState } from "../store/schema.js";
+import { authorId, authorName, type Author, type CommandRow, type CommandState } from "../store/schema.js";
 
 /** Commands a user can send (007 R6.1, R6.2); `status_now` is the preview's refresh (R5.3). */
 export const COMMANDS = ["reboot", "test_pattern", "show_screen", "setup_mode", "status_now"] as const;
@@ -38,11 +38,11 @@ export class Commands {
     });
   }
 
-  async send(deviceId: string, name: CommandName, args: Record<string, unknown>, by: string): Promise<string> {
+  async send(deviceId: string, name: CommandName, args: Record<string, unknown>, by: Author): Promise<string> {
     const id = newId("cmd");
     await this.db
       .insertInto("commands")
-      .values({ id, device_id: deviceId, name, args: JSON.stringify(args), created_by: by, state: "queued" })
+      .values({ id, device_id: deviceId, name, args: JSON.stringify(args), created_by: authorName(by), author_id: authorId(by), state: "queued" })
       .execute();
     await this.deliver({ id, deviceId, name, args });
     return id;

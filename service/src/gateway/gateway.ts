@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { RawData, WebSocket } from "ws";
 import { newPairingCode, newToken, normalisePairingCode, sha256 } from "../crypto.js";
 import { parseDeviceMessage, type DeviceMessage, type ServiceMessage } from "../protocol/messages.js";
+import { access, type Viewer } from "../accounts/access.js";
 import type { DeviceRepo } from "../store/devices.js";
 
 export type GatewayOptions = {
@@ -142,12 +143,24 @@ export class DeviceGateway {
     });
   }
 
-  /** Links the device showing `code` (007 R3.4). Returns its id, or null if no such code. */
-  async claim(code: string, name: string): Promise<string | null> {
+  /**
+   * Links the device showing `code` (007 R3.4). Returns its id, or null if no such code.
+   * The account entering the code owns a new device (010 R4.2). Hardware that is already
+   * a device of someone the claimant can't see (given away or reset without being
+   * removed) becomes a new device: the old one is removed first, so its settings, history
+   * and members don't pass to the new holder (010 design "Access to devices").
+   */
+  async claim(code: string, name: string, claimant?: Viewer): Promise<string | null> {
     const session = this.pairing.get(normalisePairingCode(code));
     if (!session?.pairing || !session.hwId || session.pairing.expiresAt <= this.now()) return null;
+    if (claimant) {
+      const existing = await this.deps.devices.findByHwId(session.hwId);
+      if (existing?.owner_id && !access(claimant, existing, await this.deps.devices.sharedWith(existing.id))) {
+        await this.deps.devices.remove(existing.id);
+      }
+    }
     const token = newToken();
-    const deviceId = await this.deps.devices.link(session.hwId, name, sha256(token));
+    const deviceId = await this.deps.devices.link(session.hwId, name, sha256(token), claimant?.accountId ?? null);
     this.endPairing(session);
     session.socket.send(JSON.stringify({ type: "pair.ok", device_id: deviceId, token } satisfies ServiceMessage));
     await this.becomeOnline(session, deviceId);

@@ -226,19 +226,36 @@ export function deviceCards(devices: DeviceCard[], now: number, alertMs: number)
   })}`;
 }
 
-export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number, removed?: string, admin = true): SafeHtml {
+/** The devices an account sees on its dashboard (010 R4.3, design "Access to devices"). */
+export type DeviceSections = { mine: DeviceCard[]; shared: DeviceCard[] };
+
+/** "My devices", and "Shared with me" when anything is (010 R9). Refreshed as one partial. */
+export function deviceSections(s: DeviceSections, now: number, alertMs: number): SafeHtml {
+  return html`<section class="stack" aria-labelledby="mine-h"><h2 id="mine-h">My devices</h2>
+${deviceCards(s.mine, now, alertMs)}
+</section>
+${
+  s.shared.length
+    ? html`<section class="stack" aria-labelledby="shared-h"><h2 id="shared-h">Shared with me</h2>
+${deviceCards(s.shared, now, alertMs)}
+</section>`
+    : ""
+}`;
+}
+
+export function dashboardPage(devices: DeviceSections, now: number, alertMs: number, removed?: string, admin = false): SafeHtml {
   return layout(
     "Devices",
-    html`<div class="row"><h1>Devices</h1>${admin ? html`<a class="button" href="/devices/add">Add device</a>` : ""}</div>
+    html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
 ${removed ? html`<p class="banner ok" role="status">Removed ${removed}.</p>` : ""}
-<section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
-${deviceCards(devices, now, alertMs)}
-</section>`,
+<div id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
+${deviceSections(devices, now, alertMs)}
+</div>`,
     { signedIn: true, admin, section: "devices" },
   );
 }
 
-export function addDevicePage(opts: { error?: string; code?: string; name?: string }): SafeHtml {
+export function addDevicePage(opts: { error?: string; code?: string; name?: string }, admin = false): SafeHtml {
   return layout(
     "Add device",
     html`<h1>Add device</h1>
@@ -250,12 +267,14 @@ export function addDevicePage(opts: { error?: string; code?: string; name?: stri
   <label>Name <input name="name" required maxlength="64" value="${opts.name ?? ""}" placeholder="Living room"></label>
   <button>Link device</button>
 </form>`,
-    { signedIn: true, admin: true, section: "devices" },
+    { signedIn: true, admin, section: "devices" },
   );
 }
 
 export type DevicePageData = {
   admin: boolean;
+  /** Owner or admin: may unlink and remove (010 R4.3, R6.5). */
+  canManage: boolean;
   releases: FirmwareRow[];
   /** A message to show in the firmware section (e.g. why an update can't start). */
   notice?: string | undefined;
@@ -366,7 +385,7 @@ ${firmwareSection(d, opts.releases, opts.notice)}
 
 <p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">Settings history</a></p>
 ${
-  opts.admin
+  opts.canManage
     ? html`${
   d.linked
     ? html`<section class="card stack danger-zone">
@@ -686,6 +705,15 @@ document.getElementById("asset-filter")?.addEventListener("input", (e) => {
 </script>`
 }`,
     { signedIn: true, admin: true, section: "logos" },
+  );
+}
+
+/** A member tried what only the owner may do (010 R4.3, R9.4). */
+export function ownerOnlyPage(d: DeviceRow, admin: boolean): SafeHtml {
+  return layout(
+    "Owner only",
+    html`<h1>Only the owner can do that</h1><p>Unlinking and removing ${d.name} is up to its owner.</p><p><a href="/d/${d.id}">Back to ${d.name}</a></p>`,
+    { signedIn: true, admin, section: "devices" },
   );
 }
 

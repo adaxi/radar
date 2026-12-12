@@ -77,7 +77,7 @@ describe("web: devices", () => {
     d.close();
   });
 
-  it("unlinks a device: it falls back to a pairing code, only for the admin (007 R3.6)", async () => {
+  it("unlinks a device: it falls back to a pairing code, only for the owner or an admin (007 R3.6, 010 R4.3)", async () => {
     const cookie = await admin();
     const d = new FakeDevice(s.wsUrl, "0000000000bb");
     await d.connect();
@@ -107,7 +107,7 @@ describe("web: devices", () => {
     d.close();
   });
 
-  it("removes a device with everything it had, only for the admin and only when confirmed (007 R3.7)", async () => {
+  it("removes a device with everything it had, only for the owner or an admin and only when confirmed (007 R3.7, 010 R4.3)", async () => {
     const cookie = await admin();
     const d = new FakeDevice(s.wsUrl, "0000000000cc");
     await d.connect();
@@ -120,7 +120,7 @@ describe("web: devices", () => {
     expect((await s.app.inject({ url: `/d/${id}`, headers: { cookie } })).body).toContain("Remove device");
 
     expect((await post(`/d/${id}/remove`, {}, { cookie })).statusCode).toBe(303); // not confirmed: nothing happens
-    expect((await post(`/d/${id}/remove`, { confirm: "on" }, { cookie: user })).statusCode).toBe(404); // admin only until 010 T7
+    expect((await post(`/d/${id}/remove`, { confirm: "on" }, { cookie: user })).statusCode).toBe(404); // not theirs (010 R4.4); owners and members: test/accounts/devices
     expect(await t.db.selectFrom("devices").select("id").where("id", "=", id).executeTakeFirst()).toBeDefined();
 
     const removed = await post(`/d/${id}/remove`, { confirm: "on" }, { cookie });

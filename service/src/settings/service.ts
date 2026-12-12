@@ -2,6 +2,7 @@ import type { DeviceGateway } from "../gateway/gateway.js";
 import type { DeviceSettingsSource, ScreenPusher } from "../screens/pusher.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
 import type { DeviceRepo } from "../store/devices.js";
+import type { Author } from "../store/schema.js";
 import { deviceConfig, enabledTypes, type ConfigDoc } from "./schema.js";
 import type { ConfigStore, CurrentConfig, SaveResult, VersionInfo } from "./store.js";
 
@@ -41,7 +42,7 @@ export class SettingsService {
     return this.store.get(deviceId, version);
   }
 
-  async save(deviceId: string, doc: ConfigDoc, author: string, baseVersion: number): Promise<SaveResult> {
+  async save(deviceId: string, doc: ConfigDoc, author: Author, baseVersion: number): Promise<SaveResult> {
     const result = await this.store.save(deviceId, doc, author, baseVersion);
     this.cache.delete(deviceId);
     if (result.ok) {
