@@ -117,7 +117,7 @@ Consequences:
 - [x] Who builds screens → the service (see System overview).
 - [x] One device or several → several (007).
 - [x] Recipient may trigger firmware updates and setup mode → yes (007 R6, 008 R1).
-- [x] Logins → shared secrets at first (007 R2), replaced by accounts with email sign-in links (010).
+- [x] Logins → personal accounts with email sign-in links (010).
 - [x] Power supply → taken care of outside the specs.
 - [x] Night brightness → covered by the configurable brightness and night schedule (001 R5).
 - [x] Location, watch radius, altitude limits → all configurable (007).
@@ -149,3 +149,4 @@ Consequences:
 - 2026-12-09 — Feature 009 (device emulator) added at owner request.
 - 2026-12-12 — Feature 010 (accounts and sign-in by email) added at owner request; replaces the shared secrets of 007 R2. Anyone with an email may create an account; the SaaS non-goal reworded to match.
 - 2026-12-12 — Feature map: 010 built, deploy pending.
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.

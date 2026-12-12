@@ -2,7 +2,7 @@
 
 Status: Approved
 Requirements: product.md and features/*/requirements.md (all Approved)
-Last updated: 2026-12-09
+Last updated: 2026-12-12
 
 Cross-cutting design shared by every feature. Feature `design.md` files refer to the
 sections here (e.g. "arch §4") instead of repeating them.
@@ -50,7 +50,7 @@ status. (product.md "System overview")
 | D6 | **App-level Ed25519 signature on firmware**, no Secure Boot | Secure Boot burns eFuses irreversibly — one mistake bricks a device we can't reach | Secure Boot v2 |
 | D7 | **Config as versioned JSON documents** in MySQL | History + revert (007 R4.6) and optimistic locking (R4.7) are trivial; schema evolves with screen types | One column per setting |
 | D8 | **Pairing code is the only way to link a device** — the owner pairs at home before handover | One mechanism covers 007 R3.3 and R3.4 | Baking tokens in at flash time |
-| D10 | **Sign-in by emailed single-use link** (010); email through **Scaleway Transactional Email's HTTP API** with one `fetch`, no SDK, capped per month (010 R10) | Nothing for people to remember or hand over; one HTTP call needs no dependency | Shared secrets (007 R2, deprecated); passwords; SMTP with nodemailer |
+| D10 | **Sign-in by emailed single-use link** (010); email through **Scaleway Transactional Email's HTTP API** with one `fetch`, no SDK, capped per month (010 R10) | Nothing for people to remember or hand over; one HTTP call needs no dependency | Passwords; SMTP with nodemailer |
 | D11 | **Cloudflare Turnstile** checks the sign-in form before any email is sent (010 R1.12) | Free, usually no puzzle, works on phones; verified server-side with one HTTP call | hCaptcha (more puzzles); reCAPTCHA (tracking, score tuning); proof of work (doesn't detect bots) |
 
 ## 3. Service components
@@ -178,8 +178,8 @@ Device-owned tables (`config_versions`, `device_status`, `device_logs`, `command
 migration 0010: MySQL ignores `REFERENCES` written inline on a column, which is how the
 earlier migrations declared them. Use `addForeignKeyConstraint` for new ones.
 
-From 0012 (010, accounts) migrations are forward-only: 0012 drops the device secrets and
-old sessions, which can't be restored.
+From 0012 (010, accounts) migrations are forward-only: 0012, which creates the sessions
+table per account, has no `down`. Back up the database before updating.
 
 ## 8. Security
 
@@ -276,3 +276,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-12 — D11: Cloudflare Turnstile before sign-in emails (010 R1.12).
 - 2026-12-12 — D10: Scaleway TEM instead of Postmark; §7 `mail_counts` (010 R10).
 - 2026-12-12 — §8: request logs redact sign-in link tokens; addresses only in email-sending errors (010 T6).
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.

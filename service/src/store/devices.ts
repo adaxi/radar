@@ -47,7 +47,7 @@ export class DeviceRepo {
    * Links hardware to the service. Re-pairing the same hardware (e.g. after a revoke)
    * keeps its id — and so its configuration and history — and only replaces the token.
    * `ownerId` owns a new device (010 R4.2); an existing one keeps its owner, or gets
-   * `ownerId` if it had none (only devices from before accounts, R8.2).
+   * `ownerId` if it had none (an owner-less device, R8.2).
    */
   async link(hwId: string, name: string, tokenHash: string, ownerId: string | null = null): Promise<string> {
     const existing = await this.db

@@ -105,7 +105,7 @@ To put it online for real, with email sign-in, a TLS certificate and a real sign
 | `service/` | The radar service: TypeScript, Fastify, MySQL. `npm run dev`, `npm test` (unit), `npm run test:int` (needs Docker) |
 | `firmware/` | PlatformIO project for the sign: `pio test -e native`, `pio run -e lolin_s3` |
 | `testdata/` | Files both sides are tested against: rotation scenarios, protocol samples |
-| `docs/deploy.md` | Hosting: TLS proxy, sign-in email, human check, firmware signing key, backups, upgrades |
+| `docs/deploy.md` | Hosting: TLS proxy, sign-in email, human check, firmware signing key, backups, updates |
 
 Feature status is tracked in the table in [specs/product.md](specs/product.md), and the
 milestones in [specs/plan.md](specs/plan.md). The screenshot above is made by

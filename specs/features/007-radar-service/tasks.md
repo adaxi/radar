@@ -20,12 +20,12 @@ Design: ./design.md (Approved)
   - Verify: `test/gateway/pairing.int.test.ts` (code issued, expires after 15 min, pairing
     issues token, revoked token → back to pairing); malformed-message test.
 
-- [x] **T3 — Admin sign-in and device list**
-  - Covers: R2.1, R2.7, R3.1, R3.2, NFR1, NFR3
+- [x] **T3 — Sign-in and device list**
+  - Covers: R3.1, R3.2, NFR1, NFR3, NFR6
   - Depends on: T2
-  - Do: sign-in page (secret + display name), session cookie, CSRF, rate limit; dashboard
-    with device cards; "Add device" by pairing code; mobile CSS.
-  - Verify: `test/web/signin.int.test.ts` (wrong secret, rate limit after 5 tries);
+  - Do: sign-in page, session cookie, CSRF, rate limit (sign-in itself is now 010);
+    dashboard with device cards; "Add device" by pairing code; mobile CSS.
+  - Verify: `test/web/signin.int.test.ts` (rate limit after 5 tries);
     `test/web/devices.int.test.ts`; Playwright phone-viewport smoke test.
   - Done 2026-12-09: tests in `test/web/web.int.test.ts` + `units.test.ts`; Playwright
     phone test `test/web/phone.int.test.ts` (iPhone 13 / Pixel 7 profiles, added with T5).
@@ -45,7 +45,7 @@ Design: ./design.md (Approved)
   - Depends on: T3, T4
   - Do: config schema = general + each screen type's Zod settings + Wi-Fi list + followed
     flights; form generator; server-side validation; save → `config` message + rebuild;
-    write-only secret fields.
+    write-only fields (Wi-Fi passwords).
   - Verify: `test/config/form.test.ts` (schema → fields), `test/config/save.int.test.ts`
     (invalid rejected, saved version delivered < 60 s, offline device gets it on reconnect),
     Wi-Fi password never rendered back.
@@ -55,21 +55,12 @@ Design: ./design.md (Approved)
     T7 adds the history page and diff. The device `config` carries the IANA time zone;
     the POSIX conversion for the firmware comes with 005/T6.
 
-- [x] **T6 — Device secrets and scoped sessions**
-  - Covers: R2.2–R2.6, NFR2
-  - Depends on: T3
-  - Do: generate/show-once device secret, hashed storage, `secret_version`, scope
-    `device:<id>` sessions with full rights on that device, 30-day sliding sessions,
-    regenerate.
-  - Verify: `test/web/device-secret.int.test.ts` (scoped access only to own device,
-    regenerate kills existing sessions, cookie lifetime).
-  - Done 2026-12-09: covered in `test/settings/settings.int.test.ts` and the phone test.
-    Secrets look like `ABCD-EFGH-…` (24 base32 chars); case, spaces and dashes are ignored
-    when typed.
+- [x] **T6 — Withdrawn**
+  - Sign-in and access: 010/T6, T7.
 
 - [x] **T7 — Config history, revert and conflict warning**
   - Covers: R4.6, R4.7
-  - Depends on: T5, T6
+  - Depends on: T5
   - Do: `config_versions` history page with author + diff; restore; optimistic locking
     on save.
   - Verify: `test/config/history.int.test.ts` (restore creates new version; concurrent
@@ -129,18 +120,16 @@ Design: ./design.md (Approved)
 - [x] **T14 — Remove a device**
   - Covers: R3.7
   - Depends on: T2
-  - Do: `POST /d/:id/remove` (admin, `confirm=on`), `DeviceRepo.remove`, danger-zone form,
+  - Do: `POST /d/:id/remove` (owner and admins, `confirm=on`), `DeviceRepo.remove`, danger-zone form,
     notice on the list.
-  - Verify: `test/web/web.int.test.ts` — not confirmed: nothing happens; household and
-    signed-out users can't; confirmed: gone from the list, its history and logs and its
-    household sessions deleted, a connected fake device gets a pairing code again.
+  - Verify: `test/web/web.int.test.ts` — not confirmed: nothing happens; signed-out users
+    can't; confirmed: gone from the list, its history and logs deleted, a connected fake
+    device gets a pairing code again.
 
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
 | R1.1–R1.6 | T1 |
-| R2.1, R2.7 | T3 |
-| R2.2–R2.6 | T6 |
 | R3.1, R3.2 | T3 |
 | R3.3–R3.6 | T2 |
 | R3.7 | T14 |
@@ -153,8 +142,8 @@ Design: ./design.md (Approved)
 | R5.3 | T9 |
 | R6.1–R6.3 | T10 |
 | R7.1–R7.4 | T4 |
-| NFR1, NFR3 | T3 |
-| NFR2 | T6 |
+| NFR1, NFR3, NFR6 | T3 |
+| NFR2 | T2 |
 | NFR4 | T5 |
 | NFR5 | T1 |
 
@@ -170,3 +159,4 @@ Design: ./design.md (Approved)
 - 2026-12-10 — Gap found while writing bench sheets: R3.6 (revoke) had no button. Added "Unlink device" for the admin on the device page, with a confirm box (`test/web/web.int.test.ts`).
 - 2026-12-10 — Security review fixes (arch §8): a forged X-Forwarded-For no longer dodges the sign-in rate limit, the limiter's memory is bounded, unlinked pairing connections are capped, port 8080 binds to localhost by default. Tests: `test/web/web.int.test.ts`, `test/web/units.test.ts`, `test/gateway/pairing.int.test.ts`.
 - 2026-12-10 — T14 (remove a device, R3.7) added.
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described. T6 withdrawn; T3 covers NFR6.

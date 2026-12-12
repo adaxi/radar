@@ -2,7 +2,7 @@ import { newToken, sha256 } from "../crypto.js";
 import type { Db } from "../store/db.js";
 import type { Role } from "../store/schema.js";
 
-export const SESSION_TTL_MS = 30 * 24 * 3600_000; // 010 R1.8 (as 007 R2.6)
+export const SESSION_TTL_MS = 30 * 24 * 3600_000; // 010 R1.8
 const SLIDE_AFTER_MS = 24 * 3600_000;
 
 /** A signed-in browser. Role, name and address are read from the account on every request (010 R3.4). */

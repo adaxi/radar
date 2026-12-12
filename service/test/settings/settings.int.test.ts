@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
-// 007 R4.1–R4.5, R4.7 (basic), NFR4. (Device secrets, 007 R2, were withdrawn by 010 R8.5.)
+// 007 R4.1–R4.5, R4.7 (basic), NFR4.
 describe("settings", () => {
   let t: TestDb;
   let s: Running;

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
-// 007 R2.7, R3.1, R3.2, R3.4, NFR3 — device list, add by code. Signing in: test/accounts/signin.int.test.ts (010).
+// 007 R3.1, R3.2, R3.4, NFR3, NFR6 — device list, add by code. Signing in: test/accounts/signin.int.test.ts (010).
 describe("web: devices", () => {
   let t: TestDb;
   let s: Running;

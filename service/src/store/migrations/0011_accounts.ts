@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 // Accounts, sign-in links, device sharing, device events and the monthly email count
-// (010 design "Moving from shared secrets", arch §7). Adds only: the secrets and the old
+// (010 design "Migrations", arch §7). Adds only: the secrets and the old
 // sessions are dropped by 0012, with the switch to accounts.
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema

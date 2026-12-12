@@ -5,7 +5,7 @@ import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { migrateTo, migrateToLatest } from "../../src/store/migrate.js";
 import { startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
-// 010 T1, T6: migrations 0011 and 0012 on a database from before accounts (R8.1, R8.3–R8.6).
+// 010 T1, T6: migrations 0011 and 0012 on a database at 0010 (007 R1.4, 010 R8.3, R4.5).
 describe("migrations 0011 (accounts) and 0012 (drop secrets)", () => {
   let t: TestDb;
   let s: Running | undefined;
@@ -29,7 +29,7 @@ describe("migrations 0011 (accounts) and 0012 (drop secrets)", () => {
     await stopDb(t);
   });
 
-  it("keeps the device, its token, history and commands, with no owner and no members (R8.3, R8.4, R8.6)", async () => {
+  it("keeps the device, its token, history and commands, with no owner and no members (R8.3, R4.5)", async () => {
     const device = await t.db.selectFrom("devices").selectAll().where("id", "=", id).executeTakeFirstOrThrow();
     expect(device.token_hash).toBe(sha256(token));
     expect(device.owner_id).toBeNull();
@@ -80,10 +80,10 @@ describe("migrations 0011 (accounts) and 0012 (drop secrets)", () => {
     expect(await migrateTo(t.db, "0011_accounts")).toEqual(["0011_accounts"]);
   });
 
-  it("0012 drops the device secrets and recreates sessions per account, on start (R8.1, R8.5)", async () => {
+  it("0012 drops the device secrets and recreates sessions per account, on start (007 R1.4, 0012_drop_secrets)", async () => {
     await sql`INSERT INTO sessions (id_hash, scope, display_name, secret_version, expires_at)
               VALUES (${sha256("old-session")}, 'admin', 'Owner', 0, NOW() + INTERVAL 1 DAY)`.execute(t.db);
-    expect(await migrateToLatest(t.db)).toEqual(["0012_drop_secrets"]); // R8.1: on start, no manual step
+    expect(await migrateToLatest(t.db)).toEqual(["0012_drop_secrets"]); // 007 R1.4: on start, no manual step
     const columns = await sql<{ t: string; c: string }>`
       SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('devices', 'sessions') ORDER BY TABLE_NAME, ORDINAL_POSITION`.execute(t.db);

@@ -8,13 +8,12 @@ Last updated: 2026-12-12
 ## Overview
 Accounts are rows keyed by a normalised email address. Signing in is two steps: the
 service emails a single-use link (only its hash is stored), and opening it shows a page
-whose button signs the browser in. Sessions point at an account instead of a scope, and
+whose button signs the browser in. Sessions point at an account, and
 the role is read from the account on every request. Devices get an `owner_id`; sharing is
 a `device_shares` table keyed by email, so a share made before the account exists needs
 no extra step. Email goes out through Scaleway Transactional Email's HTTP API (arch D10), and a
-monthly counter stops sending at a configurable cap (R10). One migration
-moves the deployed database over: devices keep their tokens, and the old sessions and
-secrets are dropped.
+monthly counter stops sending at a configurable cap (R10). Devices keep authenticating
+with their own tokens, never with an account.
 
 ## Architecture
 
@@ -184,8 +183,7 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
   address is in `RADAR_ADMIN_EMAILS` (comma-separated, normalised), else `user` (R3.2).
   The list is only read at creation: an admin demoted later stays a user.
 - Creating an **admin** account also adopts devices with no owner:
-  `UPDATE devices SET owner_id = ? WHERE owner_id IS NULL` in the same transaction. Only
-  the migration leaves owner-less devices, so this runs once in practice (R8.2).
+  `UPDATE devices SET owner_id = ? WHERE owner_id IS NULL` in the same transaction (R8.2).
 - `/welcome` asks for the display name (1–64 chars) before anything else (R2.2): while a
   signed-in account has no name, every other page redirects to `/welcome?next=…`
   (sign-in, sign-out and static files excepted). The account page lets it be changed. New
@@ -224,7 +222,7 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
   - the claimant can access the old device (owner, member, admin) → it's linked back with
     the same id and **the same owner**, so a member re-pairing an unlinked device doesn't
     take it over;
-  - the old device has no owner (from before accounts) → the claimant adopts it (R8.2);
+  - the old device has no owner → the claimant adopts it (R8.2);
   - otherwise (given away or reset without being removed) → the old device is removed as
     in 007 R3.7 and a new one is created for the claimant (R4.2), so the previous owner's
     settings, history and members don't pass to a stranger (R4.4).
@@ -321,36 +319,27 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
   hasn't signed in yet", and "you" for their own address.
 
 ### Changes attributed to accounts
-- **Covers:** R4.5, R5.3, R8.4
+- **Covers:** R4.5, R5.3
 - `config_versions` and `commands` gain `author_id` (nullable, FK `accounts.id` `ON DELETE
   SET NULL`) next to the existing `author_name` / `created_by`, which keep being written
-  with the display name at the time. Pages show the name column, so old rows (no id) and
-  rows of removed accounts read the same. A restore is written as "<name> (restored vN)"
+  with the display name at the time. Pages show the name column, so rows without an id
+  (removed accounts, the service itself) read the same. A restore is written as "<name> (restored vN)"
   with the account's id. Changes the service makes itself (a followed flight that's over,
   006 R4.4) have no account: name only, `author_id` NULL.
 
-### Moving from shared secrets
-- **Covers:** R8, 007 R1.4
-- Two migrations, both run on start like the others, and deployed together:
-  - `0011_accounts` only **adds**, so the code before T6 keeps working on it:
-    1. create `accounts`, `sign_in_links`, `device_shares`, `device_events`,
-       `mail_counts`;
-    2. `devices`: add `owner_id` (nullable, FK `accounts.id`, `ON DELETE RESTRICT` so an
-       account can't vanish while it owns devices);
-    3. `config_versions`, `commands`: add `author_id`.
-  - `0012_drop_secrets` ships with the switch to accounts (T6):
-    1. `devices`: drop `secret_hash` and `secret_version`;
-    2. drop and recreate `sessions` as `(id_hash, account_id → accounts ON DELETE
-       CASCADE, expires_at, created_at)`. Every old session ends (R8.5).
-- Device tokens (`token_hash`) and everything device-owned are untouched, so paired
-  devices stay connected (R8.3) and pre-existing devices have no shares (R8.6).
-- `RADAR_ADMIN_SECRET` is no longer read; Zod ignores unknown variables, so an old `.env`
-  still starts. Device-secret routes and views are deleted (R8.5).
-- Order on the deployed server: set `RADAR_ADMIN_EMAILS`, the `RADAR_SCW_*` variables,
-  `RADAR_MAIL_FROM` and the Turnstile keys, deploy, sign in with the admin address → the existing devices,
-  the board included, are in your account.
-- `0011` has a `down`; `0012` doesn't (the secrets can't be restored). Arch §7 notes that
-  migrations are forward-only from 0012.
+### Migrations
+- **Covers:** R8.3, 007 R1.4
+- Two migrations, run on start like the others:
+  - `0011_accounts` creates `accounts`, `sign_in_links`, `device_shares`,
+    `device_events` and `mail_counts`; adds `devices.owner_id` (nullable, FK
+    `accounts.id`, `ON DELETE RESTRICT` so an account can't vanish while it owns
+    devices) and `author_id` on `config_versions` and `commands`.
+  - `0012_drop_secrets` creates `sessions` as `(id_hash, account_id → accounts ON DELETE
+    CASCADE, expires_at, created_at)`.
+- Migrations leave device tokens (`token_hash`) and device-owned data as they are, so
+  paired devices stay connected across updates (R8.3).
+- `0011` has a `down`; `0012` doesn't. Arch §7 notes that migrations are forward-only
+  from 0012.
 
 ## Data model
 
@@ -358,11 +347,11 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
 |-------|---------|
 | `accounts` | `id` varchar(32) PK (`acc_` + random), `email` varchar(254) unique, `display_name` varchar(64) null, `role` varchar(8) (`admin`/`user`), `created_at`, `last_sign_in_at` null |
 | `sign_in_links` | `token_hash` char(64) PK, `email` varchar(254) indexed, `next` varchar(512), `expires_at`, `used_at` null, `created_at` |
-| `sessions` (recreated) | `id_hash` char(64) PK, `account_id` FK cascade, `expires_at` indexed, `created_at` |
+| `sessions` | `id_hash` char(64) PK, `account_id` FK cascade, `expires_at` indexed, `created_at` |
 | `device_shares` | `device_id` FK cascade, `email` varchar(254), `created_by` varchar(64), `created_at`; PK (`device_id`, `email`); index `email` |
 | `device_events` | `id` PK auto, `device_id` FK cascade, `t`, `actor_id` FK set null, `actor_name` varchar(64), `kind` varchar(16), `detail` json |
 | `mail_counts` | `month` char(7) PK (`YYYY-MM`, UTC), `sent` int (R10) |
-| `devices` | + `owner_id` FK restrict, − `secret_hash`, − `secret_version` |
+| `devices` | + `owner_id` FK restrict |
 | `config_versions`, `commands` | + `author_id` FK set null |
 
 Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
@@ -381,8 +370,6 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 | `RADAR_TURNSTILE_SITE_KEY` | from the Cloudflare dashboard | Turnstile widget on the sign-in form (R1.12) |
 | `RADAR_TURNSTILE_SECRET` | from the Cloudflare dashboard | Server-side check of the widget's answer; required unless `RADAR_CAPTCHA=off` |
 | `RADAR_CAPTCHA` | `turnstile` (default) / `off` | `off` only together with `RADAR_MAIL=log` (development) |
-
-`RADAR_ADMIN_SECRET` is removed.
 
 ## Error handling
 
@@ -428,9 +415,9 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
     (R5.4); admin removes another account (R6.4);
   - admin: account list and detail (R6.1, R6.2); move owner keeps config and connection,
     drops the new owner's share, writes an event (R7.2–R7.4);
-  - migration: a database at 0010 with a device, history, a session and a device secret
-    → after 0011 and 0012 the FakeDevice still connects with its token, history names are
-    intact, the old session is rejected, and the first admin adopts the device (R8.1–R8.6).
+  - migrations: a database at 0010 with a paired device and history → after 0011 and
+    0012 the FakeDevice still connects with its token and history names are intact
+    (R8.3); the first admin account created adopts devices with no owner (R8.2).
 - **Phone UI (Playwright):** sign in end to end with the captured link, welcome name,
   share a device, and the account page at 375 px (007 NFR6).
 - **Manual, once:** the Turnstile widget passes on a phone and in dark mode; a real email from Scaleway TEM arrives, isn't marked as spam, and its link
@@ -450,7 +437,6 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 | Ask Scaleway for the month's usage | Another API call and permission per sign-in; our own count is exact for this service |
 | Members as `account_id` rows filled in at sign-up | Needs a step on account creation; keying shares by email makes pending shares free (R9.2) |
 | Cascade-delete devices when an account is deleted | Removing a device must also close its socket and send it back to pairing (007 R3.7); that's app logic, so the FK restricts and the app removes devices first |
-| Keep device secrets next to accounts | Withdrawn by the requirements (007 R2 deprecated) |
 
 ## Changelog
 - 2026-12-12 — Draft created.
@@ -468,3 +454,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T11: Cloudflare's test keys can't pass the action and hostname check (their siteverify answer has `hostname: "example.com"` and no action), so staging uses its own widget; kept as is so a test secret can't open production. Tests use a fake siteverify server, not the test keys (the text said otherwise).
 - 2026-12-12 — Owner confirmed the T7 re-pairing rule: hardware paired by someone with no access to its device gets a new device and the old one is removed (not transferred).
 - 2026-12-12 — The IAM permission set for sending is `TransactionalEmailEmailApiCreate` (Scaleway's permission-set reference); `TransactionalEmailEmailCreate` doesn't exist. Found when production answered 403.
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts are described. "Moving from shared secrets" replaced by "Migrations" (what 0011 and 0012 create).

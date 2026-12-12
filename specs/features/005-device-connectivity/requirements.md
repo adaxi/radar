@@ -1,7 +1,7 @@
 # 005 Device setup & connectivity — Requirements
 
 Status: Approved
-Last updated: 2026-12-10
+Last updated: 2026-12-12
 
 ## Summary
 Get the device online and keep it online at a home the owner never visits. The recipient
@@ -29,7 +29,7 @@ so that I can set it up without cables, apps or help.
 5. WHEN credentials are submitted, the system SHALL try them and show success or failure on both the setup page and the panel within 30 s.
 6. IF the credentials fail, THEN the system SHALL stay in setup mode and let the recipient retry.
 7. The setup flow SHALL need no app install and no account login.
-8. WHEN the device has connected successfully, the setup page SHALL end with a link to this device's page in the radar service, so the recipient can sign in (007 R2) right away.
+8. WHEN the device has connected successfully, the setup page SHALL end with a link to this device's page in the radar service, so the recipient can sign in (010) right away.
 9. WHEN the device has connected successfully, the panel SHALL show the same link as a QR code for 60 s, in case the phone has already left the setup page.
 
 ### R2 — Several saved networks
@@ -112,3 +112,4 @@ can test and debug it without the panel (or when the panel shows nothing useful)
 - 2026-12-09 — BOOT button confirmed reachable (R3.5 no longer optional); service link after setup (R1.8, R1.9).
 - 2026-12-09 — Approved.
 - 2026-12-10 — R7 (serial log) added so the network, portal and update checks can run before the panel has power; owner-approved.
+- 2026-12-12 — R1.8 points at 010 for signing in.

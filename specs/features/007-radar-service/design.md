@@ -3,7 +3,7 @@
 Status: Approved
 Requirements: ./requirements.md (Approved)
 Architecture: ../../architecture.md
-Last updated: 2026-12-09
+Last updated: 2026-12-12
 
 ## Overview
 One Node.js process written in TypeScript (arch D1) serving the web UI, the device
@@ -21,10 +21,10 @@ small Docker image.
 |----------|---------|---------|
 | `RADAR_DB_URL` | `mysql://radar:pw@mysql:3306/radar?allowPublicKeyRetrieval=true` | MySQL (R1.3); extra `mysql2` options as query parameters, e.g. `ssl` for a remote DB |
 | `RADAR_PUBLIC_URL` | `https://radar.example.com` | Links, QR codes, device URL |
-| ~~`RADAR_ADMIN_SECRET`~~ | | Removed by 010; see 010 design "Configuration" for the email variables |
 | `RADAR_DATA_DIR` | `/data` | Volume for firmware + assets (R1.3) |
 | `RADAR_FW_PUBKEY` | base64 Ed25519 public key | Verify uploads before offering them (008) |
 | `RADAR_COINGECKO_KEY` etc. | | Free data-source keys |
+| `RADAR_ADMIN_EMAILS`, mail and Turnstile variables | | Sign-in (010 design "Configuration") |
 
 - Environment parsed and validated with Zod at start; bad config → clear error and exit.
 - Migrations: Kysely `Migrator` with migration files shipped in the image, run on start (R1.4).
@@ -33,36 +33,31 @@ small Docker image.
 - Footprint target: < 200 MB RSS with a handful of devices (`--max-old-space-size=256`).
 
 ## Access
-> **Superseded (2026-12-12)** by 010's design (accounts and sign-in links). The session
-> cookie, CSRF rule and mobile-first layout below still apply; the secrets don't.
-
-- **Covers:** R2, NFR2–NFR4
-- Sign-in page asks for **secret** + **display name** (R2.4). Admin secret → scope `admin`;
-  a device secret → scope `device:<id>` (R2.1–R2.3).
-- Session cookie: `HttpOnly; Secure; SameSite=Lax`, 30 days sliding (R2.6), stored in
-  `sessions` with `secret_version` (R2.5, arch §8).
-- Device secrets: 24 chars base32, shown **once** when generated, then only the hash is
-  kept (NFR2, NFR4). Admin can regenerate (R2.5).
-- Rate limit on `/signin` per IP (NFR3, arch §8). CSRF: session cookie is `SameSite=Lax`
+- **Covers:** NFR3, NFR6
+- Sign-in, accounts, roles and who may open which device: 010 design.
+- Session cookie: `HttpOnly; Secure; SameSite=Lax`, 30 days sliding (010 R1.8, arch §8).
+- Rate limit on sign-in (NFR3, 010 NFR2, arch §8). CSRF: session cookie is `SameSite=Lax`
   and every POST must carry an `Origin` (or `Referer`) matching the service's own host;
   no per-form tokens needed.
-- Mobile-first layout, plain CSS, htmx for partial updates (R2.7).
+- Mobile-first layout, plain CSS, htmx for partial updates (NFR6).
 
 ## Devices and pairing
 - **Covers:** R3
-- Admin dashboard: device cards with name, online dot, last seen, firmware (R3.1, R3.2, R5.4).
+- Dashboard: "My devices" and "Shared with me" (010 R4), cards with name, online dot, last
+  seen, firmware (R3.1, R3.2, R5.4).
 - Pairing (arch D8): unpaired device connects → gateway creates a 6-character code
   (kept in memory: codes only exist while the device is connected to this instance)
-  (no ambiguous characters), 15-min expiry (R3.5), shows it on the panel. Admin enters
-  the code under "Add device" → device row created, token issued via `pair.ok` (R3.3, R3.4).
+  (no ambiguous characters), 15-min expiry (R3.5), shows it on the panel. Any signed-in
+  account enters the code under "Add device" → device row created and owned by that account
+  (010 R4.2), token issued via `pair.ok` (R3.3, R3.4).
 - Revoke: clears `token_hash`, closes the socket → device returns to pairing (R3.6).
   The list and device page show an unlinked device as such ("unlinked · waiting for its
   pairing code", a notice, no Unlink button) until it pairs again; it never counts as an
   offline alert (R5.4).
-- Remove (R3.7): admin only, confirm box, in the device page's danger zone under Unlink.
+- Remove (R3.7): owner and admins (010 R4.3), confirm box, in the device page's danger zone under Unlink.
   Revokes first (closes the socket, so a connected device goes back to pairing), then
   deletes the `devices` row — config versions, status, logs, commands and followed-flight
-  state go with it (`ON DELETE CASCADE`) — and the `device:<id>` sessions. Back to the
+  state go with it (`ON DELETE CASCADE`). Back to the
   list with a "Removed …" notice. Pairing the same board again creates a new device.
 
 ## Configuration
@@ -184,8 +179,8 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 | Device sends malformed message | Log + ignore; 10 in a minute → close socket |
 
 ## Testing strategy
-- **Unit (Vitest):** Zod schema validation, form generation, optimistic locking, secret/session
-  versioning, pairing code expiry.
+- **Unit (Vitest):** Zod schema validation, form generation, optimistic locking, pairing code
+  expiry.
 - **Integration:** MySQL in Docker (`testcontainers` for Node, Vitest): migrations from empty, config history,
   restore.
 - **Gateway:** fake device client (`src/devtools/fake-device.ts`, CLI in `tools/`, shares `protocol/` types) that pairs, receives config/screens, acks commands —
@@ -195,7 +190,6 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 ## Alternatives considered
 | Option | Why not |
 |--------|---------|
-| Accounts + email | Postponed by user decision; session table already scoped, easy to add later |
 | Separate frontend app | More to build and secure; htmx is enough here |
 | Redis for cache | One more container; MySQL `cache` table + in-memory LRU is enough |
 
@@ -211,3 +205,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-10 — Nunito for headings (owner choice).
 - 2026-12-10 — Unlinked devices are shown as unlinked (owner: unlinking "did nothing" — it worked, but nothing on screen changed).
 - 2026-12-12 — Access section and `RADAR_ADMIN_SECRET` superseded by 010 (accounts).
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described. Access keeps the session cookie, CSRF rule and layout.

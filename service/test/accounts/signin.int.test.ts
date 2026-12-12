@@ -452,8 +452,8 @@ describe("sign-in while the monthly email budget is used up (010 T6)", () => {
   });
 });
 
-// R8.2, R8.5: switching the deployed service from shared secrets to accounts.
-describe("moving from shared secrets (010 T6)", () => {
+// R8.2, and migration 0012_drop_secrets on a database from 0010.
+describe("migration 0012 and owner-less devices (010 T6, R8.2)", () => {
   let t: TestDb;
   let s: Running;
   const mailer = new CapturingMailer();
@@ -481,7 +481,7 @@ describe("moving from shared secrets (010 T6)", () => {
     await stopDb(t);
   });
 
-  it("ends sessions from before the switch, and the old secrets no longer sign in (R8.5)", async () => {
+  it("ends sessions from before the switch, and the old secrets no longer sign in (0012_drop_secrets)", async () => {
     const old = await c.get("/", { cookie: `radar_session=${oldSession}` });
     expect(old.statusCode).toBe(302);
     expect(old.headers.location).toBe("/signin?next=%2F");

@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
-// The switch from shared secrets to accounts (010 design "Moving from shared secrets",
-// R8.5, arch §7). Device secrets go, and sessions are recreated per account: every
+// The switch from shared secrets to accounts (010 design "Migrations",
+// arch §7). Device secrets go, and sessions are recreated per account: every
 // session signed in with the admin secret or a device secret ends. Device tokens are
 // untouched, so paired devices stay connected (R8.3).
 //

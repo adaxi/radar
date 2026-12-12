@@ -10,13 +10,13 @@ describe("access()", () => {
     member: { device: { owner_id: "acc_other" }, shares: ["friend@example.com", "me@example.com"] },
     "owner and member": { device: { owner_id: "acc_me" }, shares: ["me@example.com"] },
     stranger: { device: { owner_id: "acc_other" }, shares: ["friend@example.com"] },
-    "owner-less (from before accounts)": { device: { owner_id: null }, shares: [] },
+    "owner-less": { device: { owner_id: null }, shares: [] },
   } as const;
   const expected: Record<Role, Record<keyof typeof relations, Access>> = {
     // R6.5: an admin can do everything an owner can, on any device.
-    admin: { owner: "admin", member: "admin", "owner and member": "admin", stranger: "admin", "owner-less (from before accounts)": "admin" },
+    admin: { owner: "admin", member: "admin", "owner and member": "admin", stranger: "admin", "owner-less": "admin" },
     // R4.3: own devices and those shared with them; R4.4: nothing else.
-    user: { owner: "owner", member: "member", "owner and member": "owner", stranger: null, "owner-less (from before accounts)": null },
+    user: { owner: "owner", member: "member", "owner and member": "owner", stranger: null, "owner-less": null },
   };
 
   for (const role of ["admin", "user"] as const) {

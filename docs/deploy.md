@@ -233,62 +233,11 @@ Then upload the `.bin` and its `.sig` on the **Firmware** page.
 - **Update the service:** `git pull && docker compose pull && docker compose up -d`.
   Migrations run at start-up. Devices reconnect within seconds and get a full sync.
   Back up the database first: from migration 0012 on, migrations are forward-only, so
-  going back means restoring that backup and running the previous image.
+  going back means restoring that backup and running the previous image
+  (`RADAR_IMAGE_TAG=sha-<previous commit>`). Changes made since the backup are lost then.
 - **Monitor** `GET /healthz`: `200` when the database is reachable, `503` otherwise.
 
-## 10. Upgrading from shared secrets to accounts (010)
-
-Releases before 010 signed in with `RADAR_ADMIN_SECRET` and per-device secrets. This
-release replaces them with accounts and sign-in links. Two migrations run by themselves at
-start-up, in order:
-
-- **0011** only adds: accounts, sign-in links, shares, device events, the monthly email
-  count, a device owner and change authors. Nothing existing changes.
-- **0012** drops the device secrets and recreates the sessions table per account:
-  **everyone is signed out**, and neither the admin secret nor a device secret signs in any
-  more. Device tokens are untouched, so paired boards stay connected and keep their
-  settings, history, status and logs. Nobody pairs again.
-
-0012 is **forward-only** (the secrets can't be restored). Rolling back means restoring the
-database backup taken before the upgrade and running the previous image
-(`RADAR_IMAGE_TAG=sha-<previous commit>`). Changes made after the upgrade are lost then.
-
-The devices that exist at the upgrade go to the **first admin account created after it**
-(010 R8.2), so the first admin to sign in must be you.
-
-### Checklist for the existing deployment (radar.adaxisoft.be)
-
-1. [ ] Scaleway TEM (step 3): domain verified, sending-only IAM key, project ID and region
-       noted.
-2. [ ] Turnstile widget for `radar.adaxisoft.be`, managed mode (step 4).
-3. [ ] Note the image now running (`docker compose images radar`, or the `sha-…` tag) for
-       a rollback.
-4. [ ] **Back up the database:**
-       `docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction radar' > radar-before-010.sql`
-       and check the file isn't empty.
-5. [ ] In `.env`: remove `RADAR_ADMIN_SECRET` (it's ignored now, but shouldn't linger) and
-       set
-       - `RADAR_ADMIN_EMAILS=<owner's email address>`: only yours for now, so your first
-         sign-in adopts the existing devices, the board included. Add more admins later
-         (or make an account admin on **Accounts**);
-       - `RADAR_SCW_SECRET_KEY`, `RADAR_SCW_PROJECT_ID`, `RADAR_SCW_REGION`,
-         `RADAR_MAIL_FROM`, and `RADAR_MAIL_MONTHLY_CAP` if not 200;
-       - `RADAR_TURNSTILE_SITE_KEY`, `RADAR_TURNSTILE_SECRET`.
-       Leave `RADAR_MAIL` and `RADAR_CAPTCHA` unset (or `scaleway` / `turnstile`).
-6. [ ] Pull the latest `docker-compose.yml` (`git pull`): it passes the new variables.
-7. [ ] Deploy: `docker compose pull && docker compose up -d`. Check
-       `docker compose logs radar` for a config error and `curl -s
-       http://localhost:8080/healthz` for `{"status":"ok","db":true}`.
-8. [ ] The board stays online: it reconnects within seconds without a pairing code.
-9. [ ] Sign in at `https://radar.adaxisoft.be` with the owner's address: the Turnstile
-       check passes, the email arrives (not in spam), the link signs you in, and the
-       existing devices, the board included, are on your **Devices** page and under
-       **Accounts › Devices** with you as owner.
-10. [ ] **Accounts** shows "Sign-in emails this month: 1 of 200" (or your cap).
-11. [ ] Share the board with the people who used its device secret before (device page,
-        **Sharing**) and tell them to sign in with that address.
-
-## 11. Security checklist
+## 10. Security checklist
 
 - [ ] Only the reverse proxy is reachable from the internet (not 8080, not 3306);
       `RADAR_BIND` is unset or `127.0.0.1`.
@@ -296,7 +245,7 @@ The devices that exist at the upgrade go to the **first admin account created af
       device only sends its token to that host when downloading updates.
 - [ ] `.env` is `chmod 600` and not in git (it's in `.gitignore`).
 - [ ] `RADAR_ADMIN_EMAILS` lists only addresses whose mailbox you trust: whoever reads
-      that mail can sign in as admin. `RADAR_ADMIN_SECRET` is gone from `.env`.
+      that mail can sign in as admin.
 - [ ] `RADAR_MAIL=scaleway` and `RADAR_CAPTCHA=turnstile` (or unset) in production;
       `log` and `off` are for local development only.
 - [ ] The Scaleway key belongs to an IAM application allowed only

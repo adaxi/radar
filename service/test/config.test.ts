@@ -25,7 +25,7 @@ describe("loadConfig", () => {
     });
   });
 
-  // 010 R3.2, R8.5: admins are named by address; the admin secret is gone.
+  // 010 R3.2: admins are named by address.
   it("reads RADAR_ADMIN_EMAILS, normalised, and refuses an invalid or empty list (R3.2)", () => {
     expect(loadConfig({ ...valid, RADAR_ADMIN_EMAILS: " Owner@Example.com , second@example.org,owner@example.com" }).adminEmails).toEqual([
       "owner@example.com",
@@ -37,7 +37,7 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, RADAR_ADMIN_EMAILS: undefined })).toThrow(/RADAR_ADMIN_EMAILS/);
   });
 
-  it("no longer reads RADAR_ADMIN_SECRET; an old .env still starts (R8.5)", () => {
+  it("no longer reads RADAR_ADMIN_SECRET; an old .env still starts (007 R1.2)", () => {
     const c = loadConfig({ ...valid, RADAR_ADMIN_SECRET: "x".repeat(32) });
     expect(c).not.toHaveProperty("adminSecret");
   });

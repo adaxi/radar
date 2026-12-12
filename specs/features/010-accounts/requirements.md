@@ -5,12 +5,11 @@ Owner: adaxi
 Last updated: 2026-12-12
 
 ## Summary
-Replace the shared secrets of 007 R2 with personal accounts. People sign up and sign in by
+Personal accounts for everyone who uses the service. People sign up and sign in by
 entering their email address and clicking a link sent to it, so there's nothing to
-remember or hand over. Each device belongs to one account. Accounts have a role,
-admin or user: users manage their own devices, and admins manage every account and device.
-The service is already deployed, so the change must carry over the existing devices
-and their history.
+remember or hand over. Each device belongs to one account and can be shared with others.
+Accounts have a role, admin or user: users manage their own devices, and admins manage
+every account and device.
 
 ## Assumptions & dependencies
 - The service can send email through a transactional email provider. The provider and its
@@ -24,7 +23,7 @@ and their history.
 
 ### R1 — Sign in with a link sent by email
 **User story:** As the owner or recipient, I want to sign in by typing my email and
-clicking a link, so that I don't have to keep or share a secret.
+clicking a link, so that I don't have to remember or share a password.
 
 **Acceptance criteria**
 1. The sign-in page SHALL ask only for an email address.
@@ -34,7 +33,7 @@ clicking a link, so that I don't have to keep or share a secret.
 5. WHEN someone requests a new link, the links sent earlier to that address SHALL stop working.
 6. IF a link is used, expired or unknown, THEN the service SHALL say so and offer to send a new one.
 7. WHEN a valid link is opened, the browser that opened it SHALL be signed in, whichever browser requested the link.
-8. A signed-in browser SHALL stay signed in for at least 30 days (as 007 R2.6 did).
+8. A signed-in browser SHALL stay signed in for at least 30 days.
 9. A signed-in user SHALL be able to sign out, which ends that browser's session only.
 10. IF the email can't be sent, THEN the service SHALL tell the person to try again later and log the error.
 11. Email addresses SHALL be compared without regard to upper and lower case, and leading and trailing spaces SHALL be ignored.
@@ -103,17 +102,17 @@ can set a device up myself and then give it to the person who'll live with it.
 3. WHEN a device moves to another account, its configuration, history, status and connection SHALL stay as they are. Only who owns it changes.
 4. The device's history SHALL record who moved it, from which account, to which account, and when.
 
-### R8 — Moving from shared secrets
-**User story:** As the owner, I want the deployed service to switch to accounts without
-losing anything, so that the devices already on walls carry on unaffected.
+### R8 — Devices across updates
+**User story:** As the owner, I want the devices already on walls to carry on unaffected
+when the service changes, so that nobody has to pair a device again.
 
 **Acceptance criteria**
-1. WHEN the service starts against a database made before this feature, it SHALL migrate the schema automatically (007 R1.4), with no manual steps.
-2. Devices that existed before the migration SHALL belong to the first admin account created after it.
-3. Paired devices SHALL stay connected and keep their configuration, history, status and logs. No device SHALL need to pair again.
-4. Changes recorded before the migration SHALL keep showing the display name they were made under.
-5. After the migration, the admin secret and device secrets SHALL no longer sign anyone in. Sessions signed in with them SHALL end.
-6. Devices that existed before the migration SHALL have no members.
+1. Withdrawn (schema migrations: 007 R1.4).
+2. WHEN an admin account is created, every device that has no owner SHALL become owned by it.
+3. WHEN the service is updated, paired devices SHALL stay connected and keep their configuration, history, status and logs. No device SHALL need to pair again.
+4. Withdrawn (attribution of changes: R4.5).
+5. Withdrawn.
+6. Withdrawn.
 
 ### R9 — Share a device
 **User story:** As the owner of a device, I want to share it with the people I live with,
@@ -168,3 +167,4 @@ email provider's free monthly allowance runs out, so that sign-in never costs mo
 - 2026-12-12 — Approved by the owner.
 - 2026-12-12 — R1.12, R1.13 (human check before sending a sign-in link) added at the owner's request.
 - 2026-12-12 — R10 (monthly email budget, default cap 200) added at the owner's request: the email provider's free plan allows 300 emails a month.
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts are described. R8 retitled; R8.2 and R8.3 reworded as current rules; R8.1, R8.4, R8.5 and R8.6 withdrawn.

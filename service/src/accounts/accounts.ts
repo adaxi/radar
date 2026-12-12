@@ -66,7 +66,7 @@ export class AccountStore {
   /**
    * Creating an admin also adopts the devices that have no owner, in the same
    * transaction. Only migration 0011 leaves owner-less devices, so in practice this hands
-   * the devices from before accounts to the first admin (R8.2).
+   * owner-less devices to the first admin (R8.2).
    */
   private async create(email: string): Promise<string> {
     const role: Role = this.adminEmails.includes(email) ? "admin" : "user";

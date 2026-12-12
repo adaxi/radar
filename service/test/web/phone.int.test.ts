@@ -4,7 +4,7 @@ import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { CapturingMailer } from "../../src/mail/mailer.js";
 import { ADMIN_EMAIL, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
-// 007 NFR6 (was R2.7): usable on a phone browser. The owner's main flow at 375 px, the
+// 007 NFR6: usable on a phone browser. The owner's main flow at 375 px, the
 // narrowest common phone width, signing in with the emailed link (010 R1.1), sharing a
 // device (010 R9), the account page (010 R2.2) and the admin pages (010 R6.1, R7.1).
 // Every page is checked for horizontal scroll.

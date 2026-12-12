@@ -25,7 +25,7 @@ A paired device shows a screen built by the service.
 | Task | What |
 |------|------|
 | 007/T2 | Protocol types + device gateway + pairing |
-| 007/T3 | Admin sign-in, device list, add device by pairing code |
+| 007/T3 | Sign-in, device list, add device by pairing code |
 | 007/T4 | Render library + screen store + push (test screen) |
 | 005/T1 | Firmware: WebSocket client, `hello`, pairing, token in NVS (dev Wi-Fi via build flag) |
 | 001/T2 | Firmware: screen store, layer decoding, draw a received screen |
@@ -34,7 +34,7 @@ A paired device shows a screen built by the service.
 panel show a "Hello" screen rendered by the service.
 
 **Status 2026-12-09:** service side done (007/T2–T4) and proven with the fake device.
-005/T1 and 001/T2 wait for the board. From M2, 007/T5–T6, 007/T11, 008/T1 and 009 are done too. From M4, 007/T7–T10 are done.
+005/T1 and 001/T2 wait for the board. From M2, 007/T5, 007/T11, 008/T1 and 009 are done too. From M4, 007/T7–T10 are done.
 
 ## M2 — Never lose the device
 Everything needed before the device can leave the owner's hands.
@@ -44,7 +44,7 @@ Everything needed before the device can leave the owner's hands.
 | 005/T2–T6 | Wi-Fi state machine, captive portal, forcing setup mode, offline behaviour, time |
 | 008/T1–T4 | Firmware signing, OTA with rollback, safe mode |
 | 001/T3–T6 | Rotation, transitions, brightness/night, watchdog |
-| 007/T5–T6 | Config documents + generated forms, device secrets |
+| 007/T5 | Config documents + generated forms |
 | 007/T11 | Time zone dropdown, map location picker |
 | 009/T1–T4 | Device emulator in the browser (no board needed) |
 
@@ -75,20 +75,21 @@ survives router off/on and moving to a new network with only a phone.
 | — | Pair at home, hand over, share the device with the recipient's email address (010 R9) |
 
 ## M6 — Accounts
-Personal accounts replace the shared secrets (010). Can run before or after M5.
+Personal accounts with sign-in by email (010). Can run before or after M5.
 
 | Task | What |
 |------|------|
 | 010/T1–T5 | Migration 0011, email addresses, limiter, Scaleway TEM mailer, monthly budget, Turnstile |
-| 010/T6 | Sign-in by emailed link; secrets removed |
+| 010/T6 | Sign-in by emailed link, accounts and sessions |
 | 010/T7–T10 | Device ownership, sharing, account removal, admin pages |
 | 010/T11–T12 | Phone check, deployment docs, deploy to radar.adaxisoft.be |
 
 **Done when:** on radar.adaxisoft.be the owner signs in by email and finds the board in
-their account without pairing again, and a second account can be given a shared device.
+their account, and a second account can be given a shared device.
 
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-12 — M6 (accounts, 010) added.
 - 2026-12-12 — M5 handover: share the device by email (010 R9) instead of giving a device secret.
+- 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.
