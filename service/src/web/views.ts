@@ -1,17 +1,19 @@
+import type { AccountSummary } from "../accounts/accounts.js";
 import type { DeviceEvent } from "../accounts/events.js";
 import type { ShareInfo } from "../accounts/shares.js";
 import type { Change } from "../settings/diff.js";
 import type { DeviceStatus } from "../status/health.js";
-import type { AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
+import type { AccountRow, AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, raw, type SafeHtml } from "./html.js";
 
 /** The "Wave" mark, drawn with the palette's colours (007 design "Look and feel"). */
 const MARK = html`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16A8 8 0 0 1 19 16Z" style="fill:var(--primary)"/><path d="M13 16A8 8 0 0 0 29 16Z" style="fill:var(--spark)"/></svg>`;
 
-type Section = "devices" | "logos" | "firmware" | "account";
+type Section = "devices" | "accounts" | "logos" | "firmware" | "account";
 const NAV: [Section, string, string][] = [
   ["devices", "/", "Devices"],
+  ["accounts", "/admin/accounts", "Accounts"],
   ["logos", "/assets", "Logos"],
   ["firmware", "/firmware", "Firmware"],
 ];
@@ -255,6 +257,7 @@ export function dashboardPage(devices: DeviceSections, now: number, alertMs: num
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
 ${notice ? html`<p class="banner ok" role="status">${notice}</p>` : ""}
+${admin ? html`<p class="muted">Other accounts' devices are under <a href="/admin/devices">Accounts › Devices</a>.</p>` : ""}
 <div id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceSections(devices, now, alertMs)}
 </div>`,
@@ -291,7 +294,35 @@ export type DevicePageData = {
   /** "crypto:0" → "Crypto prices": screen names people read. */
   screenName: (id: string) => string;
   sharing?: Sharing | undefined;
+  /** Admins only: who owns it and the Move form (010 R7.2). */
+  ownership?: Ownership | undefined;
 };
+
+/** The Owner section (010 design "Admin pages"): every account, the current owner selected. */
+export type Ownership = {
+  ownerId: string | null;
+  accounts: { id: string; name: string | null; email: string }[];
+  /** Name of the account it was just moved to, or why it wasn't. */
+  moved?: string | undefined;
+  error?: string | undefined;
+};
+
+function ownerSection(d: DeviceCard, o: Ownership): SafeHtml {
+  const owner = o.accounts.find((a) => a.id === o.ownerId);
+  return html`<section class="card stack" id="owner">
+  <h2>Owner</h2>
+  ${o.moved ? html`<p class="banner ok" role="status">Moved to ${o.moved}. Its settings, history and connection stay as they are.</p>` : ""}
+  <p>${owner ? html`Owned by <strong>${owner.name ?? "No name yet"}</strong> <span class="muted">${owner.email}</span>` : html`<span class="muted">No owner.</span>`}</p>
+  <form method="post" action="/d/${d.id}/owner" class="stack">
+    ${o.error ? html`<p class="error" role="alert">${o.error}</p>` : ""}
+    <label>Move to <select name="owner">${o.accounts.map(
+      (a) => html`<option value="${a.id}"${a.id === o.ownerId ? html` selected` : ""}>${a.name ?? "No name yet"} (${a.email})</option>`,
+    )}</select></label>
+    <small>The new owner can unlink, remove and share it. If they were a member, they stop being one; the other members keep access.</small>
+    <button class="secondary">Move</button>
+  </form>
+</section>`;
+}
 
 /** What the share form just did: the address shared with, or why nothing changed (010 R9.3, R9.7). */
 export type SharingForm = { shared?: string | undefined; error?: string | undefined; typed?: string | undefined };
@@ -436,6 +467,8 @@ ${
 ${firmwareSection(d, opts.releases, opts.notice)}
 
 ${opts.sharing ? sharingSection(d, opts.sharing) : ""}
+
+${opts.ownership ? ownerSection(d, opts.ownership) : ""}
 
 <p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">History</a></p>
 ${
@@ -838,11 +871,13 @@ ${a.saved ? html`<p class="banner ok" role="status">Name saved.</p>` : ""}
 /** An owned device and the people who lose access with it (R5.1). */
 export type RemovedDevice = { id: string; name: string; shares: ShareInfo[] };
 
+/** A member or pending share who loses access (R5.1). */
+const shareItem = (s: ShareInfo) =>
+  s.member ? html`<li><strong>${s.name ?? "No name yet"}</strong> <span class="muted">${s.email}</span></li>` : html`<li>${s.email} <span class="muted">· hasn't signed in yet</span></li>`;
+
 /** The confirmation before removing an account (R5.1). */
 export function removeAccountPage(owned: RemovedDevice[], sharedWithMe: number): SafeHtml {
   const n = owned.length;
-  const who = (s: ShareInfo) =>
-    s.member ? html`<li><strong>${s.name ?? "No name yet"}</strong> <span class="muted">${s.email}</span></li>` : html`<li>${s.email} <span class="muted">· hasn't signed in yet</span></li>`;
   return layout(
     "Remove my account",
     html`<h1>Remove my account</h1>
@@ -854,7 +889,7 @@ export function removeAccountPage(owned: RemovedDevice[], sharedWithMe: number):
   <ul class="removal">${owned.map(
     (d) => html`<li><strong>${d.name}</strong>${
       d.shares.length
-        ? html`<div class="muted">These people lose access to it:</div><ul>${d.shares.map(who)}</ul>`
+        ? html`<div class="muted">These people lose access to it:</div><ul>${d.shares.map(shareItem)}</ul>`
         : html` <span class="muted">· not shared</span>`
     }</li>`,
   )}</ul>`
@@ -896,6 +931,148 @@ export function ownerOnlyPage(d: DeviceRow, admin: boolean): SafeHtml {
     "Owner only",
     html`<h1>Only the owner can do that</h1><p>Unlinking, removing and sharing ${d.name} is up to its owner.</p><p><a href="/d/${d.id}">Back to ${d.name}</a></p>`,
     { signedIn: true, admin, section: "devices" },
+  );
+}
+
+// ---- Admin pages (010 R6, R7, R10.6, design "Admin pages") ------------------------------
+
+/** "2026-12-12" (UTC). */
+function day(t: Date): string {
+  return t.toISOString().slice(0, 10);
+}
+
+function adminTabs(current: "accounts" | "devices"): SafeHtml {
+  const tab = (id: string, href: string, label: string) => html`<a href="${href}"${current === id ? html` aria-current="true"` : ""}>${label}</a>`;
+  return html`<nav class="seg" aria-label="Admin">${tab("accounts", "/admin/accounts", "Accounts")}${tab("devices", "/admin/devices", "Devices")}</nav>`;
+}
+
+/** Every account (R6.1) and this month's sign-in emails (R10.6). */
+export function adminAccountsPage(accounts: AccountSummary[], emails: { sent: number; cap: number }, now: number, notice?: string): SafeHtml {
+  return layout(
+    "Accounts",
+    html`<h1>Accounts</h1>
+${adminTabs("accounts")}
+${notice ? html`<p class="banner ok" role="status">${notice}</p>` : ""}
+<p class="card" id="emails">Sign-in emails this month: <strong>${emails.sent} of ${emails.cap}</strong></p>
+<div class="card table-wrap"><table class="accounts">
+  <thead><tr><th scope="col">Email</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Owns</th><th scope="col">Shared with them</th><th scope="col">Created</th><th scope="col">Last sign-in</th></tr></thead>
+  <tbody>${accounts.map(
+    (a) => html`<tr><td><a href="/admin/accounts/${a.id}">${a.email}</a></td><td>${a.display_name ?? html`<span class="muted">No name yet</span>`}</td><td>${a.role}</td><td>${a.owned}</td><td>${a.shared}</td><td>${day(a.created_at)}</td><td>${ago(a.last_sign_in_at, now)}</td></tr>`,
+  )}</tbody>
+</table></div>`,
+    { signedIn: true, admin: true, section: "accounts" },
+  );
+}
+
+export type AdminAccountData = {
+  account: AccountRow;
+  owned: DeviceCard[];
+  shared: DeviceCard[];
+  /** The signed-in admin's own account: no Remove (R5.4). */
+  self: boolean;
+  notice?: string | undefined;
+  error?: string | undefined;
+};
+
+/** One account: its devices (R6.2), role switch (R6.3) and removal (R6.4). */
+export function adminAccountPage(p: AdminAccountData, now: number, alertMs: number): SafeHtml {
+  const a = p.account;
+  const other = a.role === "admin" ? "user" : "admin";
+  return layout(
+    a.display_name ?? a.email,
+    html`<p><a href="/admin/accounts">← Accounts</a></p>
+<h1>${a.display_name ?? a.email}</h1>
+${p.notice ? html`<p class="banner ok" role="status">${p.notice}</p>` : ""}
+${p.error ? html`<p class="banner warn" role="alert">${p.error}</p>` : ""}
+<dl class="card facts">
+  <dt>Email</dt><dd>${a.email}</dd>
+  <dt>Name</dt><dd>${a.display_name ?? html`<span class="muted">No name yet</span>`}</dd>
+  <dt>Role</dt><dd>${a.role}</dd>
+  <dt>Created</dt><dd>${day(a.created_at)}</dd>
+  <dt>Last sign-in</dt><dd>${ago(a.last_sign_in_at, now)}</dd>
+</dl>
+<section class="stack" aria-labelledby="owned-h"><h2 id="owned-h">Owns</h2>
+${deviceCards(p.owned, now, alertMs)}
+</section>
+<section class="stack" aria-labelledby="member-h"><h2 id="member-h">Member of</h2>
+${p.shared.length ? deviceCards(p.shared, now, alertMs) : html`<p class="muted">No devices shared with them.</p>`}
+</section>
+<section class="card stack" id="role">
+  <h2>Role</h2>
+  <p>${p.self ? "You are" : html`${a.display_name ?? a.email} is`} ${a.role === "admin" ? "an admin" : "a user"}.</p>
+  <form method="post" action="/admin/accounts/${a.id}/role" class="stack">
+    <input type="hidden" name="role" value="${other}">
+    ${p.self && other === "user" ? html`<small>You'll lose the admin pages straight away.</small>` : ""}
+    <button class="secondary">${other === "admin" ? "Make admin" : "Make user"}</button>
+  </form>
+</section>
+<section class="card stack danger-zone">
+  <h2>Remove account</h2>
+  ${
+    p.self
+      ? html`<p class="muted">${ADMIN_CANT_REMOVE}</p>`
+      : html`<p class="muted">Removes the account, the devices it owns with their settings and history, and its access to devices shared with it. You'll see what goes first.</p>
+  <p><a class="button danger" href="/admin/accounts/${a.id}/remove">Remove account…</a></p>`
+  }
+</section>`,
+    { signedIn: true, admin: true, section: "accounts" },
+  );
+}
+
+/** The confirmation before an admin removes another account (R6.4, as R5.1). */
+export function adminRemoveAccountPage(a: AccountRow, owned: RemovedDevice[], sharedWithThem: number): SafeHtml {
+  const n = owned.length;
+  const name = a.display_name ?? a.email;
+  return layout(
+    "Remove account",
+    html`<p><a href="/admin/accounts/${a.id}">← ${name}</a></p>
+<h1>Remove ${name}'s account</h1>
+<section class="card stack danger-zone">
+  <p>${a.email}</p>
+  ${
+    n === 0
+      ? html`<p>They don't own any devices, so none will be removed.</p>`
+      : html`<p><strong>${n} device${n === 1 ? "" : "s"}</strong> will be removed with the account, with ${n === 1 ? "its" : "their"} settings, history and logs. If a panel is still plugged in, it shows a pairing code.</p>
+  <ul class="removal">${owned.map(
+    (d) => html`<li><strong>${d.name}</strong>${
+      d.shares.length ? html`<div class="muted">These people lose access to it:</div><ul>${d.shares.map(shareItem)}</ul>` : html` <span class="muted">· not shared</span>`
+    }</li>`,
+  )}</ul>`
+  }
+  ${sharedWithThem ? html`<p>They'll also lose access to ${sharedWithThem === 1 ? "the device" : `the ${sharedWithThem} devices`} shared with them.</p>` : ""}
+  <p class="muted">Their changes on other people's devices stay in that history under their name. They're signed out everywhere. This can't be undone.</p>
+  <form method="post" action="/admin/accounts/${a.id}/remove" class="stack">
+    <label class="check"><input type="checkbox" name="confirm" required> I want to remove ${name}'s account${n ? html` and ${n === 1 ? "its device" : `its ${n} devices`}` : ""}</label>
+    <button class="danger">Remove account</button>
+  </form>
+  <p><a href="/admin/accounts/${a.id}">Keep the account</a></p>
+</section>`,
+    { signedIn: true, admin: true, section: "accounts" },
+  );
+}
+
+/** One row of the admin's device list (R7.1). */
+export type AdminDeviceRow = { device: DeviceCard; owner: { id: string; name: string | null; email: string } | undefined; shares: ShareInfo[] };
+
+/** Every device with its owner, members and state (R7.1). */
+export function adminDevicesPage(rows: AdminDeviceRow[], now: number, alertMs: number): SafeHtml {
+  return layout(
+    "All devices",
+    html`<h1>All devices</h1>
+${adminTabs("devices")}
+${
+  rows.length === 0
+    ? html`<p class="muted">No devices yet.</p>`
+    : html`<div class="stack">${rows.map(
+        (r) => html`<div class="stack admin-device">
+  ${deviceCards([r.device], now, alertMs)}
+  <p class="muted">Owner: ${
+    r.owner ? html`<a href="/admin/accounts/${r.owner.id}">${r.owner.name ?? "No name yet"}</a> ${r.owner.email}` : "none"
+  } · ${r.shares.length ? html`Members: ${r.shares.map((m, i) => html`${i ? ", " : ""}${m.member ? html`${m.name ?? "No name yet"} (${m.email})` : html`${m.email} (hasn't signed in yet)`}`)}` : "not shared"}</p>
+</div>`,
+      )}</div>`
+}`,
+    { signedIn: true, admin: true, section: "accounts" },
   );
 }
 

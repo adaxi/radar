@@ -96,3 +96,18 @@ export async function signInAs(
   const token = await new SessionStore(db, now).create(account.id);
   return { accountId: account.id, token, cookie: `radar_session=${token}` };
 }
+
+/** Full paths starting with `prefix` from Fastify's route tree ("└── /", children indented by 4 more). */
+export function routesUnder(tree: string, prefix: string): string[] {
+  const stack: string[] = [];
+  const out: string[] = [];
+  for (const line of tree.split("\n")) {
+    const m = /^([│├└─\s]*)(\S+)/.exec(line);
+    if (!m) continue;
+    const depth = m[1]!.length / 4 - 1;
+    stack[depth] = (depth ? stack[depth - 1]! : "") + m[2]!;
+    stack.length = depth + 1;
+    if (stack[depth]!.startsWith(prefix) && line.includes("(")) out.push(stack[depth]!);
+  }
+  return out;
+}

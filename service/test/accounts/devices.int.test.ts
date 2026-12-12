@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import { helloOn } from "../context.js";
-import { signInAs, startDb, startServer, stopDb, type Running, type SignedIn, type TestDb } from "../helpers.js";
+import { routesUnder, signInAs, startDb, startServer, stopDb, type Running, type SignedIn, type TestDb } from "../helpers.js";
 
 /** Every route under /d/:id, with a request that would change something if it got through. */
 const DEVICE_ROUTES: { method: "GET" | "POST"; url: string; body?: Record<string, string> }[] = [
@@ -23,22 +23,8 @@ const DEVICE_ROUTES: { method: "GET" | "POST"; url: string; body?: Record<string
   { method: "POST", url: "/d/:id/shares", body: { email: "bob@example.com" } },
   { method: "POST", url: "/d/:id/shares/remove", body: { email: "bob@example.com" } },
   { method: "POST", url: "/d/:id/leave", body: { confirm: "on" } },
+  { method: "POST", url: "/d/:id/owner", body: { owner: "acc_nobody" } },
 ];
-
-/** Full paths starting with `prefix` from Fastify's route tree ("└── /", children indented by 4 more). */
-function routesUnder(tree: string, prefix: string): string[] {
-  const stack: string[] = [];
-  const out: string[] = [];
-  for (const line of tree.split("\n")) {
-    const m = /^([│├└─\s]*)(\S+)/.exec(line);
-    if (!m) continue;
-    const depth = m[1]!.length / 4 - 1;
-    stack[depth] = (depth ? stack[depth - 1]! : "") + m[2]!;
-    stack.length = depth + 1;
-    if (stack[depth]!.startsWith(prefix) && line.includes("(")) out.push(stack[depth]!);
-  }
-  return out;
-}
 
 // 010 T7: devices belong to an account (R4.1–R4.5, R6.5; 007 R3.2, R3.4, R3.6, R3.7).
 describe("device ownership and access (010 T7)", () => {

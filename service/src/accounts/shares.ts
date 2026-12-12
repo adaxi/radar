@@ -34,6 +34,24 @@ export class ShareStore {
     return [...all.filter((s) => s.member), ...all.filter((s) => !s.member)];
   }
 
+  /** Members and pending shares of every device, by device id, for the admin's device list (R7.1). */
+  async all(): Promise<Map<string, ShareInfo[]>> {
+    const rows = await this.db
+      .selectFrom("device_shares")
+      .leftJoin("accounts", "accounts.email", "device_shares.email")
+      .select(["device_shares.device_id", "device_shares.email", "accounts.id", "accounts.display_name"])
+      .orderBy("device_shares.email")
+      .execute();
+    const out = new Map<string, ShareInfo[]>();
+    for (const r of rows) {
+      const list = out.get(r.device_id) ?? [];
+      list.push({ email: r.email, member: r.id !== null, name: r.display_name ?? null });
+      out.set(r.device_id, list);
+    }
+    for (const [id, list] of out) out.set(id, [...list.filter((s) => s.member), ...list.filter((s) => !s.member)]);
+    return out;
+  }
+
   /**
    * Shares `device` with the typed address (R9.1). Refused, with nothing changed (R9.7):
    * an address that isn't valid, the sharer's own, the owner's (an admin sharing another

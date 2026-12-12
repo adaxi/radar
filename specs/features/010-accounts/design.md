@@ -48,7 +48,8 @@ service/src/accounts/email.ts       normaliseEmail()
 service/src/mail/mailer.ts          Mailer interface; ScalewayMailer; LogMailer (dev only)
 service/src/mail/budget.ts          MailBudget: monthly count and cap (R10)
 service/src/web/rateLimit.ts        + WindowLimiter (N per hour per key)
-service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /admin/…
+service/src/web/account-routes.ts   /signin, /signin/link, /welcome
+service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
 ```
 
 ## Components
@@ -188,7 +189,12 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
   start, like other configuration errors (007 R1.2).
 - Role changes and removals go through `AccountStore` in a transaction that locks the
   admin rows (`SELECT … WHERE role = 'admin' FOR UPDATE`); if the action would leave zero
-  admins it's refused with "radar needs at least one admin" (R3.3).
+  admins it's refused with "radar needs at least one admin" (R3.3). Two demotions at once
+  wait for each other on those locks, so the second sees the first's result and is
+  refused if it would remove the last admin.
+- Removing an admin account (by another admin, R6.4) first makes it a user under that
+  guard, **before** any of its devices are removed, so a refused removal changes
+  nothing; the final removal transaction checks the guard again.
 - The session lookup joins `accounts`, so role, display name and existence are current on
   every request (R3.4); a removed account's sessions are gone by cascade.
 
@@ -260,7 +266,10 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 - Removal (shared with R6.4), in order:
   1. for each owned device: `gateway.remove(id)` (revoke, close the socket, delete; 007
      R3.7), which cascades its shares, events and history;
-  2. delete the account's shares on other devices (`device_shares.email`);
+  2. delete the account's shares on other devices (`device_shares.email`), writing a
+     device event for each (R9.8) so those owners' history shows when the access ended:
+     `left` with the account as actor when it removes itself, `unshared` with the admin
+     as actor when an admin removes it (R6.4);
   3. delete its sign-in links (by email) and the account; sessions cascade (R5.2).
   Steps 2–3 run in one transaction; step 1 per device, so a crash midway leaves a
   smaller account that can be removed again. The transaction first reads the account's devices
@@ -270,18 +279,29 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
   so other devices' history still shows the name (R5.3).
 
 ### Admin pages
-- **Covers:** R6, R7
-- Nav for admins gains **Accounts**; `/admin/accounts` is a table: email, display name,
-  role, devices owned / shared with them, created, last sign-in (R6.1). Sorted by last
-  sign-in, newest first.
+- **Covers:** R3.3, R6, R7, R10.6
+- Routes in `web/admin-routes.ts`, all behind `requireAdmin`: anyone else gets the 404
+  page on every `/admin` route, as for the other admin pages.
+- Nav for admins gains **Accounts**; its pages have two tabs, **Accounts** and
+  **Devices**. `/admin/accounts` is a table: email, display name, role, devices owned /
+  shared with them, created, last sign-in (R6.1), sorted by last sign-in, newest first
+  (never signed in last), with "Sign-in emails this month: N of CAP" above it (R10.6).
+  The table scrolls sideways inside its card on a phone; the page doesn't.
 - `/admin/accounts/:id`: the same details, owned and shared devices with links (R6.2), a
-  role switch (admin ↔ user, R6.3, refused per R3.3), and Remove account with the R5.1
-  confirmation (R6.4). The admin's own row has no Remove (R5.4).
-- `/admin/devices`: all devices with owner, members and online state (R7.1).
-- Device page, admin only: **Owner** select (all accounts by display name and email) with
-  a Move button (R7.2). In one transaction: set `owner_id`, delete the new owner's share
-  if any, write a `moved` event with old and new owner (R7.4). Config, status and the
-  connection are untouched (R7.3).
+  role switch (`POST /admin/accounts/:id/role`, admin ↔ user, R6.3; refused per R3.3
+  with 409 and the banner), and Remove account (`GET`/`POST
+  /admin/accounts/:id/remove`) with the R5.1 confirmation and a ticked box (R6.4),
+  removing as in "Account page and removal". The admin's own page has no Remove and both
+  routes answer 403 for it (R5.4). An admin may make themselves a user on their own page
+  (refused when they're the last admin); they land on the dashboard, without admin pages.
+- `/admin/devices`: all devices with owner (name and email), members and pending shares,
+  and online state (R7.1).
+- Device page, admin only: an **Owner** section with a select (all accounts by display
+  name and email) and a Move button, `POST /d/:id/owner` (R7.2; anyone else gets 404). In
+  one transaction: lock the device row, set `owner_id`, delete the new owner's share if
+  any, write a `moved` event with the old and new owner's display names (R7.4). Config,
+  status and the connection are untouched (R7.3). Moving to the current owner changes
+  nothing and says so.
 
 ### Device events
 - **Covers:** R7.4, R9.8
@@ -439,3 +459,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T7: `access()` takes the device's share addresses so it stays pure; a member trying to unlink or remove gets 403, not 404; pairing hardware that is already a device keeps its owner when the claimant can access it and otherwise starts a new device (the old one removed), found while giving `link()` an owner; admins' dashboard lists their own devices, others' come with `/admin/devices` (T10); service-made changes have no `author_id`.
 - 2026-12-12 — T8: share events keep the name next to the address and the history shows addresses only to the owner and admins (members can read the history, NFR4); sharing routes named; invalid addresses and an admin sharing with the device's owner are refused too.
 - 2026-12-12 — T9: account removal is confirmed with a ticked box like device removal (not by typing REMOVE, which no page uses); an **Account** link next to Sign out on every page; route names; the removal transaction re-reads owned devices under lock and repeats step 1 for a device paired meanwhile.
+- 2026-12-12 — T10: admin routes in `web/admin-routes.ts` (not `account-routes.ts`) with their names; Accounts and Devices tabs; removing an admin demotes it under the last-admin guard before its devices go, so a refused removal changes nothing; an admin may demote themselves unless last; moving to the current owner is a no-op. Gap from T9 closed: removing an account now writes a `left` (itself) or `unshared` (by an admin) event on each device it was a member of, so those owners' history shows the access ending (R9.8).

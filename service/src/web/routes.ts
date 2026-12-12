@@ -24,6 +24,7 @@ import type { DeviceRepo } from "../store/devices.js";
 import type { AssetKind, Author, DeviceRow } from "../store/schema.js";
 import { STATIC, webModule } from "./assets.js";
 import { registerAccountRoutes, type AccountDeps } from "./account-routes.js";
+import { registerAdminRoutes } from "./admin-routes.js";
 import { send, SESSION_COOKIE } from "./reply.js";
 import type { Session, SessionStore } from "./sessions.js";
 import * as views from "./views.js";
@@ -157,6 +158,13 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const authorOf = (req: FastifyRequest): Exclude<Author, string> => ({ id: req.session!.accountId, name: req.session!.displayName ?? "?" });
 
   registerAccountRoutes(app, { ...deps, now });
+  registerAdminRoutes(app, deps, {
+    requireAdmin,
+    card: (d) => card(d),
+    actorOf: (req) => authorOf(req),
+    now,
+    alertMs,
+  });
 
   // ---- Account page and removal (010 R2.2, R5) ------------------------------------------
 
@@ -266,13 +274,29 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     return undefined;
   };
 
-  const showDevice = async (req: FastifyRequest, reply: FastifyReply, form?: Partial<views.SharingForm>, code = 200) => {
+  /** The Owner section, for admins only (010 R7.2). */
+  const ownershipOf = async (req: FastifyRequest, form: { moved?: string; error?: string }): Promise<views.Ownership | undefined> => {
+    if (!isAdmin(req)) return undefined;
+    const accounts = (await deps.accounts.list())
+      .map((a) => ({ id: a.id, name: a.display_name, email: a.email }))
+      .sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email) || a.email.localeCompare(b.email));
+    return { ownerId: req.device!.owner_id, accounts, ...form };
+  };
+
+  const showDevice = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    form?: Partial<views.SharingForm>,
+    code = 200,
+    owner: { moved?: string; error?: string } = {},
+  ) => {
     const id = req.device!.id;
-    const [status, commands, releases, sharing] = await Promise.all([
+    const [status, commands, releases, sharing, ownership] = await Promise.all([
       deps.health.status(id),
       deps.commands.list(id),
       deps.firmware.list(),
       sharingOf(req, form),
+      ownershipOf(req, owner),
     ]);
     return send(
       reply,
@@ -286,6 +310,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         releases,
         notice: (req.query as { fw?: string }).fw,
         sharing,
+        ownership,
       }),
       code,
     );
@@ -318,6 +343,18 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     if (req.access !== "member" || req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}#sharing`, 303);
     await deps.shares.leave(device.id, actorOf(req));
     return reply.redirect(`/?left=${encodeURIComponent(device.name)}`, 303);
+  });
+
+  // ---- Moving a device to another account (010 R7.2–R7.4), admins only -------------------
+
+  // Config, status and the connection stay (R7.3); anyone but an admin: as if the route didn't exist.
+  app.post<{ Params: { id: string }; Body: { owner?: string } }>("/d/:id/owner", { preHandler: requireDevice }, async (req, reply) => {
+    if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
+    const result = await deps.accounts.moveDevice(req.device!.id, String(req.body?.owner ?? ""), authorOf(req));
+    if (!result.ok) return showDevice(req, reply, {}, 400, { error: result.error });
+    req.device = (await deps.devices.get(req.device!.id)) ?? req.device;
+    req.access = access(req.session!, req.device!, await deps.devices.sharedWith(req.device!.id));
+    return showDevice(req, reply, {}, 200, { moved: result.to });
   });
 
   // ---- Firmware updates (008 R1.2, R1.6) ---------------------------------------------
