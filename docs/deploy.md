@@ -85,7 +85,7 @@ Transactional Email (TEM) with one HTTPS call. One-off setup, in the Scaleway co
 5. **Make a key that can only send email.** *IAM → Applications → Create application*
    (e.g. `radar-mail`). Then *IAM → Policies → Create policy* for that application with
    one rule: scope **the project from point 1** (not the whole organization), permission
-   **`TransactionalEmailEmailCreate`** only. Then on the application, *API keys →
+   **`TransactionalEmailEmailApiCreate`** only. Then on the application, *API keys →
    Generate API key*. Copy the **secret key** (shown once) into `RADAR_SCW_SECRET_KEY`.
    The access key isn't used. A leaked key can then send email from this project and
    nothing else; delete it and generate a new one if that happens.
@@ -300,7 +300,7 @@ The devices that exist at the upgrade go to the **first admin account created af
 - [ ] `RADAR_MAIL=scaleway` and `RADAR_CAPTCHA=turnstile` (or unset) in production;
       `log` and `off` are for local development only.
 - [ ] The Scaleway key belongs to an IAM application allowed only
-      `TransactionalEmailEmailCreate` on the radar project; delete and regenerate it if
+      `TransactionalEmailEmailApiCreate` on the radar project; delete and regenerate it if
       it leaks.
 - [ ] The sending domain has SPF, DKIM and DMARC records, so nobody else can send mail
       that looks like your sign-in links.

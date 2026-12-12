@@ -142,7 +142,7 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
   text, html, project_id}`. A 10 s timeout and any non-2xx answer count as a failure. No
   SDK: one `fetch` call.
 - The secret key should belong to an IAM application allowed only to send email in that
-  project (`TransactionalEmailEmailCreate`), so a leaked key can't do anything else.
+  project (`TransactionalEmailEmailApiCreate`), so a leaked key can't do anything else.
 - The message: subject "Sign in to radar"; body "Click to sign in to radar at <host>.
   The link works once and expires in 15 minutes. If you didn't ask for it, ignore this
   email." plus the link. Plain text and a minimal HTML part with the same words.
@@ -467,3 +467,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T10: admin routes in `web/admin-routes.ts` (not `account-routes.ts`) with their names; Accounts and Devices tabs; removing an admin demotes it under the last-admin guard before its devices go, so a refused removal changes nothing; an admin may demote themselves unless last; moving to the current owner is a no-op. Gap from T9 closed: removing an account now writes a `left` (itself) or `unshared` (by an admin) event on each device it was a member of, so those owners' history shows the access ending (R9.8).
 - 2026-12-12 — T11: Cloudflare's test keys can't pass the action and hostname check (their siteverify answer has `hostname: "example.com"` and no action), so staging uses its own widget; kept as is so a test secret can't open production. Tests use a fake siteverify server, not the test keys (the text said otherwise).
 - 2026-12-12 — Owner confirmed the T7 re-pairing rule: hardware paired by someone with no access to its device gets a new device and the old one is removed (not transferred).
+- 2026-12-12 — The IAM permission set for sending is `TransactionalEmailEmailApiCreate` (Scaleway's permission-set reference); `TransactionalEmailEmailCreate` doesn't exist. Found when production answered 403.
