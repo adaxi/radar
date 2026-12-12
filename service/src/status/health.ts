@@ -16,6 +16,8 @@ const PLAUSIBLE_SINCE = Date.UTC(2025, 0, 1);
 export class DeviceHealth {
   private readonly waiters = new Map<string, ((s: DeviceStatus) => void)[]>();
   private purgeTimer: NodeJS.Timeout | undefined;
+  /** Other hourly clean-ups run with the log purge (e.g. used sign-in links, 010 design). */
+  private readonly purgeJobs: (() => Promise<unknown>)[] = [];
 
   constructor(
     private readonly db: Db,
@@ -29,7 +31,15 @@ export class DeviceHealth {
   }
 
   start(): void {
-    this.purgeTimer = setInterval(() => void this.purge(), PURGE_EVERY_MS);
+    this.purgeTimer = setInterval(() => {
+      void this.purge().catch((err: unknown) => this.log.warn({ err }, "purging device logs failed"));
+      for (const job of this.purgeJobs) void job().catch((err: unknown) => this.log.warn({ err }, "hourly purge failed"));
+    }, PURGE_EVERY_MS);
+  }
+
+  /** Adds a clean-up to the hourly purge. */
+  alsoPurge(job: () => Promise<unknown>): void {
+    this.purgeJobs.push(job);
   }
 
   stop(): void {

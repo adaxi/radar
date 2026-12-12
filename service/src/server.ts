@@ -21,6 +21,11 @@ import { ping, type Db } from "./store/db.js";
 import { DeviceRepo } from "./store/devices.js";
 import { registerWeb } from "./web/routes.js";
 import { SessionStore } from "./web/sessions.js";
+import { AccountStore } from "./accounts/accounts.js";
+import { SignInLinks } from "./accounts/links.js";
+import { createHumanCheck, type HumanCheck } from "./accounts/turnstile.js";
+import { MailBudget } from "./mail/budget.js";
+import { createMailer, type Mailer } from "./mail/mailer.js";
 
 export type ServerDeps = {
   db: Db;
@@ -33,6 +38,10 @@ export type ServerDeps = {
   /** Replaces the real HTTP client for data providers (tests use fixtures). */
   fetch?: Fetch;
   providers?: Providers;
+  /** Replaces the configured mailer (tests capture sign-in emails). */
+  mailer?: Mailer;
+  /** Replaces the configured human check (tests use a fake verifier). */
+  humanCheck?: HumanCheck;
 };
 
 export type Server = {
@@ -52,7 +61,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   // Runs behind the owner's TLS-terminating reverse proxy (007 R1.6). Trust exactly one
   // hop: the client address is the one that proxy added, not anything the client sent in
   // its own X-Forwarded-For (which would let it dodge the sign-in rate limit).
-  const app = Fastify({ logger, trustProxy: (_address: string, hop: number) => hop < 1 });
+  const app = Fastify({ logger: redactTokens(logger), trustProxy: (_address: string, hop: number) => hop < 1 });
   await app.register(fastifyCookie);
   await app.register(fastifyFormbody);
   await app.register(fastifyMultipart);
@@ -118,9 +127,19 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   const health = new DeviceHealth(db, gateway, app.log, now);
   health.start();
   const commands = new Commands(db, gateway, app.log, { now, ...deps.commands });
+  // Accounts and sign-in by email (010).
+  const sessions = new SessionStore(db, now);
+  const links = new SignInLinks(db, now);
+  health.alsoPurge(() => links.purge());
+  health.alsoPurge(() => sessions.purge());
   registerWeb(app, {
     config,
-    sessions: new SessionStore(db, now),
+    sessions,
+    accounts: new AccountStore(db, config.adminEmails, now),
+    links,
+    mailer: deps.mailer ?? createMailer(config.mail, app.log, deps.fetch),
+    budget: new MailBudget(db, config.mailMonthlyCap, app.log, now),
+    humanCheck: deps.humanCheck ?? createHumanCheck(config.captcha, config.publicUrl, deps.fetch),
     devices,
     gateway,
     settings,
@@ -157,4 +176,27 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     clearInterval(assetTimer);
   });
   return { app, gateway, pusher, settings, health, commands, firmware, rollout };
+}
+
+type LoggerOption = Exclude<FastifyServerOptions["logger"], undefined>;
+
+/**
+ * Request logs show the URL; a sign-in link's token (`?t=`) is replaced so it can't be
+ * taken from the logs (010 NFR1).
+ */
+function redactTokens(logger: LoggerOption | undefined): LoggerOption {
+  if (!logger || logger === true || typeof logger !== "object") return logger ?? false;
+  return {
+    ...logger,
+    serializers: {
+      req: (req: { method: string; url: string; host?: string; ip?: string; socket?: { remotePort?: number } }) => ({
+        method: req.method,
+        url: req.url.replace(/([?&]t=)[^&#]*/g, "$1[redacted]"),
+        host: req.host,
+        remoteAddress: req.ip,
+        remotePort: req.socket?.remotePort,
+      }),
+      ...(logger as { serializers?: Record<string, unknown> }).serializers,
+    },
+  } as LoggerOption;
 }

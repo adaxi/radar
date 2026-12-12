@@ -7,7 +7,7 @@ import { generateSigningKey, sha256, signImage } from "../../src/firmware/signat
 import type { OtaArgs } from "../../src/firmware/rollout.js";
 import { helloOn } from "../context.js";
 import { createRegistry } from "../../src/screens/registry.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
 
 // 008 R1.2–R1.6 and R2.3, service half, with a fake device playing the firmware's part.
 describe("firmware rollout", () => {
@@ -41,13 +41,7 @@ describe("firmware rollout", () => {
     t = await startDb();
     const dataDir = mkdtempSync(join(tmpdir(), "radar-fw-"));
     s = await startServer(t.db, { config: testConfig({ dataDir, firmwarePublicKey: key.publicKey }), registry: createRegistry([helloOn]) });
-    const res = await s.app.inject({
-      method: "POST",
-      url: "/signin",
-      payload: new URLSearchParams({ secret: ADMIN_SECRET, name: "Owner" }).toString(),
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    });
-    admin = `radar_session=${res.cookies.find((c) => c.name === "radar_session")!.value}`;
+    admin = (await signInAs(t.db)).cookie;
     const r = await s.firmware.upload({ version: "0.2.0", notes: "Faster scroll", image, signature: signImage(image, key.privatePem), uploadedBy: "Owner" });
     expect(r.ok).toBe(true);
   });

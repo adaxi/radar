@@ -5,7 +5,7 @@ import { encodePng } from "../../src/render/encode.js";
 import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import { helloOn, screenContext } from "../context.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.6–R4.7 (history), R5 (status, logs, preview, offline alert), R6 (commands).
 describe("remote management", () => {
@@ -22,15 +22,7 @@ describe("remote management", () => {
       headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie, ...extra },
     });
   const get = (url: string, cookie = admin) => s.app.inject({ url, headers: { cookie } });
-  const signIn = async (name: string) => {
-    const res = await s.app.inject({
-      method: "POST",
-      url: "/signin",
-      payload: new URLSearchParams({ secret: ADMIN_SECRET, name }).toString(),
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    });
-    return `radar_session=${res.cookies.find((c) => c.name === "radar_session")!.value}`;
-  };
+  const signIn = async (name: string) => (await signInAs(t.db, { name })).cookie;
   const pair = async (hwId: string, name = "Den") => {
     const d = new FakeDevice(s.wsUrl, hwId);
     await d.connect();

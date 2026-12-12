@@ -84,8 +84,10 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 - `GET /signin/link?t=…`: looks the hash up **without consuming it** (NFR3). Valid → a
   page "Sign in to radar as <address>" with one button that POSTs the token in a hidden
   field. Unknown, used or expired → "This sign-in link has expired or was already used"
-  plus the email form prefilled (R1.6). Responses carry `Referrer-Policy: no-referrer`
-  and `Cache-Control: no-store` so the token doesn't leak from the page.
+  plus the email form prefilled (R1.6). Responses carry `Referrer-Policy: same-origin`
+  and `Cache-Control: no-store` so the token doesn't leak from the page. (Not
+  `no-referrer`: with it, browsers send `Origin: null` on the page's own POST, which the
+  same-origin check refuses.)
 - `POST /signin/link {t}` (same-origin check as every POST, 007 design "Access"):
   1. Consume atomically: `UPDATE sign_in_links SET used_at = now WHERE token_hash = ?
      AND used_at IS NULL AND expires_at > now`; one row changed or it's the R1.6 page.
@@ -94,7 +96,13 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
      Secure; SameSite=Lax`, 30 days sliding (R1.8).
   4. Redirect to `/welcome?next=…` if the account has no display name, else to `next`.
 - Sign-out (`POST /signout`) deletes only this browser's session (R1.9).
-- A job purges links older than a day, run with the log purge (hourly).
+- A job purges links that expired more than a day ago, and expired sessions, run with the
+  log purge (hourly).
+- Request logs replace the token in `/signin/link?t=…` with `[redacted]`, and no
+  info-level log names an address (NFR1, NFR4): the address is logged only with an error
+  about sending the email (step 6).
+- While `paused()`, the "expired or already used" page shows the paused message instead
+  of the form (R10.3).
 
 ### Human check
 - **Covers:** R1.12, R1.13; arch D11
@@ -172,8 +180,12 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 - Creating an **admin** account also adopts devices with no owner:
   `UPDATE devices SET owner_id = ? WHERE owner_id IS NULL` in the same transaction. Only
   the migration leaves owner-less devices, so this runs once in practice (R8.2).
-- `/welcome` asks for the display name (1–64 chars) before anything else (R2.2); the
-  account page lets it be changed. New names only affect changes made after.
+- `/welcome` asks for the display name (1–64 chars) before anything else (R2.2): while a
+  signed-in account has no name, every other page redirects to `/welcome?next=…`
+  (sign-in, sign-out and static files excepted). The account page lets it be changed. New
+  names only affect changes made after.
+- `RADAR_ADMIN_EMAILS` with an address that isn't valid, or with none, is refused at
+  start, like other configuration errors (007 R1.2).
 - Role changes and removals go through `AccountStore` in a transaction that locks the
   admin rows (`SELECT … WHERE role = 'admin' FOR UPDATE`); if the action would leave zero
   admins it's refused with "radar needs at least one admin" (R3.3).
@@ -388,3 +400,5 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — Approved by the owner.
 - 2026-12-12 — From T1: the migration is split into 0011 (adds only) and 0012 (drops the secrets and old sessions, with T6), because the code before T6 still signs in with secrets.
 - 2026-12-12 — T4: `reserve()` uses an ensure-row insert then a guarded `UPDATE`; the single `INSERT … ON DUPLICATE KEY UPDATE` can't detect a refusal because mysql2 sets `CLIENT_FOUND_ROWS`.
+- 2026-12-12 — T6: the hourly job also purges expired sessions; request logs redact the link token; every page waits for the welcome name; an invalid `RADAR_ADMIN_EMAILS` is refused at start; the expired-link page shows the paused message while sending is paused. Routes in `web/account-routes.ts` as planned; until T7, accounts with role `user` see no devices and get 404 on device and admin pages.
+- 2026-12-12 — T6: link pages use `Referrer-Policy: same-origin` instead of `no-referrer`; found by the phone test: `no-referrer` makes the browser send `Origin: null` on the "Sign in" POST, which the CSRF check refuses. The token still never leaves the site in a Referer.

@@ -4,7 +4,7 @@ import { ConfigError, loadConfig } from "../src/config.js";
 const valid = {
   RADAR_DB_URL: "mysql://radar:pw@mysql:3306/radar",
   RADAR_PUBLIC_URL: "https://radar.example.com/",
-  RADAR_ADMIN_SECRET: "x".repeat(32),
+  RADAR_ADMIN_EMAILS: "owner@example.com",
   RADAR_SCW_SECRET_KEY: "scw-secret",
   RADAR_SCW_PROJECT_ID: "11111111-2222-3333-4444-555555555555",
   RADAR_MAIL_FROM: "radar <radar@example.com>",
@@ -25,9 +25,21 @@ describe("loadConfig", () => {
     });
   });
 
-  it("rejects a short admin secret with a readable message", () => {
-    expect(() => loadConfig({ ...valid, RADAR_ADMIN_SECRET: "short" })).toThrow(ConfigError);
-    expect(() => loadConfig({ ...valid, RADAR_ADMIN_SECRET: "short" })).toThrow(/RADAR_ADMIN_SECRET/);
+  // 010 R3.2, R8.5: admins are named by address; the admin secret is gone.
+  it("reads RADAR_ADMIN_EMAILS, normalised, and refuses an invalid or empty list (R3.2)", () => {
+    expect(loadConfig({ ...valid, RADAR_ADMIN_EMAILS: " Owner@Example.com , second@example.org,owner@example.com" }).adminEmails).toEqual([
+      "owner@example.com",
+      "second@example.org",
+    ]);
+    expect(() => loadConfig({ ...valid, RADAR_ADMIN_EMAILS: "owner@example.com, not-an-address" })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...valid, RADAR_ADMIN_EMAILS: "owner@example.com, not-an-address" })).toThrow(/RADAR_ADMIN_EMAILS/);
+    expect(() => loadConfig({ ...valid, RADAR_ADMIN_EMAILS: " , " })).toThrow(/RADAR_ADMIN_EMAILS/);
+    expect(() => loadConfig({ ...valid, RADAR_ADMIN_EMAILS: undefined })).toThrow(/RADAR_ADMIN_EMAILS/);
+  });
+
+  it("no longer reads RADAR_ADMIN_SECRET; an old .env still starts (R8.5)", () => {
+    const c = loadConfig({ ...valid, RADAR_ADMIN_SECRET: "x".repeat(32) });
+    expect(c).not.toHaveProperty("adminSecret");
   });
 
   it("rejects a non-mysql database URL", () => {
@@ -35,7 +47,7 @@ describe("loadConfig", () => {
   });
 
   it("lists every missing variable", () => {
-    expect(() => loadConfig({})).toThrow(/RADAR_DB_URL[\s\S]*RADAR_PUBLIC_URL[\s\S]*RADAR_ADMIN_SECRET/);
+    expect(() => loadConfig({})).toThrow(/RADAR_DB_URL[\s\S]*RADAR_PUBLIC_URL[\s\S]*RADAR_ADMIN_EMAILS/);
   });
 
   // 010 T3, T4, T5: sign-in email and human check settings.

@@ -15,8 +15,6 @@ export interface DevicesTable {
   name: string;
   hw_id: string;
   token_hash: string | null;
-  secret_hash: string | null;
-  secret_version: Generated<number>;
   fw_current: string | null;
   fw_target: string | null;
   fw_state: "pending" | "downloading" | "restarting" | "installed" | "failed" | "rolled_back" | null;
@@ -29,11 +27,10 @@ export interface DevicesTable {
 }
 export type DeviceRow = Selectable<DevicesTable>;
 
+/** A signed-in browser (010 design "Sign-in links"); role and name come from the account. */
 export interface SessionsTable {
   id_hash: string;
-  scope: string;
-  display_name: string;
-  secret_version: number;
+  account_id: string;
   expires_at: Date;
   created_at: ColumnType<Date, never, never>;
 }

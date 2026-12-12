@@ -5,14 +5,18 @@ import { fakeFetch, fixture, type Route } from "./context.js";
 import { buildServer, type Server, type ServerDeps } from "../src/server.js";
 import { createDb, type Db } from "../src/store/db.js";
 import { migrateToLatest } from "../src/store/migrate.js";
+import { newId } from "../src/crypto.js";
+import type { Role } from "../src/store/schema.js";
+import { SessionStore } from "../src/web/sessions.js";
 
-export const ADMIN_SECRET = "test-admin-secret-0123456789abcdef";
+/** In RADAR_ADMIN_EMAILS of `testConfig` (010 R3.2). */
+export const ADMIN_EMAIL = "owner@example.com";
 
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     dbUrl: "mysql://unused",
     publicUrl: "http://localhost",
-    adminSecret: ADMIN_SECRET,
+    adminEmails: [ADMIN_EMAIL],
     dataDir: "/tmp/radar-test",
     port: 0,
     logLevel: "fatal",
@@ -69,4 +73,26 @@ export async function startServer(db: Db, deps: Partial<ServerDeps> = {}): Promi
   await server.app.listen({ host: "127.0.0.1", port: 0 });
   const { port } = server.app.server.address() as AddressInfo;
   return { ...server, baseUrl: `http://127.0.0.1:${port}`, wsUrl: `ws://127.0.0.1:${port}/device/ws` };
+}
+
+export type SignedIn = { accountId: string; token: string; cookie: string };
+
+/**
+ * An account with a signed-in session, made directly in the database, for tests that
+ * aren't about signing in (those go through the emailed link: test/accounts/signin).
+ * The account is reused when the address already has one. Defaults: an admin named
+ * "Owner"; the address is derived from the name.
+ */
+export async function signInAs(
+  db: Db,
+  { name = "Owner", email, role = "admin", now = Date.now }: { name?: string; email?: string; role?: Role; now?: () => number } = {},
+): Promise<SignedIn> {
+  const address = email ?? (name === "Owner" ? ADMIN_EMAIL : `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.com`);
+  let account = await db.selectFrom("accounts").select("id").where("email", "=", address).executeTakeFirst();
+  if (!account) {
+    account = { id: newId("acc") };
+    await db.insertInto("accounts").values({ id: account.id, email: address, role, display_name: name }).execute();
+  }
+  const token = await new SessionStore(db, now).create(account.id);
+  return { accountId: account.id, token, cookie: `radar_session=${token}` };
 }

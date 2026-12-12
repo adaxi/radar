@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.8–R4.10 in a real browser. Map tiles are always blocked here: the tests must not
 // depend on openstreetmap.org, and R4.10 says the form works without them anyway.
@@ -16,12 +16,9 @@ describe("settings: time zone dropdown and map picker", () => {
     const ctx = await browser.newContext({ baseURL: s.baseUrl, viewport: { width: 390, height: 844 } });
     await ctx.route("https://tile.openstreetmap.org/**", (r) => r.abort());
     if (blockLeaflet) await ctx.route("**/static/leaflet.js*", (r) => r.abort());
+    await ctx.addCookies([{ name: "radar_session", value: (await signInAs(t.db)).token, url: s.baseUrl }]);
     const page = await ctx.newPage();
-    await page.goto(`/signin?next=/d/${deviceId}/settings`);
-    await page.getByLabel("Secret").fill(ADMIN_SECRET);
-    await page.getByLabel("Your name").fill("Owner");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(`**/d/${deviceId}/settings`);
+    await page.goto(`/d/${deviceId}/settings`);
     return page;
   };
 

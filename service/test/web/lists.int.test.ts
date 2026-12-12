@@ -1,7 +1,7 @@
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 007 R4.11, R4.12 in a real browser: edit the coin list in place, save once.
 describe("settings: in-place list editing", () => {
@@ -30,12 +30,9 @@ describe("settings: in-place list editing", () => {
   it("adds, reorders and removes coins, then saves them all at once", async () => {
     const ctx = await browser.newContext({ baseURL: s.baseUrl, viewport: { width: 390, height: 844 } });
     await ctx.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+    await ctx.addCookies([{ name: "radar_session", value: (await signInAs(t.db)).token, url: s.baseUrl }]);
     const page = await ctx.newPage();
-    await page.goto(`/signin?next=/d/${deviceId}/settings`);
-    await page.getByLabel("Secret").fill(ADMIN_SECRET);
-    await page.getByLabel("Your name").fill("Owner");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(`**/d/${deviceId}/settings`);
+    await page.goto(`/d/${deviceId}/settings`);
 
     const coins = page.locator('[data-list="screens.crypto.settings.coins"]');
     const values = async () => {
@@ -69,12 +66,9 @@ describe("settings: in-place list editing", () => {
   it("orders screens by drag and drop or ↑ ↓, switches them in or out, one Save (R4.13)", async () => {
     const ctx = await browser.newContext({ baseURL: s.baseUrl, viewport: { width: 390, height: 844 } });
     await ctx.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+    await ctx.addCookies([{ name: "radar_session", value: (await signInAs(t.db)).token, url: s.baseUrl }]);
     const page = await ctx.newPage();
-    await page.goto(`/signin?next=/d/${deviceId}/settings`);
-    await page.getByLabel("Secret").fill(ADMIN_SECRET);
-    await page.getByLabel("Your name").fill("Owner");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(`**/d/${deviceId}/settings`);
+    await page.goto(`/d/${deviceId}/settings`);
 
     const order = page.locator('[data-order="screens"]');
     const ids = () => order.locator(".order-row").evaluateAll((rows) => rows.map((r) => r.getAttribute("data-id")));

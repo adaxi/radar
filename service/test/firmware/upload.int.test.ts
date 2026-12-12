@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateSigningKey, signImage } from "../../src/firmware/signature.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
 
 // 008 R1.1, NFR1 — only images signed with the owner's key are accepted.
 describe("firmware upload", () => {
@@ -24,13 +24,7 @@ describe("firmware upload", () => {
   beforeAll(async () => {
     t = await startDb();
     s = await startServer(t.db, { config: testConfig({ dataDir, firmwarePublicKey: key.publicKey }) });
-    const res = await s.app.inject({
-      method: "POST",
-      url: "/signin",
-      payload: new URLSearchParams({ secret: ADMIN_SECRET, name: "Owner" }).toString(),
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    });
-    admin = `radar_session=${res.cookies.find((c) => c.name === "radar_session")!.value}`;
+    admin = (await signInAs(t.db)).cookie;
   });
   afterAll(async () => {
     await s?.app.close();

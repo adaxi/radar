@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { normaliseEmail } from "./accounts/email.js";
 
 // Environment contract of the container (007 R1.2, design "Hosting").
 const EnvSchema = z.object({
   RADAR_DB_URL: z.url({ protocol: /^mysql$/ }),
   RADAR_PUBLIC_URL: z.url({ protocol: /^https?$/ }),
-  RADAR_ADMIN_SECRET: z.string().min(32, "must be at least 32 characters"),
+  // Addresses that become admins when their account is created (010 R3.2).
+  RADAR_ADMIN_EMAILS: z.string().min(1, "at least one email address is required"),
   RADAR_DATA_DIR: z.string().default("/data"),
   RADAR_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   RADAR_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
@@ -34,7 +36,8 @@ export type CaptchaConfig = { kind: "off" } | { kind: "turnstile"; siteKey: stri
 export type Config = {
   dbUrl: string;
   publicUrl: string;
-  adminSecret: string;
+  /** Normalised; an account created for one of these is an admin (010 R3.2). */
+  adminEmails: string[];
   dataDir: string;
   port: number;
   logLevel: z.infer<typeof EnvSchema>["RADAR_LOG_LEVEL"];
@@ -62,6 +65,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const e = parsed.data;
   const missing = (names: (keyof typeof e)[]) => names.filter((n) => !e[n]);
   const problems: string[] = [];
+  const adminEmails: string[] = [];
+  for (const raw of e.RADAR_ADMIN_EMAILS.split(",")) {
+    if (!raw.trim()) continue;
+    const email = normaliseEmail(raw);
+    if (email) {
+      if (!adminEmails.includes(email)) adminEmails.push(email);
+    } else problems.push(`  RADAR_ADMIN_EMAILS: "${raw.trim()}" is not an email address`);
+  }
+  if (adminEmails.length === 0 && problems.length === 0) problems.push("  RADAR_ADMIN_EMAILS: at least one email address is required");
   if (e.RADAR_MAIL === "scaleway") {
     for (const n of missing(["RADAR_SCW_SECRET_KEY", "RADAR_SCW_PROJECT_ID", "RADAR_MAIL_FROM"])) {
       problems.push(`  ${n}: required unless RADAR_MAIL=log`);
@@ -79,7 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     dbUrl: e.RADAR_DB_URL,
     publicUrl: e.RADAR_PUBLIC_URL.replace(/\/+$/, ""),
-    adminSecret: e.RADAR_ADMIN_SECRET,
+    adminEmails,
     dataDir: e.RADAR_DATA_DIR,
     port: e.RADAR_PORT,
     logLevel: e.RADAR_LOG_LEVEL,

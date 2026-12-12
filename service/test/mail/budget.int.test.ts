@@ -95,7 +95,7 @@ describe("MailBudget", () => {
     const env = {
       RADAR_DB_URL: "mysql://radar:pw@mysql:3306/radar",
       RADAR_PUBLIC_URL: "https://radar.example.com/",
-      RADAR_ADMIN_SECRET: "x".repeat(32),
+      RADAR_ADMIN_EMAILS: "owner@example.com",
       RADAR_MAIL: "log",
       RADAR_CAPTCHA: "off",
     };

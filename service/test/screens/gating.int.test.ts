@@ -5,7 +5,7 @@ import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import type { ScreenType } from "../../src/screens/types.js";
 import { helloOn } from "../context.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 008 R4.1–R4.4: screen types are service-side; the firmware gates only what it can't show.
 const future: ScreenType = { ...(helloScreen as ScreenType), id: "future", title: "Future screen", minFirmware: "9.0.0" };
@@ -34,18 +34,11 @@ describe("screen-type gating (008 R4)", () => {
   let t: TestDb;
   let s: Running;
   let admin: string;
-  const origin = "http://localhost:80";
 
   beforeAll(async () => {
     t = await startDb();
     s = await startServer(t.db, { registry: createRegistry([helloOn, future, fancy, broken]) });
-    const res = await s.app.inject({
-      method: "POST",
-      url: "/signin",
-      payload: new URLSearchParams({ secret: ADMIN_SECRET, name: "Owner" }).toString(),
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    });
-    admin = `radar_session=${res.cookies.find((c) => c.name === "radar_session")!.value}`;
+    admin = (await signInAs(t.db)).cookie;
   });
   afterAll(async () => {
     await s?.app.close();

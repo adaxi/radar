@@ -6,7 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateSigningKey, signImage } from "../../src/firmware/signature.js";
-import { ADMIN_SECRET, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
+import { signInAs, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
 
 // 009 R1–R4 in a real browser.
 // Reads the emulator's test hook (src/emulator/main.ts).
@@ -25,13 +25,7 @@ describe("browser emulator", () => {
 
   const signedIn = async (): Promise<BrowserContext> => {
     const ctx = await browser.newContext({ baseURL: s.baseUrl });
-    const page = await ctx.newPage();
-    await page.goto("/signin");
-    await page.getByLabel("Secret").fill(ADMIN_SECRET);
-    await page.getByLabel("Your name").fill("Owner");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL("**/");
-    await page.close();
+    await ctx.addCookies([{ name: "radar_session", value: (await signInAs(t.db)).token, url: s.baseUrl }]);
     return ctx;
   };
 
@@ -157,11 +151,9 @@ describe("browser emulator", () => {
     });
     expect((await fw.firmware.upload({ version: "0.3.0", notes: "", image, signature: signImage(image, key.privatePem), uploadedBy: "Owner" })).ok).toBe(true);
     const ctx = await browser.newContext({ baseURL: fw.baseUrl });
+    await ctx.addCookies([{ name: "radar_session", value: (await signInAs(t.db)).token, url: fw.baseUrl }]);
     const page = await ctx.newPage();
-    await page.goto("/signin?next=/emulator");
-    await page.getByLabel("Secret").fill(ADMIN_SECRET);
-    await page.getByLabel("Your name").fill("Owner");
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.goto("/emulator");
     await expect.poll(() => emu<string | undefined>(page, "pairCode()"), { timeout: 10_000 }).toMatch(/^[A-Z0-9]{6}$/);
     const id = (await fw.gateway.claim((await emu<string>(page, "pairCode()"))!, "Updater"))!;
     await expect.poll(() => emu<string>(page, "connection()")).toBe("online");

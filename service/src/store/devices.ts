@@ -36,19 +36,6 @@ export class DeviceRepo {
     return id;
   }
 
-  findBySecretHash(secretHash: string): Promise<DeviceRow | undefined> {
-    return this.db.selectFrom("devices").selectAll().where("secret_hash", "=", secretHash).executeTakeFirst();
-  }
-
-  /** Stores a new device secret; bumping the version ends every session made with the old one (007 R2.5). */
-  async setSecret(id: string, secretHash: string): Promise<void> {
-    await this.db
-      .updateTable("devices")
-      .set((eb) => ({ secret_hash: secretHash, secret_version: eb("secret_version", "+", 1) }))
-      .where("id", "=", id)
-      .execute();
-  }
-
   async touch(id: string, fw: string, at: Date): Promise<void> {
     await this.db.updateTable("devices").set({ fw_current: fw, last_seen: at }).where("id", "=", id).execute();
   }
@@ -58,14 +45,10 @@ export class DeviceRepo {
   }
 
   /**
-   * Deletes the device (007 R3.7). Its config versions, status, logs, commands and
-   * followed-flight state go with it (ON DELETE CASCADE); its household sessions are
-   * deleted here, since sessions name the device only in their scope.
+   * Deletes the device (007 R3.7). Its config versions, status, logs, commands, shares,
+   * events and followed-flight state go with it (ON DELETE CASCADE).
    */
   async remove(id: string): Promise<void> {
-    await this.db.transaction().execute(async (tx) => {
-      await tx.deleteFrom("sessions").where("scope", "=", `device:${id}`).execute();
-      await tx.deleteFrom("devices").where("id", "=", id).execute();
-    });
+    await this.db.deleteFrom("devices").where("id", "=", id).execute();
   }
 }

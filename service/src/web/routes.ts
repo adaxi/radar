@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
-import { newDeviceSecret, normaliseDeviceSecret, safeEqual, sha256 } from "../crypto.js";
 import sharp from "sharp";
 import type { AssetStore } from "../assets/store.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
@@ -20,14 +19,14 @@ import type { SettingsService } from "../settings/service.js";
 import type { DeviceRepo } from "../store/devices.js";
 import type { AssetKind, DeviceRow } from "../store/schema.js";
 import { STATIC, webModule } from "./assets.js";
-import type { SafeHtml } from "./html.js";
-import { FailureLimiter } from "./rateLimit.js";
-import { SESSION_TTL_MS, type Session, type SessionStore } from "./sessions.js";
+import { registerAccountRoutes, type AccountDeps } from "./account-routes.js";
+import { send, SESSION_COOKIE } from "./reply.js";
+import type { Session, SessionStore } from "./sessions.js";
 import * as views from "./views.js";
 
-export const SESSION_COOKIE = "radar_session";
+export { SESSION_COOKIE };
 
-export type WebDeps = {
+export type WebDeps = Omit<AccountDeps, "now"> & {
   config: Config;
   sessions: SessionStore;
   devices: DeviceRepo;
@@ -53,19 +52,8 @@ declare module "fastify" {
   }
 }
 
-function send(reply: FastifyReply, page: SafeHtml, code = 200) {
-  return reply.code(code).type("text/html; charset=utf-8").send(page.value);
-}
-
-/** Only same-site relative paths, so `next` can't become an open redirect. */
-function safeNext(next: unknown): string {
-  return typeof next === "string" && /^\/(?!\/)[^\\]*$/.test(next) ? next : "/";
-}
-
 export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const now = deps.now ?? Date.now;
-  const limiter = new FailureLimiter(now);
-  const secure = deps.config.publicUrl.startsWith("https://");
   const configSchema = buildConfigSchema(deps.registry);
   const alertMs = deps.config.offlineAlertMin * 60_000;
   const suggest = async (): Promise<Suggestions> => (await deps.suggestions?.()) ?? {};
@@ -114,91 +102,45 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   app.addHook("preHandler", async (req) => {
     const token = req.cookies[SESSION_COOKIE];
-    if (!token) return;
-    const session = await deps.sessions.lookup(token);
-    if (session?.scope.startsWith("device:")) {
-      // A regenerated device secret ends sessions made with the old one (007 R2.5).
-      const device = await deps.devices.get(session.scope.slice("device:".length));
-      if (!device || device.secret_version !== session.secretVersion) return;
-    }
-    req.session = session;
+    if (token) req.session = await deps.sessions.lookup(token);
+  });
+
+  // A new account names itself before anything else (010 R2.2).
+  app.addHook("preHandler", async (req, reply) => {
+    if (!req.session || req.session.displayName) return;
+    const path = req.url.split("?")[0]!;
+    if (path === "/welcome" || path === "/signout" || path.startsWith("/signin") || path.startsWith("/static/") || path.startsWith("/device/")) return;
+    return reply.redirect(`/welcome?next=${encodeURIComponent(req.method === "GET" ? req.url : "/")}`, 303);
   });
 
   const toSignIn = (req: FastifyRequest, reply: FastifyReply) =>
     reply.redirect(`/signin?next=${encodeURIComponent(req.url)}`);
 
+  // Until device ownership (010 T7): admins manage every device as before; other
+  // accounts see no devices, and admin pages answer as if they didn't exist.
+  const isAdmin = (req: FastifyRequest) => req.session?.role === "admin";
+
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (req.session?.scope !== "admin") return toSignIn(req, reply);
+    if (!req.session) return toSignIn(req, reply);
+    if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
   };
 
-  /** Admin, or a session signed in with this device's secret (007 R2.3). */
   const requireDevice = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
-    const scope = req.session?.scope;
-    if (!scope) return toSignIn(req, reply);
-    if (scope !== "admin" && scope !== `device:${req.params.id}`) return send(reply, views.notFoundPage(), 404);
+    if (!req.session) return toSignIn(req, reply);
+    if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
     req.device = await deps.devices.get(req.params.id);
     if (!req.device) return send(reply, views.notFoundPage(), 404);
   };
 
-  // ---- Sign-in -----------------------------------------------------------------
+  /** Display name for attributing a change (R4.5); set before any page is reachable (R2.2). */
+  const authorOf = (req: FastifyRequest): string => req.session?.displayName ?? "?";
 
-  app.get<{ Querystring: { next?: string } }>("/signin", async (req, reply) =>
-    send(reply, views.signInPage({ next: safeNext(req.query.next) })),
-  );
-
-  app.post<{ Body: { secret?: string; name?: string; next?: string } }>("/signin", async (req, reply) => {
-    const { secret = "", name = "", next } = req.body ?? {};
-    const key = req.ip;
-    const wait = limiter.retryAfter(key);
-    if (wait > 0) {
-      reply.header("retry-after", Math.ceil(wait / 1000));
-      return send(reply, views.signInPage({ error: "Too many attempts. Try again later.", name }), 429);
-    }
-    const displayName = name.trim().slice(0, 64);
-    if (!displayName) return send(reply, views.signInPage({ error: "Please enter your name.", name }), 400);
-
-    let scope: Session["scope"] | undefined;
-    let secretVersion = 0;
-    let landing = safeNext(next);
-    if (safeEqual(secret, deps.config.adminSecret)) {
-      scope = "admin";
-    } else {
-      const normalised = normaliseDeviceSecret(secret);
-      const device = normalised.length === 24 ? await deps.devices.findBySecretHash(sha256(normalised)) : undefined;
-      if (device) {
-        scope = `device:${device.id}`;
-        secretVersion = device.secret_version;
-        if (!landing.startsWith(`/d/${device.id}`)) landing = `/d/${device.id}`;
-      }
-    }
-    if (!scope) {
-      limiter.fail(key);
-      return send(reply, views.signInPage({ error: "That secret isn't right.", name }), 401);
-    }
-    limiter.succeed(key);
-    const token = await deps.sessions.create(scope, displayName, secretVersion);
-    reply.setCookie(SESSION_COOKIE, token, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      maxAge: SESSION_TTL_MS / 1000,
-    });
-    return reply.redirect(landing, 303);
-  });
-
-  app.post("/signout", async (req, reply) => {
-    const token = req.cookies[SESSION_COOKIE];
-    if (token) await deps.sessions.destroy(token);
-    reply.clearCookie(SESSION_COOKIE, { path: "/" });
-    return reply.redirect("/signin", 303);
-  });
+  registerAccountRoutes(app, { ...deps, now });
 
   // ---- Devices -----------------------------------------------------------------
 
   const card = (d: DeviceRow): views.DeviceCard => ({ ...d, online: deps.gateway.isOnline(d.id), linked: d.token_hash !== null });
   const cards = async (): Promise<views.DeviceCard[]> => (await deps.devices.list()).map(card);
-  const isAdmin = (req: FastifyRequest) => req.session?.scope === "admin";
   /** The device's own time zone, for times on its pages (007 design "Look and feel"). */
   const timeZoneOf = async (id: string): Promise<string> => {
     const tz = (await deps.settings.current(id)).doc.general?.timezone;
@@ -217,16 +159,16 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   };
 
   app.get("/", async (req, reply) => {
-    const scope = req.session?.scope;
-    if (scope?.startsWith("device:")) return reply.redirect(`/d/${scope.slice("device:".length)}`);
-    if (scope !== "admin") return toSignIn(req, reply);
+    if (!req.session) return toSignIn(req, reply);
     const removed = (req.query as { removed?: string }).removed;
-    return send(reply, views.dashboardPage(await cards(), now(), alertMs, removed));
+    const admin = isAdmin(req);
+    return send(reply, views.dashboardPage(admin ? await cards() : [], now(), alertMs, removed, admin));
   });
 
-  app.get("/partials/devices", { preHandler: requireAdmin }, async (_req, reply) =>
-    send(reply, views.deviceCards(await cards(), now(), alertMs)),
-  );
+  app.get("/partials/devices", async (req, reply) => {
+    if (!req.session) return toSignIn(req, reply);
+    return send(reply, views.deviceCards(isAdmin(req) ? await cards() : [], now(), alertMs));
+  });
 
   app.get("/devices/add", { preHandler: requireAdmin }, async (_req, reply) => send(reply, views.addDevicePage({})));
 
@@ -295,7 +237,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     if (deps.gateway.isOnline(id)) {
       // Ask the device what it shows now; wait briefly for the answer.
       const answer = deps.health.nextStatus(id, 3000);
-      await deps.commands.send(id, "status_now", {}, req.session!.displayName);
+      await deps.commands.send(id, "status_now", {}, authorOf(req));
       await answer;
     }
     if (req.headers["hx-request"]) return send(reply, views.previewImage(id, now()));
@@ -317,7 +259,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         if (!deps.pusher.screenIds(id).includes(screen)) return send(reply, views.notFoundPage(), 400);
         args.screen = screen;
       }
-      await deps.commands.send(id, name, args, req.session!.displayName);
+      await deps.commands.send(id, name, args, authorOf(req));
       if (req.headers["hx-request"]) return send(reply, views.commandList(id, await deps.commands.list(id), now(), screenName));
       return reply.redirect(`/d/${id}#actions`, 303);
     },
@@ -342,16 +284,6 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       return send(reply, views.logsPage(req.device!, logs, level, await timeZoneOf(req.device!.id), isAdmin(req)));
     },
   );
-
-  // Show-once device secret (007 R2.2, R2.5): only the hash is kept.
-  app.post<{ Params: { id: string } }>("/d/:id/secret", { preHandler: requireAdmin }, async (req, reply) => {
-    const device = await deps.devices.get(req.params.id);
-    if (!device) return send(reply, views.notFoundPage(), 404);
-    const secret = newDeviceSecret();
-    await deps.devices.setSecret(device.id, sha256(normaliseDeviceSecret(secret)));
-    reply.header("cache-control", "no-store");
-    return send(reply, views.secretPage(device, secret, deps.config.publicUrl));
-  });
 
   // Revoke the device's credential: it disconnects and shows a pairing code again (007 R3.6).
   // Settings and history stay; entering the new code links the same device back.
@@ -412,7 +344,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         const form = renderForm(formSchema, submitted, errors, await suggest(), locked);
         return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }, isAdmin(req)), 400);
       }
-      const author = req.session!.displayName;
+      const author = authorOf(req);
       const result = await deps.settings.save(device.id, parsed.data as ConfigDoc, author, baseVersion);
       if (!result.ok) {
         // Someone saved in between: keep this person's edits on screen, show what the other
@@ -466,7 +398,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       if (!doc) return send(reply, views.notFoundPage(), 404);
       const current = await deps.settings.current(device.id);
       // Restoring = saving an old version again, so it stays in the history too.
-      const author = `${req.session!.displayName.slice(0, 40)} (restored v${version})`;
+      const author = `${authorOf(req).slice(0, 40)} (restored v${version})`;
       await deps.settings.save(device.id, doc, author, current.version);
       return reply.redirect(`/d/${device.id}/history?restored=${version}`, 303);
     },
@@ -505,7 +437,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     const kind = fields.kind as AssetKind;
     if (!KINDS.includes(kind)) return send(reply, views.assetsPage(await deps.assets.list(), { error: "Pick a kind." }), 400);
     const key = (fields.key ?? "").trim();
-    const result = await deps.assets.upload(kind, key, bytes, req.session!.displayName);
+    const result = await deps.assets.upload(kind, key, bytes, authorOf(req));
     if (!result.ok) return send(reply, views.assetsPage(await deps.assets.list(), { error: result.error }), 400);
     // Screens pick it up on their next build; rebuild online devices now.
     for (const d of await deps.devices.list()) if (deps.gateway.isOnline(d.id)) void deps.pusher.refresh(d.id);
@@ -557,7 +489,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       notes: fields.notes ?? "",
       image,
       signature: (fields.signature || fields.signature_file || "").trim(),
-      uploadedBy: req.session!.displayName,
+      uploadedBy: authorOf(req),
     });
     if (!result.ok) return render(result.error, 400);
     return reply.redirect(`/firmware?uploaded=${encodeURIComponent(result.release.version)}`, 303);

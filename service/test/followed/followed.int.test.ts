@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
 import { fakeFetch, fixture, type Route } from "../context.js";
-import { ADMIN_SECRET, DEFAULT_ROUTES, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, DEFAULT_ROUTES, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
 
 // 006 R1.4, R1.5, R4.4 end to end: entered in settings, tracked, removed when over.
 const H = 3600_000;
@@ -52,13 +52,7 @@ describe("followed flights in the service", () => {
   beforeAll(async () => {
     t = await startDb();
     s = await startServer(t.db, { fetch: fakeFetch(routes).fetch, now: () => now });
-    const res = await s.app.inject({
-      method: "POST",
-      url: "/signin",
-      payload: new URLSearchParams({ secret: ADMIN_SECRET, name: "Owner" }).toString(),
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-    });
-    admin = `radar_session=${res.cookies.find((c) => c.name === "radar_session")!.value}`;
+    admin = (await signInAs(t.db)).cookie;
   });
   afterAll(async () => {
     await s?.app.close();

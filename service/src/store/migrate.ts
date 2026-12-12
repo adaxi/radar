@@ -11,6 +11,7 @@ import * as m0008 from "./migrations/0008_followed_state.js";
 import * as m0009 from "./migrations/0009_firmware_rollout.js";
 import * as m0010 from "./migrations/0010_device_foreign_keys.js";
 import * as m0011 from "./migrations/0011_accounts.js";
+import * as m0012 from "./migrations/0012_drop_secrets.js";
 
 // Migrations are listed explicitly so they ship inside the compiled bundle (007 R1.4).
 const migrations: Record<string, Migration> = {
@@ -25,6 +26,7 @@ const migrations: Record<string, Migration> = {
   "0009_firmware_rollout": m0009,
   "0010_device_foreign_keys": m0010,
   "0011_accounts": m0011,
+  "0012_drop_secrets": m0012,
 };
 
 const provider: MigrationProvider = { getMigrations: async () => migrations };

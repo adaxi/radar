@@ -23,7 +23,7 @@ export function layout(
     admin?: boolean;
     /** Highlighted in the navigation. */
     section?: Section;
-    head?: SafeHtml;
+    head?: SafeHtml | undefined;
     /** No site header. */
     bare?: boolean;
   } = {},
@@ -65,18 +65,119 @@ ${
 </html>`;
 }
 
-export function signInPage(opts: { error?: string; next?: string; name?: string }): SafeHtml {
+// ---- Sign-in by email (010 R1, R2.2, R10.3) ---------------------------------------
+
+export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+
+export type SignInForm = {
+  email?: string | undefined;
+  next?: string | undefined;
+  error?: string | undefined;
+  /** Turnstile site key; no widget when the check is off (development). */
+  siteKey?: string | undefined;
+};
+
+/** The email form; with a site key, the Turnstile widget enables the button once passed (R1.12). */
+function emailForm(f: SignInForm, button = "Email me a sign-in link"): SafeHtml {
+  return html`<form method="post" action="/signin" class="card stack">
+  ${f.error ? html`<p class="error" role="alert">${f.error}</p>` : ""}
+  <label>Email address <input name="email" type="email" required autofocus autocomplete="email" maxlength="254" value="${f.email ?? ""}"></label>
+  <input type="hidden" name="next" value="${f.next ?? "/"}">
+  ${
+    f.siteKey
+      ? html`<div class="cf-turnstile" data-sitekey="${f.siteKey}" data-action="signin" data-theme="auto" data-callback="radarHumanOk" data-expired-callback="radarHumanExpired"></div>
+  <noscript><p class="error">Checking that you're human needs JavaScript. Please turn it on to sign in.</p></noscript>
+  <button id="signin-button" disabled>${button}</button>`
+      : html`<button id="signin-button">${button}</button>`
+  }
+</form>`;
+}
+
+function turnstileHead(siteKey: string | undefined): SafeHtml | undefined {
+  if (!siteKey) return undefined;
+  return html`<script src="${TURNSTILE_SCRIPT}" async defer></script>
+<script>
+function radarHumanOk(){document.getElementById("signin-button").disabled=false}
+function radarHumanExpired(){document.getElementById("signin-button").disabled=true}
+</script>`;
+}
+
+/** Asks only for an email address (R1.1). */
+export function signInPage(f: SignInForm): SafeHtml {
   return layout(
     "Sign in",
     html`<h1>Sign in</h1>
-<form method="post" action="/signin" class="card stack">
-  ${opts.error ? html`<p class="error" role="alert">${opts.error}</p>` : ""}
-  <label>Secret <input name="secret" type="password" autocomplete="current-password" required autofocus></label>
-  <label>Your name <input name="name" maxlength="64" required value="${opts.name ?? ""}" autocomplete="nickname">
-    <small>Shown in the change history.</small></label>
-  <input type="hidden" name="next" value="${opts.next ?? "/"}">
+<p class="muted">We'll email you a link. There's no password.</p>
+${emailForm(f)}`,
+    { head: turnstileHead(f.siteKey) },
+  );
+}
+
+/** Shown after a request, whether or not an account exists for the address (R1.2, R1.3). */
+export function checkEmailPage(email: string): SafeHtml {
+  return layout(
+    "Check your email",
+    html`<h1>Check your email</h1>
+<div class="card stack">
+  <p>If <strong>${email}</strong> can be used, a sign-in link is on its way. It works once, for 15 minutes.</p>
+  <p class="muted">Nothing arrived? Check your spam folder, or <a href="/signin">ask for a new link</a>.</p>
+</div>`,
+  );
+}
+
+/** "1 January": the first day of the next UTC month, when sending resumes (R10.3). */
+export function resumeDate(now: number): string {
+  const d = new Date(now);
+  const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(first);
+}
+
+/** The monthly email budget is used up (R10.3): no form and no Turnstile widget. */
+export function signInPausedPage(now: number): SafeHtml {
+  return layout(
+    "Sign in",
+    html`<h1>Sign in</h1>
+<p class="banner warn" role="status">Signing in by email is paused until ${resumeDate(now)} (UTC). If you're already signed in, nothing changes.</p>`,
+  );
+}
+
+/** Opening a link only shows this; the button signs in (NFR3). */
+export function signInLinkPage(email: string, token: string): SafeHtml {
+  return layout(
+    "Sign in",
+    html`<h1>Sign in to radar</h1>
+<form method="post" action="/signin/link" class="card stack">
+  <p>Signing in as <strong>${email}</strong>.</p>
+  <input type="hidden" name="t" value="${token}">
   <button>Sign in</button>
 </form>`,
+  );
+}
+
+/** Unknown, used or expired link (R1.6): offers a new one. */
+export function signInLinkExpiredPage(f: SignInForm): SafeHtml {
+  return layout(
+    "Sign in",
+    html`<h1>Sign in</h1>
+<p class="banner warn" role="status">This sign-in link has expired or was already used. Ask for a new one below.</p>
+${emailForm(f, "Email me a new link")}`,
+    { head: turnstileHead(f.siteKey) },
+  );
+}
+
+/** Asked once, after the account is created (R2.2). */
+export function welcomePage(opts: { next: string; name?: string; error?: string }): SafeHtml {
+  return layout(
+    "Welcome",
+    html`<h1>Welcome to radar</h1>
+<form method="post" action="/welcome" class="card stack">
+  ${opts.error ? html`<p class="error" role="alert">${opts.error}</p>` : ""}
+  <label>Your name <input name="name" maxlength="64" required autofocus autocomplete="nickname" value="${opts.name ?? ""}">
+    <small>Shown next to the changes you make. You can change it later.</small></label>
+  <input type="hidden" name="next" value="${opts.next}">
+  <button>Continue</button>
+</form>`,
+    { signedIn: true },
   );
 }
 
@@ -125,15 +226,15 @@ export function deviceCards(devices: DeviceCard[], now: number, alertMs: number)
   })}`;
 }
 
-export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number, removed?: string): SafeHtml {
+export function dashboardPage(devices: DeviceCard[], now: number, alertMs: number, removed?: string, admin = true): SafeHtml {
   return layout(
     "Devices",
-    html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
+    html`<div class="row"><h1>Devices</h1>${admin ? html`<a class="button" href="/devices/add">Add device</a>` : ""}</div>
 ${removed ? html`<p class="banner ok" role="status">Removed ${removed}.</p>` : ""}
 <section id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceCards(devices, now, alertMs)}
 </section>`,
-    { signedIn: true, admin: true, section: "devices" },
+    { signedIn: true, admin, section: "devices" },
   );
 }
 
@@ -266,16 +367,7 @@ ${firmwareSection(d, opts.releases, opts.notice)}
 <p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">Settings history</a></p>
 ${
   opts.admin
-    ? html`<section class="card stack">
-  <h2>Access for the household</h2>
-  <p class="muted">${
-    d.secret_hash
-      ? "A device secret exists. Making a new one signs out everyone who used the old one."
-      : "Create a secret to give to the people who live with this device. It lets them change its settings."
-  }</p>
-  <form method="post" action="/d/${d.id}/secret"><button class="secondary">${d.secret_hash ? "Make a new secret" : "Create secret"}</button></form>
-</section>
-${
+    ? html`${
   d.linked
     ? html`<section class="card stack danger-zone">
   <h2>Unlink device</h2>
@@ -289,7 +381,7 @@ ${
 }
 <section class="card stack danger-zone">
   <h2>Remove device</h2>
-  <p class="muted">Deletes ${d.name} from the service with its settings, history and logs, and signs out the household. If the panel is still plugged in, it shows a pairing code; linking it again creates a new device.</p>
+  <p class="muted">Deletes ${d.name} from the service with its settings, history and logs, and everyone loses access to it. If the panel is still plugged in, it shows a pairing code; linking it again creates a new device.</p>
   <form method="post" action="/d/${d.id}/remove" class="stack">
     <label class="check"><input type="checkbox" name="confirm" required> I want to remove ${d.name} and its history</label>
     <button class="danger">Remove device</button>
@@ -386,21 +478,6 @@ ${
 }
 <p class="muted">Kept for 7 days. Times are in the device's time zone (${timeZone}).</p>`,
     { signedIn: true, admin, section: "devices" },
-  );
-}
-
-export function secretPage(d: DeviceRow, secret: string, publicUrl: string): SafeHtml {
-  // Admin only (007 R2.2).
-  return layout(
-    "Device secret",
-    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
-<h1>Device secret</h1>
-<div class="card stack">
-  <p>Give this to the people who live with <strong>${d.name}</strong>. It's shown <strong>only now</strong> — copy it before leaving this page.</p>
-  <p class="secret"><code>${secret}</code></p>
-  <p class="muted">They sign in at <a href="${publicUrl}/signin">${publicUrl}/signin</a> with this secret and their name.</p>
-</div>`,
-    { signedIn: true, admin: true, section: "devices" },
   );
 }
 

@@ -193,6 +193,8 @@ old sessions, which can't be restored.
   `RADAR_ADMIN_EMAILS` when their account is created (010 R3).
 - The sign-in form needs a passed Turnstile check before an email is sent (D11), and fails
   closed when Turnstile can't be reached.
+- Request logs redact a sign-in link's token; email addresses appear in logs only in
+  errors about sending email (010 NFR1, NFR4).
 - Sign-in emails: 5 per hour per address, 20 per hour per IP (010 NFR2). The IP is
   the one the reverse proxy saw: the service trusts exactly one proxy hop, so a client's own
   `X-Forwarded-For` can't change it. The limiter's memory is bounded.
@@ -273,3 +275,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-12 — D10 (sign-in by emailed link); §7 accounts, links, shares, events, sessions per account, forward-only from 0011; §8 secrets replaced (010).
 - 2026-12-12 — D11: Cloudflare Turnstile before sign-in emails (010 R1.12).
 - 2026-12-12 — D10: Scaleway TEM instead of Postmark; §7 `mail_counts` (010 R10).
+- 2026-12-12 — §8: request logs redact sign-in link tokens; addresses only in email-sending errors (010 T6).

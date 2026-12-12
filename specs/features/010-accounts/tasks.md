@@ -59,7 +59,7 @@ in T6, so the service stays usable until then. T12 deploys it.
     wrong action, wrong hostname, 5xx and timeout → unreachable); `test/config.test.ts`
     (off without log refused).
 
-- [ ] **T6 — Sign-in by link, accounts and sessions**
+- [x] **T6 — Sign-in by link, accounts and sessions**
   - Covers: R1.1–R1.10, R1.12, R1.13, R2.1–R2.3, R3.1, R3.2, R3.4, R8.2, R8.5, R10.3,
     R10.4, NFR1, NFR3, NFR4
   - Depends on: T2–T5
@@ -189,3 +189,4 @@ in T6, so the service stays usable until then. T12 deploys it.
 - 2026-12-12 — T1 and T6: migration split into 0011 (adds, T1) and 0012 (drops secrets and old sessions, T6); see the design changelog.
 - 2026-12-12 — T1 done: `test/accounts/migration.int.test.ts` (5 tests); health test updated for 0011 and the new foreign keys; 200 tests pass. Found on the way: the gateway could send a config push before `hello.ok` to a reconnecting device (a flaky pairing test); `hello.ok` now goes out before any await.
 - 2026-12-12 — T2–T5 done: `test/accounts/units.test.ts`, `test/web/units.test.ts` (WindowLimiter), `test/mail/mailer.test.ts`, `test/mail/budget.int.test.ts`, `test/accounts/turnstile.test.ts`, `test/config.test.ts`. T4's `reserve()` changed to two statements (design changelog). Config for T3–T5 is read now but nothing uses it until T6.
+- 2026-12-12 — T6 done: `test/accounts/signin.int.test.ts` (27 tests: R1.1–R1.10, R1.12, R1.13, R2.1–R2.3, R3.1, R3.2, R3.4, R8.2, R8.5, R10.3, R10.4, NFR1–NFR4, and the T6 interim rule that users see no devices); `test/accounts/migration.int.test.ts` extended for 0012 (drops secrets, sessions per account with a cascading FK, forward-only); `test/health.int.test.ts` (0012, foreign keys to `accounts`); `test/config.test.ts` (`RADAR_ADMIN_EMAILS`). Tests that signed in with the admin secret now use the `signInAs` helper (account + session in the database); the device-secret tests were removed (007 R2 withdrawn); `test/web/phone.int.test.ts` signs in with the captured link and the welcome page (sharing on a phone comes with T8/T11). Found on the way: `Referrer-Policy: no-referrer` broke the link page's POST (`Origin: null`), now `same-origin` (design changelog). Not done here, left to T11: `docker-compose.yml`, `.env.example`, `README.md` and `docs/deploy.md` still name `RADAR_ADMIN_SECRET` and lack the 010 variables.
