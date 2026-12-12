@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import sharp from "sharp";
 import { access, canManage, type Access } from "../accounts/access.js";
+import { AccountStore } from "../accounts/accounts.js";
 import type { DeviceEvents } from "../accounts/events.js";
 import type { ShareStore } from "../accounts/shares.js";
 import type { AssetStore } from "../assets/store.js";
@@ -156,6 +157,44 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
   const authorOf = (req: FastifyRequest): Exclude<Author, string> => ({ id: req.session!.accountId, name: req.session!.displayName ?? "?" });
 
   registerAccountRoutes(app, { ...deps, now });
+
+  // ---- Account page and removal (010 R2.2, R5) ------------------------------------------
+
+  const accountView = (req: FastifyRequest, extra: Partial<views.AccountPageData> = {}) => {
+    const s = req.session!;
+    return views.accountPage({ email: s.email, name: s.displayName ?? "", admin: isAdmin(req), ...extra });
+  };
+
+  app.get<{ Querystring: { saved?: string } }>("/account", { preHandler: requireSession }, async (req, reply) =>
+    send(reply, accountView(req, { saved: req.query.saved === "1" })),
+  );
+
+  // The name only applies to changes made from now on (R2.2, R4.5).
+  app.post<{ Body: { name?: string } }>("/account/name", { preHandler: requireSession }, async (req, reply) => {
+    const typed = String(req.body?.name ?? "");
+    const name = AccountStore.cleanName(typed);
+    if (!name) return send(reply, accountView(req, { name: typed.slice(0, 64), error: "Please enter a name of 1 to 64 characters." }), 400);
+    await deps.accounts.setDisplayName(req.session!.accountId, name);
+    return reply.redirect("/account?saved=1", 303);
+  });
+
+  // The confirmation names what goes: owned devices and who loses access to them (R5.1).
+  app.get("/account/remove", { preHandler: requireSession }, async (req, reply) => {
+    if (isAdmin(req)) return send(reply, views.adminCantRemovePage(), 403); // R5.4
+    const s = req.session!;
+    const [owned, shared] = await Promise.all([deps.devices.listOwned(s.accountId), deps.devices.listSharedWith(s.email)]);
+    const devices = await Promise.all(owned.map(async (d) => ({ id: d.id, name: d.name, shares: await deps.shares.list(d.id) })));
+    return send(reply, views.removeAccountPage(devices, shared.length));
+  });
+
+  // Removes the account after the ticked confirmation (R5.2); admins can't (R5.4).
+  app.post<{ Body: { confirm?: string } }>("/account/remove", { preHandler: requireSession }, async (req, reply) => {
+    if (isAdmin(req)) return send(reply, views.adminCantRemovePage(), 403);
+    if (req.body?.confirm !== "on") return reply.redirect("/account/remove", 303);
+    await deps.accounts.remove(req.session!.accountId, deps.gateway);
+    reply.clearCookie(SESSION_COOKIE, { path: "/" });
+    return send(reply, views.accountRemovedPage());
+  });
 
   // ---- Devices -----------------------------------------------------------------
 

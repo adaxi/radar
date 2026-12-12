@@ -74,4 +74,36 @@ export class AccountStore {
   async setDisplayName(id: string, name: string): Promise<void> {
     await this.db.updateTable("accounts").set({ display_name: name }).where("id", "=", id).execute();
   }
+
+  /**
+   * Removes the account (R5.2, design "Account page and removal"), in order:
+   * 1. each owned device through `devices.remove` (the gateway: revoke, close the socket,
+   *    delete; 007 R3.7), one at a time, so a crash midway leaves a smaller account that
+   *    can be removed again;
+   * 2. in one transaction: its shares on other devices (by email), its sign-in links and
+   *    the account; sessions go by cascade. History rows keep their names (R5.3).
+   * A device paired in between keeps `devices.owner_id` pointing here (FK restrict), so
+   * the owned devices are read again under lock and step 1 repeats for them.
+   * Who may remove which account (R5.4, R3.3) is the caller's check. False when the
+   * account doesn't exist.
+   */
+  async remove(id: string, devices: { remove(deviceId: string): Promise<void> }): Promise<boolean> {
+    const account = await this.get(id);
+    if (!account) return false;
+    for (let attempt = 0; ; attempt++) {
+      const owned = await this.db.selectFrom("devices").select("id").where("owner_id", "=", id).execute();
+      for (const d of owned) await devices.remove(d.id);
+      const done = await this.db.transaction().execute(async (tx) => {
+        // Locks the account's index range in `devices`, so no pairing can add one now.
+        const left = await tx.selectFrom("devices").select("id").where("owner_id", "=", id).forUpdate().execute();
+        if (left.length > 0) return false;
+        await tx.deleteFrom("device_shares").where("email", "=", account.email).execute();
+        await tx.deleteFrom("sign_in_links").where("email", "=", account.email).execute();
+        await tx.deleteFrom("accounts").where("id", "=", id).execute();
+        return true;
+      });
+      if (done) return true;
+      if (attempt >= 2) throw new Error(`account ${id} kept getting new devices while being removed`);
+    }
+  }
 }

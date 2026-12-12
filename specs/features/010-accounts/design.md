@@ -247,18 +247,25 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 
 ### Account page and removal
 - **Covers:** R5
-- `/account`: email, display name (editable), sign out, and a danger zone **Remove my
-  account**. The confirm page lists the devices that will be removed and, per device, the
-  members who'll lose access (R5.1); the user types REMOVE as for device removal.
+- `/account`: email, display name (editable, `POST /account/name`), sign out, and a
+  danger zone **Remove my account**. Every signed-in page links to it with **Account**
+  next to Sign out (the admin sections stay admin-only). The confirm page
+  (`GET /account/remove`) counts and lists the devices that will be removed and, per
+  device, the members and pending shares who'll lose access (R5.1); the user ticks a
+  confirmation as for device removal (`POST /account/remove`). Afterwards the session
+  cookie is cleared and a "Your account was removed" page is shown.
 - For an admin the danger zone says "Admins can't remove their own account. Ask another
-  admin to make you a user first." with no button (R5.4).
+  admin to make you a user first." with no button (R5.4). Both `/account/remove` routes answer an admin
+  with that message and 403, changing nothing.
 - Removal (shared with R6.4), in order:
   1. for each owned device: `gateway.remove(id)` (revoke, close the socket, delete; 007
      R3.7), which cascades its shares, events and history;
   2. delete the account's shares on other devices (`device_shares.email`);
   3. delete its sign-in links (by email) and the account; sessions cascade (R5.2).
   Steps 2–3 run in one transaction; step 1 per device, so a crash midway leaves a
-  smaller account that can be removed again.
+  smaller account that can be removed again. The transaction first reads the account's devices
+  again `FOR UPDATE`; a device paired in between (the FK would refuse the delete) sends
+  removal back to step 1, at most three rounds.
 - History rows keep `author_name`, and `author_id` becomes NULL (`ON DELETE SET NULL`),
   so other devices' history still shows the name (R5.3).
 
@@ -431,3 +438,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T6: link pages use `Referrer-Policy: same-origin` instead of `no-referrer`; found by the phone test: `no-referrer` makes the browser send `Origin: null` on the "Sign in" POST, which the CSRF check refuses. The token still never leaves the site in a Referer.
 - 2026-12-12 — T7: `access()` takes the device's share addresses so it stays pure; a member trying to unlink or remove gets 403, not 404; pairing hardware that is already a device keeps its owner when the claimant can access it and otherwise starts a new device (the old one removed), found while giving `link()` an owner; admins' dashboard lists their own devices, others' come with `/admin/devices` (T10); service-made changes have no `author_id`.
 - 2026-12-12 — T8: share events keep the name next to the address and the history shows addresses only to the owner and admins (members can read the history, NFR4); sharing routes named; invalid addresses and an admin sharing with the device's owner are refused too.
+- 2026-12-12 — T9: account removal is confirmed with a ticked box like device removal (not by typing REMOVE, which no page uses); an **Account** link next to Sign out on every page; route names; the removal transaction re-reads owned devices under lock and repeats step 1 for a device paired meanwhile.

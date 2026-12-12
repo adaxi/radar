@@ -9,7 +9,7 @@ import { html, raw, type SafeHtml } from "./html.js";
 /** The "Wave" mark, drawn with the palette's colours (007 design "Look and feel"). */
 const MARK = html`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16A8 8 0 0 1 19 16Z" style="fill:var(--primary)"/><path d="M13 16A8 8 0 0 0 29 16Z" style="fill:var(--spark)"/></svg>`;
 
-type Section = "devices" | "logos" | "firmware";
+type Section = "devices" | "logos" | "firmware" | "account";
 const NAV: [Section, string, string][] = [
   ["devices", "/", "Devices"],
   ["logos", "/assets", "Logos"],
@@ -59,7 +59,11 @@ ${
         )}<a href="/emulator" target="_blank" rel="noopener">Emulator ↗</a></nav>`
       : ""
   }
-  ${opts.signedIn ? html`<form method="post" action="/signout"><button class="link">Sign out</button></form>` : ""}
+  ${
+    opts.signedIn
+      ? html`<div class="me"><a href="/account"${opts.section === "account" ? html` aria-current="page"` : ""}>Account</a><form method="post" action="/signout"><button class="link">Sign out</button></form></div>`
+      : ""
+  }
 </header>`
 }
 <main>${body}</main>
@@ -786,6 +790,103 @@ document.getElementById("asset-filter")?.addEventListener("input", (e) => {
 </script>`
 }`,
     { signedIn: true, admin: true, section: "logos" },
+  );
+}
+
+// ---- Account page and removal (010 R2.2, R5, design "Account page and removal") -----
+
+/** Shown to an admin instead of the Remove button, and when an admin asks anyway (R5.4). */
+export const ADMIN_CANT_REMOVE = "Admins can't remove their own account. Ask another admin to make you a user first.";
+
+export type AccountPageData = {
+  email: string;
+  name: string;
+  admin: boolean;
+  saved?: boolean | undefined;
+  error?: string | undefined;
+};
+
+export function accountPage(a: AccountPageData): SafeHtml {
+  return layout(
+    "Account",
+    html`<h1>Account</h1>
+${a.saved ? html`<p class="banner ok" role="status">Name saved.</p>` : ""}
+<section class="card stack">
+  <h2>You</h2>
+  <p>Signed in as <strong>${a.email}</strong>${a.admin ? html` <span class="muted">· admin</span>` : ""}</p>
+  <form method="post" action="/account/name" class="stack">
+    ${a.error ? html`<p class="error" role="alert">${a.error}</p>` : ""}
+    <label>Your name <input name="name" maxlength="64" required autocomplete="nickname" value="${a.name}">
+      <small>Shown next to the changes you make from now on. Earlier changes keep the name they were made with.</small></label>
+    <button>Save name</button>
+  </form>
+  <form method="post" action="/signout"><button class="secondary">Sign out</button></form>
+</section>
+<section class="card stack danger-zone">
+  <h2>Remove my account</h2>
+  ${
+    a.admin
+      ? html`<p class="muted">${ADMIN_CANT_REMOVE}</p>`
+      : html`<p class="muted">Removes your account, the devices you own with their settings and history, and your access to devices shared with you. You'll see what goes before anything is removed.</p>
+  <p><a class="button danger" href="/account/remove">Remove my account…</a></p>`
+  }
+</section>`,
+    { signedIn: true, admin: a.admin, section: "account" },
+  );
+}
+
+/** An owned device and the people who lose access with it (R5.1). */
+export type RemovedDevice = { id: string; name: string; shares: ShareInfo[] };
+
+/** The confirmation before removing an account (R5.1). */
+export function removeAccountPage(owned: RemovedDevice[], sharedWithMe: number): SafeHtml {
+  const n = owned.length;
+  const who = (s: ShareInfo) =>
+    s.member ? html`<li><strong>${s.name ?? "No name yet"}</strong> <span class="muted">${s.email}</span></li>` : html`<li>${s.email} <span class="muted">· hasn't signed in yet</span></li>`;
+  return layout(
+    "Remove my account",
+    html`<h1>Remove my account</h1>
+<section class="card stack danger-zone">
+  ${
+    n === 0
+      ? html`<p>You don't own any devices, so none will be removed.</p>`
+      : html`<p><strong>${n} device${n === 1 ? "" : "s"}</strong> will be removed with your account, with ${n === 1 ? "its" : "their"} settings, history and logs. If a panel is still plugged in, it shows a pairing code.</p>
+  <ul class="removal">${owned.map(
+    (d) => html`<li><strong>${d.name}</strong>${
+      d.shares.length
+        ? html`<div class="muted">These people lose access to it:</div><ul>${d.shares.map(who)}</ul>`
+        : html` <span class="muted">· not shared</span>`
+    }</li>`,
+  )}</ul>`
+  }
+  ${sharedWithMe ? html`<p>You'll also stop seeing the ${sharedWithMe === 1 ? "device" : `${sharedWithMe} devices`} shared with you; ${sharedWithMe === 1 ? "it stays" : "they stay"} with ${sharedWithMe === 1 ? "its owner" : "their owners"}.</p>` : ""}
+  <p class="muted">Changes you made on other people's devices stay in their history under your name. You're signed out everywhere. This can't be undone.</p>
+  <form method="post" action="/account/remove" class="stack">
+    <label class="check"><input type="checkbox" name="confirm" required> I want to remove my account${n ? html` and ${n === 1 ? "its device" : `its ${n} devices`}` : ""}</label>
+    <button class="danger">Remove my account</button>
+  </form>
+  <p><a href="/account">Keep my account</a></p>
+</section>`,
+    { signedIn: true, section: "account" },
+  );
+}
+
+/** An admin asked to remove their own account (R5.4). */
+export function adminCantRemovePage(): SafeHtml {
+  return layout(
+    "Remove my account",
+    html`<h1>Remove my account</h1><p class="banner warn" role="alert">${ADMIN_CANT_REMOVE}</p><p><a href="/account">Back to your account</a></p>`,
+    { signedIn: true, admin: true, section: "account" },
+  );
+}
+
+/** After removal: signed out, nothing left. */
+export function accountRemovedPage(): SafeHtml {
+  return layout(
+    "Account removed",
+    html`<h1>Your account was removed</h1>
+<div class="card stack"><p>Your account and your devices are gone, and you're signed out. Thanks for using radar.</p>
+<p class="muted">You can create a new account any time by <a href="/signin">signing in</a> with your email address.</p></div>`,
   );
 }
 
