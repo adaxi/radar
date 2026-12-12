@@ -18,17 +18,31 @@ configured, monitored and updated entirely through a self-hosted web service.
 | `service/` | The radar service (`npm run dev`, `npm test`, `npm run test:int`) |
 | `firmware/` | PlatformIO project (`pio test -e native`, `pio run -e lolin_s3`) |
 | `testdata/` | Files both sides are tested against: rotation scenarios, protocol samples |
-| `docs/deploy.md` | Hosting the service: TLS proxy, secrets, firmware key, backups |
+| `docs/deploy.md` | Hosting the service: TLS proxy, sign-in email and human check, firmware key, backups, upgrades |
 
 ## Try it locally
 
 ```bash
-cp .env.example .env          # fill in the secrets
-docker compose up -d --build
+cp .env.example .env          # set the MySQL passwords and RADAR_ADMIN_EMAILS
 ```
 
-Open http://localhost:8080, sign in with `RADAR_ADMIN_SECRET`, then **Open emulator ↗**
-and link its pairing code under **Add device**.
+For local development, skip the email provider and the human check in `.env`:
+
+```bash
+RADAR_ADMIN_EMAILS=you@example.com
+RADAR_MAIL=log                # sign-in links go to the log instead of an inbox
+RADAR_CAPTCHA=off             # only allowed together with RADAR_MAIL=log
+```
+
+```bash
+docker compose up -d --build
+docker compose logs -f radar  # the sign-in link shows up here ("email not sent")
+```
+
+Open http://localhost:8080, enter the address from `RADAR_ADMIN_EMAILS`, and open the
+link from the log (`text` field) in the same browser. Then pick a name, open **Emulator ↗**
+and link its pairing code under **Add device**. Production uses Scaleway Transactional
+Email and Cloudflare Turnstile: see [docs/deploy.md](docs/deploy.md).
 
 ## Status
 

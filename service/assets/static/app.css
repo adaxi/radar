@@ -149,7 +149,6 @@ details.card[open] > summary { margin-bottom: 12px; }
 .danger-zone { border-color: color-mix(in srgb, var(--error) 35%, var(--line)); }
 .danger-zone h2 { color: var(--error); }
 .links { display: flex; gap: 16px; flex-wrap: wrap; }
-.secret code { font-size: 1.25rem; letter-spacing: 0.05em; overflow-wrap: anywhere; }
 
 /* Settings */
 .savebar {
@@ -226,6 +225,11 @@ small.locked { color: var(--warn); }
 }
 .list-fields { flex: 1 1 9rem; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .list-fields .field { flex: 1 1 8rem; min-width: 0; }
+/* A date picker is wider than 8rem in Chromium: give it its own line on a phone rather than
+   pushing the page sideways (007 NFR6). */
+.list-fields .field:has(input[type="date"]) { flex-basis: 10rem; }
+.field { grid-template-columns: minmax(0, 1fr); }
+.field > input { min-width: 0; }
 .list-fields .field > label { font-size: 0.8125rem; font-weight: 600; }
 .list-row.single .field > label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

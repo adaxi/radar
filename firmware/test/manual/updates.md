@@ -2,7 +2,7 @@
 
 Firmware commit: ______  Date: ______
 
-Needs the signing key (docs/deploy.md §5) and `RADAR_FW_PUBKEY` set in the service.
+Needs the signing key (docs/deploy.md §7) and `RADAR_FW_PUBKEY` set in the service.
 Build each image with a different `FW_VERSION` (`-D FW_VERSION=\"0.1.1\"` etc.).
 
 ## 1. Normal update (008/T2, R1.2–R1.6)

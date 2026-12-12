@@ -44,7 +44,7 @@ export PLATFORMIO_BUILD_FLAGS='-D RADAR_SERVICE_URL=\"ws://192.168.1.20:8080\" -
 ```
 
 `RADAR_SERVICE_URL` is where the device connects (`ws://` on the bench, `wss://` in
-production); `RADAR_FW_PUBKEY` is the `RADAR_FW_PUBKEY` from docs/deploy.md §5 — without
+production); `RADAR_FW_PUBKEY` is the `RADAR_FW_PUBKEY` from docs/deploy.md §7 — without
 it the device refuses every update.
 
 Check, and note the results below:

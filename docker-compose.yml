@@ -1,5 +1,5 @@
 # Local development / example deployment: radar service + MySQL.
-# Copy .env.example to .env and fill in the secrets first.
+# Copy .env.example to .env and fill it in first (docs/deploy.md).
 services:
   mysql:
     image: mysql:8.4
@@ -28,7 +28,20 @@ services:
       # is acceptable here. For a remote database, use TLS instead: ?ssl={"rejectUnauthorized":true}
       RADAR_DB_URL: mysql://radar:${MYSQL_PASSWORD}@mysql:3306/radar?allowPublicKeyRetrieval=true
       RADAR_PUBLIC_URL: ${RADAR_PUBLIC_URL:-http://localhost:8080}
-      RADAR_ADMIN_SECRET: ${RADAR_ADMIN_SECRET:?set RADAR_ADMIN_SECRET in .env}
+      # Accounts (010): these addresses become admins when their account is created.
+      RADAR_ADMIN_EMAILS: ${RADAR_ADMIN_EMAILS:?set RADAR_ADMIN_EMAILS in .env (the owner's email address)}
+      # Sign-in emails through Scaleway Transactional Email (docs/deploy.md); `log` writes the
+      # links to the container log instead (local development only).
+      RADAR_MAIL: ${RADAR_MAIL:-scaleway}
+      RADAR_SCW_SECRET_KEY: ${RADAR_SCW_SECRET_KEY:-}
+      RADAR_SCW_PROJECT_ID: ${RADAR_SCW_PROJECT_ID:-}
+      RADAR_SCW_REGION: ${RADAR_SCW_REGION:-fr-par}
+      RADAR_MAIL_FROM: ${RADAR_MAIL_FROM:-}
+      RADAR_MAIL_MONTHLY_CAP: ${RADAR_MAIL_MONTHLY_CAP:-200}
+      # Cloudflare Turnstile on the sign-in form; `off` only together with RADAR_MAIL=log.
+      RADAR_CAPTCHA: ${RADAR_CAPTCHA:-turnstile}
+      RADAR_TURNSTILE_SITE_KEY: ${RADAR_TURNSTILE_SITE_KEY:-}
+      RADAR_TURNSTILE_SECRET: ${RADAR_TURNSTILE_SECRET:-}
       RADAR_COINGECKO_KEY: ${RADAR_COINGECKO_KEY:-}
       RADAR_ADSBLOL_KEY: ${RADAR_ADSBLOL_KEY:-}
       RADAR_AERODATABOX_KEY: ${RADAR_AERODATABOX_KEY:-}

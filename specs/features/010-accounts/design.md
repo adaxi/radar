@@ -124,8 +124,13 @@ service/src/web/admin-routes.ts     /admin/accounts, /admin/devices (T10)
 - Only `POST /signin` is checked. Opening the link and pressing "Sign in" need no second
   check: the link already proves the address.
 - `RADAR_CAPTCHA=off` skips the check, and is refused at start unless `RADAR_MAIL=log`,
-  so it can't be switched off in production by accident. Tests use Cloudflare's published
-  test keys (always passes / always fails) and a fake verifier for the unreachable case.
+  so it can't be switched off in production by accident. Tests answer siteverify from a
+  fake server (pass, fail, wrong action or hostname, 5xx, timeout); no test calls Cloudflare.
+- Cloudflare's published test keys don't pass this check: the always-passes secret answers
+  `success: true` with `hostname: "example.com"` and no `action` (checked 2026-12-12), which
+  the action and hostname rules refuse. That is kept on purpose (a test secret set by
+  mistake in production must not send email). A staging service therefore uses its own
+  Turnstile widget for its own hostname; the test keys only show the refusal path.
 - Privacy: Cloudflare sees the visitor's IP and browser signals while the widget runs, on
   the sign-in page only. No other page loads it.
 
@@ -460,3 +465,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T8: share events keep the name next to the address and the history shows addresses only to the owner and admins (members can read the history, NFR4); sharing routes named; invalid addresses and an admin sharing with the device's owner are refused too.
 - 2026-12-12 — T9: account removal is confirmed with a ticked box like device removal (not by typing REMOVE, which no page uses); an **Account** link next to Sign out on every page; route names; the removal transaction re-reads owned devices under lock and repeats step 1 for a device paired meanwhile.
 - 2026-12-12 — T10: admin routes in `web/admin-routes.ts` (not `account-routes.ts`) with their names; Accounts and Devices tabs; removing an admin demotes it under the last-admin guard before its devices go, so a refused removal changes nothing; an admin may demote themselves unless last; moving to the current owner is a no-op. Gap from T9 closed: removing an account now writes a `left` (itself) or `unshared` (by an admin) event on each device it was a member of, so those owners' history shows the access ending (R9.8).
+- 2026-12-12 — T11: Cloudflare's test keys can't pass the action and hostname check (their siteverify answer has `hostname: "example.com"` and no action), so staging uses its own widget; kept as is so a test secret can't open production. Tests use a fake siteverify server, not the test keys (the text said otherwise).

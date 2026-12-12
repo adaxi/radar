@@ -17,7 +17,7 @@
 #include "storage.h"
 
 #ifndef RADAR_FW_PUBKEY
-#define RADAR_FW_PUBKEY ""  // set per build: -D RADAR_FW_PUBKEY=\"<base64>\" (docs/deploy.md §5)
+#define RADAR_FW_PUBKEY ""  // set per build: -D RADAR_FW_PUBKEY=\"<base64>\" (docs/deploy.md §7)
 #endif
 
 namespace updater {

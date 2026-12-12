@@ -72,7 +72,7 @@ survives router off/on and moving to a new network with only a phone.
 |------|------|
 | 001/T7 | 30-day soak on the bench device |
 | 005/T7 | Usability check: a non-technical person sets up Wi-Fi from the panel |
-| — | Pair at home, hand over, give the recipient their device secret |
+| — | Pair at home, hand over, share the device with the recipient's email address (010 R9) |
 
 ## M6 — Accounts
 Personal accounts replace the shared secrets (010). Can run before or after M5.
@@ -91,3 +91,4 @@ their account without pairing again, and a second account can be given a shared 
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-12 — M6 (accounts, 010) added.
+- 2026-12-12 — M5 handover: share the device by email (010 R9) instead of giving a device secret.

@@ -111,7 +111,7 @@ Consequences:
 | 007 | radar service (remote management) | `features/007-radar-service/` | Done |
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · device code written · needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
-| 010 | Accounts and sign-in by email | `features/010-accounts/` | In progress · T1 done |
+| 010 | Accounts and sign-in by email | `features/010-accounts/` | Built (T1–T11) · deploy to radar.adaxisoft.be pending (T12) |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).
@@ -148,3 +148,4 @@ Consequences:
 - 2026-12-09 — Approved.
 - 2026-12-09 — Feature 009 (device emulator) added at owner request.
 - 2026-12-12 — Feature 010 (accounts and sign-in by email) added at owner request; replaces the shared secrets of 007 R2. Anyone with an email may create an account; the SaaS non-goal reworded to match.
+- 2026-12-12 — Feature map: 010 built, deploy pending.
