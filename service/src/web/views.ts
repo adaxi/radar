@@ -1,3 +1,5 @@
+import type { DeviceEvent } from "../accounts/events.js";
+import type { ShareInfo } from "../accounts/shares.js";
 import type { Change } from "../settings/diff.js";
 import type { DeviceStatus } from "../status/health.js";
 import type { AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
@@ -243,11 +245,12 @@ ${deviceCards(s.shared, now, alertMs)}
 }`;
 }
 
-export function dashboardPage(devices: DeviceSections, now: number, alertMs: number, removed?: string, admin = false): SafeHtml {
+/** `notice`: what just happened ("Removed Kitchen.", "You left Kitchen."). */
+export function dashboardPage(devices: DeviceSections, now: number, alertMs: number, notice?: string, admin = false): SafeHtml {
   return layout(
     "Devices",
     html`<div class="row"><h1>Devices</h1><a class="button" href="/devices/add">Add device</a></div>
-${removed ? html`<p class="banner ok" role="status">Removed ${removed}.</p>` : ""}
+${notice ? html`<p class="banner ok" role="status">${notice}</p>` : ""}
 <div id="devices" class="stack" hx-get="/partials/devices" hx-trigger="every 10s" hx-swap="innerHTML">
 ${deviceSections(devices, now, alertMs)}
 </div>`,
@@ -283,7 +286,52 @@ export type DevicePageData = {
   screenIds: string[];
   /** "crypto:0" → "Crypto prices": screen names people read. */
   screenName: (id: string) => string;
+  sharing?: Sharing | undefined;
 };
+
+/** What the share form just did: the address shared with, or why nothing changed (010 R9.3, R9.7). */
+export type SharingForm = { shared?: string | undefined; error?: string | undefined; typed?: string | undefined };
+
+/**
+ * The Sharing section (010 design "Sharing"): the owner and admins manage members and
+ * pending shares; a member sees who shared it and can leave, but no other member (NFR4).
+ */
+export type Sharing = ({ kind: "manage"; shares: ShareInfo[] } & SharingForm) | { kind: "member"; ownerName: string };
+
+function sharingSection(d: DeviceCard, s: Sharing): SafeHtml {
+  if (s.kind === "member") {
+    return html`<section class="card stack" id="sharing">
+  <h2>Sharing</h2>
+  <p>Shared with you by <strong>${s.ownerName}</strong>.</p>
+  <form method="post" action="/d/${d.id}/leave" class="stack">
+    <p class="muted">Leaving takes ${d.name} off your devices. ${s.ownerName} can share it with you again.</p>
+    <label class="check"><input type="checkbox" name="confirm" required> I want to leave ${d.name}</label>
+    <button class="danger">Leave this device</button>
+  </form>
+</section>`;
+  }
+  const stop = (email: string) => html`<form method="post" action="/d/${d.id}/shares/remove">
+      <input type="hidden" name="email" value="${email}"><button class="secondary">Stop sharing</button></form>`;
+  return html`<section class="card stack" id="sharing">
+  <h2>Sharing</h2>
+  ${s.shared ? html`<p class="banner ok" role="status">Shared with ${s.shared}. They'll see it once they sign in with ${s.shared}.</p>` : ""}
+  ${
+    s.shares.length === 0
+      ? html`<p class="muted">Only the owner can see ${d.name}. Share it with the people you live with so they can change it too.</p>`
+      : html`<ul class="shares">${s.shares.map((m) =>
+          m.member
+            ? html`<li><span><strong>${m.name ?? "No name yet"}</strong> <span class="muted">${m.email}</span></span>${stop(m.email)}</li>`
+            : html`<li><span>${m.email} <span class="muted">· hasn't signed in yet</span></span>${stop(m.email)}</li>`,
+        )}</ul>`
+  }
+  <form method="post" action="/d/${d.id}/shares" class="stack">
+    ${s.error ? html`<p class="error" role="alert">${s.error}</p>` : ""}
+    <label>Share with <input type="email" name="email" required autocomplete="off" placeholder="name@example.com" value="${s.error ? (s.typed ?? "") : ""}"></label>
+    <small>They can change its settings and send commands, but not unlink, remove or share it. No email is sent: tell them to sign in with that address.</small>
+    <button>Share</button>
+  </form>
+</section>`;
+}
 
 const COMMAND_LABELS: Record<string, string> = {
   reboot: "Reboot",
@@ -383,7 +431,9 @@ ${
 
 ${firmwareSection(d, opts.releases, opts.notice)}
 
-<p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">Settings history</a></p>
+${opts.sharing ? sharingSection(d, opts.sharing) : ""}
+
+<p class="links"><a href="/d/${d.id}/logs">Device logs</a><a href="/d/${d.id}/history">History</a></p>
 ${
   opts.canManage
     ? html`${
@@ -639,30 +689,61 @@ export function changeList(changes: (Change & { label?: string })[]): SafeHtml {
 }
 
 export type HistoryEntry = { version: number; author: string; createdAt: Date; changes: (Change & { label?: string })[]; current: boolean };
+/** A device event as one line (010 R9.8, R7.4). */
+export type HistoryEvent = { t: Date; text: string };
 
-/** Who changed what, when; any older version can be restored (007 R4.6). */
-export function historyPage(d: DeviceRow, entries: HistoryEntry[], restored: number | undefined, timeZone: string, admin: boolean): SafeHtml {
+/**
+ * One line for a device event (010 design "Device events"). The owner and admins see the
+ * address shared with; anyone else sees the account's name, never another's address (NFR4).
+ * `nameOf`: the display name an address's account has now, if any.
+ */
+export function describeEvent(e: DeviceEvent, viewer: { canManage: boolean; email: string }, nameOf: (email: string) => string | null): string {
+  if (e.kind === "moved") return `${e.actorName} moved this device from ${e.detail.from} to ${e.detail.to}`;
+  if (e.kind === "left") return `${e.actorName} left this device`;
+  const { email } = e.detail;
+  const name = nameOf(email) ?? e.detail.name;
+  const whom =
+    email === viewer.email ? "you" : viewer.canManage ? (name ? `${name} (${email})` : email) : (name ?? "someone who hasn't signed in yet");
+  return e.kind === "shared" ? `${e.actorName} shared this device with ${whom}` : `${e.actorName} stopped sharing this device with ${whom}`;
+}
+
+/**
+ * Who changed what, when, with sharing and ownership events in between, newest first;
+ * any older version can be restored (007 R4.6, 010 R9.8).
+ */
+export function historyPage(
+  d: DeviceRow,
+  entries: HistoryEntry[],
+  events: HistoryEvent[],
+  restored: number | undefined,
+  timeZone: string,
+  admin: boolean,
+): SafeHtml {
+  const when = (t: Date) => html`<time datetime="${t.toISOString()}">${localTime(t, timeZone, false)}</time>`;
+  const items: ({ t: Date; version: HistoryEntry } | { t: Date; event: HistoryEvent })[] = [
+    ...entries.map((e) => ({ t: e.createdAt, version: e })),
+    ...events.map((e) => ({ t: e.t, event: e })),
+  ].sort((a, b) => b.t.getTime() - a.t.getTime());
   return layout(
     `${d.name} history`,
-    html`<p><a href="/d/${d.id}/settings">← Settings</a></p>
-<h1>Settings history</h1>
+    html`<p><a href="/d/${d.id}">← ${d.name}</a> · <a href="/d/${d.id}/settings">Settings</a></p>
+<h1>History</h1>
 ${restored ? html`<p class="banner ok" role="status">Restored version ${restored} as a new version.</p>` : ""}
-${
-  entries.length === 0
-    ? html`<p class="muted">Nothing saved yet — the device runs on default settings.</p>`
-    : entries.map(
-        (e) => html`<section class="card stack">
+${entries.length === 0 ? html`<p class="muted">No settings saved yet — the device runs on default settings.</p>` : ""}
+${items.map((item) => {
+  if ("event" in item) return html`<p class="card event">${item.event.text} <span class="muted">· ${when(item.t)}</span></p>`;
+  const e = item.version;
+  return html`<section class="card stack">
   <div class="row"><strong>Version ${e.version}${e.current ? " (current)" : ""}</strong>
-    <span class="muted">${e.author} · <time datetime="${e.createdAt.toISOString()}">${localTime(e.createdAt, timeZone, false)}</time></span></div>
+    <span class="muted">${e.author} · ${when(e.createdAt)}</span></div>
   ${changeList(e.changes)}
   ${
     e.current
       ? ""
       : html`<form method="post" action="/d/${d.id}/history/${e.version}/restore"><button class="secondary">Restore this version</button></form>`
   }
-</section>`,
-      )
-}`,
+</section>`;
+})}`,
     { signedIn: true, admin, section: "devices" },
   );
 }
@@ -712,7 +793,7 @@ document.getElementById("asset-filter")?.addEventListener("input", (e) => {
 export function ownerOnlyPage(d: DeviceRow, admin: boolean): SafeHtml {
   return layout(
     "Owner only",
-    html`<h1>Only the owner can do that</h1><p>Unlinking and removing ${d.name} is up to its owner.</p><p><a href="/d/${d.id}">Back to ${d.name}</a></p>`,
+    html`<h1>Only the owner can do that</h1><p>Unlinking, removing and sharing ${d.name} is up to its owner.</p><p><a href="/d/${d.id}">Back to ${d.name}</a></p>`,
     { signedIn: true, admin, section: "devices" },
   );
 }

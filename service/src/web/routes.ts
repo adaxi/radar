@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Config } from "../config.js";
 import sharp from "sharp";
 import { access, canManage, type Access } from "../accounts/access.js";
+import type { DeviceEvents } from "../accounts/events.js";
+import type { ShareStore } from "../accounts/shares.js";
 import type { AssetStore } from "../assets/store.js";
 import { MAX_IMAGE_BYTES, type FirmwareReleases } from "../firmware/releases.js";
 import type { FirmwareRollout } from "../firmware/rollout.js";
@@ -40,6 +42,8 @@ export type WebDeps = Omit<AccountDeps, "now"> & {
   commands: Commands;
   pusher: ScreenPusher;
   assets: AssetStore;
+  shares: ShareStore;
+  events: DeviceEvents;
   suggestions?: () => Promise<Suggestions>;
   /** Followed flight numbers that can't be found yet (006 R1.4). */
   unknownFlights?: (flightNos: string[]) => Promise<string[]>;
@@ -180,8 +184,9 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   app.get("/", async (req, reply) => {
     if (!req.session) return toSignIn(req, reply);
-    const removed = (req.query as { removed?: string }).removed;
-    return send(reply, views.dashboardPage(await sections(req.session), now(), alertMs, removed, isAdmin(req)));
+    const q = req.query as { removed?: string; left?: string };
+    const notice = q.removed ? `Removed ${q.removed}.` : q.left ? `You left ${q.left}.` : undefined;
+    return send(reply, views.dashboardPage(await sections(req.session), now(), alertMs, notice, isAdmin(req)));
   });
 
   app.get("/partials/devices", async (req, reply) => {
@@ -211,9 +216,25 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     },
   );
 
-  app.get<{ Params: { id: string } }>("/d/:id", { preHandler: requireDevice }, async (req, reply) => {
+  /** Sharing section: members and pending shares for the owner and admins, who shared it for a member (010 R9). */
+  const sharingOf = async (req: FastifyRequest, form: Partial<views.SharingForm> = {}): Promise<views.Sharing | undefined> => {
+    const device = req.device!;
+    if (canManage(req.access ?? null)) return { kind: "manage", shares: await deps.shares.list(device.id), ...form };
+    if (req.access === "member") {
+      const owner = device.owner_id ? await deps.accounts.get(device.owner_id) : undefined;
+      return { kind: "member", ownerName: owner?.display_name ?? "its owner" };
+    }
+    return undefined;
+  };
+
+  const showDevice = async (req: FastifyRequest, reply: FastifyReply, form?: Partial<views.SharingForm>, code = 200) => {
     const id = req.device!.id;
-    const [status, commands, releases] = await Promise.all([deps.health.status(id), deps.commands.list(id), deps.firmware.list()]);
+    const [status, commands, releases, sharing] = await Promise.all([
+      deps.health.status(id),
+      deps.commands.list(id),
+      deps.firmware.list(),
+      sharingOf(req, form),
+    ]);
     return send(
       reply,
       views.devicePage(card(req.device!), now(), {
@@ -225,8 +246,39 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
         screenName,
         releases,
         notice: (req.query as { fw?: string }).fw,
+        sharing,
       }),
+      code,
     );
+  };
+
+  app.get<{ Params: { id: string } }>("/d/:id", { preHandler: requireDevice }, async (req, reply) => showDevice(req, reply));
+
+  // ---- Sharing (010 R9) ---------------------------------------------------------------
+
+  /** The signed-in account as the actor of a device event, with its address. */
+  const actorOf = (req: FastifyRequest) => ({ ...authorOf(req), email: req.session!.email });
+
+  // Share with an address (R9.1, R9.2). No email is sent (R9.3); refusals change nothing (R9.7).
+  app.post<{ Params: { id: string }; Body: { email?: string } }>("/d/:id/shares", { preHandler: requireOwner }, async (req, reply) => {
+    const typed = String(req.body?.email ?? "").slice(0, 300);
+    const result = await deps.shares.add(req.device!, typed, actorOf(req));
+    if (!result.ok) return showDevice(req, reply, { error: result.error, typed }, 400);
+    return showDevice(req, reply, { shared: result.email });
+  });
+
+  // Stop sharing with a member or a pending address (R9.5): their next request has no access.
+  app.post<{ Params: { id: string }; Body: { email?: string } }>("/d/:id/shares/remove", { preHandler: requireOwner }, async (req, reply) => {
+    await deps.shares.stop(req.device!.id, String(req.body?.email ?? ""), authorOf(req));
+    return reply.redirect(`/d/${req.device!.id}#sharing`, 303);
+  });
+
+  // A member leaves, after ticking the confirmation (R9.6).
+  app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/leave", { preHandler: requireDevice }, async (req, reply) => {
+    const device = req.device!;
+    if (req.access !== "member" || req.body?.confirm !== "on") return reply.redirect(`/d/${device.id}#sharing`, 303);
+    await deps.shares.leave(device.id, actorOf(req));
+    return reply.redirect(`/?left=${encodeURIComponent(device.name)}`, 303);
   });
 
   // ---- Firmware updates (008 R1.2, R1.6) ---------------------------------------------
@@ -384,7 +436,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     },
   );
 
-  // ---- Settings history (007 R4.6) ---------------------------------------------------
+  // ---- History: settings versions (007 R4.6) and device events (010 R9.8, R7.4) ---------
 
   app.get<{ Params: { id: string }; Querystring: { restored?: string } }>(
     "/d/:id/history",
@@ -403,8 +455,15 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
           })),
         })),
       );
+      // Members see other members by name only, never by address (NFR4).
+      const events = await deps.events.list(req.device!.id);
+      const addresses = [...new Set(events.flatMap((e) => (e.kind === "moved" ? [] : [e.detail.email])))];
+      const names = new Map<string, string | null>();
+      if (addresses.length) for (const a of await deps.accounts.namesByEmail(addresses)) names.set(a.email, a.display_name);
+      const viewer = { canManage: canManage(req.access ?? null), email: req.session!.email };
+      const lines = events.map((e) => ({ t: e.t, text: views.describeEvent(e, viewer, (email) => names.get(email) ?? null) }));
       const restored = Number(req.query.restored) || undefined;
-      return send(reply, views.historyPage(req.device!, entries, restored, await timeZoneOf(req.device!.id), isAdmin(req)));
+      return send(reply, views.historyPage(req.device!, entries, lines, restored, await timeZoneOf(req.device!.id), isAdmin(req)));
     },
   );
 

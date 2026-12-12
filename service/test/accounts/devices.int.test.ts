@@ -20,6 +20,9 @@ const DEVICE_ROUTES: { method: "GET" | "POST"; url: string; body?: Record<string
   { method: "POST", url: "/d/:id/remove", body: { confirm: "on" } },
   { method: "POST", url: "/d/:id/settings", body: { base_version: "0", "general.units": "metric" } },
   { method: "POST", url: "/d/:id/history/:version/restore" },
+  { method: "POST", url: "/d/:id/shares", body: { email: "bob@example.com" } },
+  { method: "POST", url: "/d/:id/shares/remove", body: { email: "bob@example.com" } },
+  { method: "POST", url: "/d/:id/leave", body: { confirm: "on" } },
 ];
 
 /** Full paths starting with `prefix` from Fastify's route tree ("└── /", children indented by 4 more). */

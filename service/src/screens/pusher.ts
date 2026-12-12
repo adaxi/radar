@@ -66,7 +66,8 @@ export class ScreenPusher {
     this.providers = opts.providers ?? createProviders({});
     this.now = opts.now ?? Date.now;
     this.source = opts.source ?? defaultSettingsSource(async (id) => id);
-    opts.gateway.onDeviceReady((d) => void this.start(d));
+    // Not awaited by anyone: a failure (e.g. the database going away) is logged, not left unhandled.
+    opts.gateway.onDeviceReady((d) => void this.start(d).catch((err: unknown) => opts.log.warn({ err, deviceId: d.deviceId }, "screen push failed")));
     opts.gateway.onDeviceGone((id) => this.forget(id));
   }
 
@@ -111,7 +112,12 @@ export class ScreenPusher {
     this.devices.set(device.deviceId, state);
     await this.buildAll(state);
     for (const type of this.opts.registry.values()) {
-      state.timers.push(setInterval(() => void this.buildType(state, type), type.refreshMs));
+      state.timers.push(
+        setInterval(
+          () => void this.buildType(state, type).catch((err: unknown) => this.opts.log.warn({ err, deviceId: device.deviceId, type: type.id }, "screen build failed")),
+          type.refreshMs,
+        ),
+      );
     }
   }
 

@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from "fastify";
 import type { DeviceGateway } from "../gateway/gateway.js";
 import type { DeviceSettingsSource, ScreenPusher } from "../screens/pusher.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
@@ -19,10 +20,11 @@ export class SettingsService {
     private readonly gateway: DeviceGateway,
     private readonly pusher: ScreenPusher,
     private readonly devices: DeviceRepo,
+    log?: Pick<FastifyBaseLogger, "warn">,
   ) {
     pusher.setSource(this.source());
     // Full sync on (re)connect includes the configuration (arch §6).
-    gateway.onDeviceReady((d) => void this.sendConfig(d.deviceId));
+    gateway.onDeviceReady((d) => void this.sendConfig(d.deviceId).catch((err: unknown) => log?.warn({ err, deviceId: d.deviceId }, "sending config failed")));
   }
 
   async current(deviceId: string): Promise<CurrentConfig> {

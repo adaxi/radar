@@ -22,6 +22,8 @@ import { DeviceRepo } from "./store/devices.js";
 import { registerWeb } from "./web/routes.js";
 import { SessionStore } from "./web/sessions.js";
 import { AccountStore } from "./accounts/accounts.js";
+import { DeviceEvents } from "./accounts/events.js";
+import { ShareStore } from "./accounts/shares.js";
 import { SignInLinks } from "./accounts/links.js";
 import { createHumanCheck, type HumanCheck } from "./accounts/turnstile.js";
 import { MailBudget } from "./mail/budget.js";
@@ -93,7 +95,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     providers,
   });
   // Feeds the pusher each device's saved settings (007 R4).
-  const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices);
+  const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices, app.log);
   providers.followed.onExpired = (deviceId, entry) => settings.removeFollowed(deviceId, entry);
 
   // Liveness + DB check for monitoring and orchestration (007 R1.5).
@@ -150,6 +152,8 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     commands,
     pusher,
     assets,
+    shares: new ShareStore(db),
+    events: new DeviceEvents(db),
     unknownFlights: async (flightNos) => {
       const unknown: string[] = [];
       for (const fn of flightNos) if (!(await providers.followed.resolve(fn).catch(() => null))?.route) unknown.push(fn);

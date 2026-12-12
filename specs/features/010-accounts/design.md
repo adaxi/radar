@@ -234,9 +234,16 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
   needs no update. No email is sent (R9.3); the confirmation says "They'll see it once they
   sign in with <address>."
 - Refusals (R9.7): the owner's own address → "That's your own address."; already shared
-  → "Already shared with <address>." Nothing changes.
+  → "Already shared with <address>." Nothing changes. Also refused: an address that isn't
+  valid, and an admin sharing another account's device with its owner's address
+  ("<address> owns this device.").
+- Routes (`accounts/shares.ts` behind them): `POST /d/:id/shares` and
+  `POST /d/:id/shares/remove` (owner and admins, `requireOwner`; a member gets 403),
+  `POST /d/:id/leave` (members, with a ticked confirmation like unlink; without it, or
+  for the owner, nothing happens). Sharing answers with the device page, which shows
+  the confirmation or the refusal (the address stays out of the URL).
 - Stop sharing / leave delete the row; the next request sees no access (R9.5).
-- Each share, stop and leave writes a `device_events` row (R9.8).
+- Each share, stop and leave writes a `device_events` row in the same transaction (R9.8).
 
 ### Account page and removal
 - **Covers:** R5
@@ -275,6 +282,11 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
   `shared | unshared | left | moved` and `detail` a short JSON (`{email}` or
   `{from, to}` with names). The history page merges them with configuration versions by
   time, as one-line entries ("Ana shared this device with bob@example.com").
+- Share events store `{email, name}`, `name` being the account's display name at the
+  time (null while pending). Everyone with access sees the history, so for NFR4 the line
+  names the address only for the owner and admins ("Bob (bob@example.com)"); members see
+  the account's current display name, falling back to the stored one, else "someone who
+  hasn't signed in yet", and "you" for their own address.
 
 ### Changes attributed to accounts
 - **Covers:** R4.5, R5.3, R8.4
@@ -418,3 +430,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — T6: the hourly job also purges expired sessions; request logs redact the link token; every page waits for the welcome name; an invalid `RADAR_ADMIN_EMAILS` is refused at start; the expired-link page shows the paused message while sending is paused. Routes in `web/account-routes.ts` as planned; until T7, accounts with role `user` see no devices and get 404 on device and admin pages.
 - 2026-12-12 — T6: link pages use `Referrer-Policy: same-origin` instead of `no-referrer`; found by the phone test: `no-referrer` makes the browser send `Origin: null` on the "Sign in" POST, which the CSRF check refuses. The token still never leaves the site in a Referer.
 - 2026-12-12 — T7: `access()` takes the device's share addresses so it stays pure; a member trying to unlink or remove gets 403, not 404; pairing hardware that is already a device keeps its owner when the claimant can access it and otherwise starts a new device (the old one removed), found while giving `link()` an owner; admins' dashboard lists their own devices, others' come with `/admin/devices` (T10); service-made changes have no `author_id`.
+- 2026-12-12 — T8: share events keep the name next to the address and the history shows addresses only to the owner and admins (members can read the history, NFR4); sharing routes named; invalid addresses and an admin sharing with the device's owner are refused too.

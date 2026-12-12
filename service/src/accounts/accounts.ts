@@ -23,6 +23,12 @@ export class AccountStore {
     return this.db.selectFrom("accounts").selectAll().where("email", "=", email).executeTakeFirst();
   }
 
+  /** Display names of the accounts with these (normalised) addresses; addresses without an account are left out. */
+  namesByEmail(emails: readonly string[]): Promise<{ email: string; display_name: string | null }[]> {
+    if (emails.length === 0) return Promise.resolve([]);
+    return this.db.selectFrom("accounts").select(["email", "display_name"]).where("email", "in", emails).execute();
+  }
+
   /**
    * The account for a used sign-in link: found, or created as `admin` when the address
    * is in RADAR_ADMIN_EMAILS and `user` otherwise (R2.1, R3.2). `email` is normalised.
