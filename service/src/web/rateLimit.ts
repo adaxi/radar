@@ -51,3 +51,65 @@ export class FailureLimiter {
     this.entries.delete(key);
   }
 }
+
+// Sign-in link requests (010 NFR2): at most `limit` hits per sliding window (1 h) per key,
+// e.g. 5 per address and 20 per client IP.
+export class WindowLimiter {
+  private readonly entries = new Map<string, number[]>();
+
+  constructor(
+    private readonly limit: number,
+    private readonly now: () => number = Date.now,
+    private readonly windowMs = 3600_000,
+    private readonly maxEntries = 10_000,
+  ) {}
+
+  private recent(key: string, now: number): number[] {
+    return (this.entries.get(key) ?? []).filter((t) => now - t < this.windowMs);
+  }
+
+  /** Forgets keys with no hits in the window, so memory stays bounded. */
+  private prune(now: number): void {
+    for (const [k, hits] of this.entries) {
+      if (hits.every((t) => now - t >= this.windowMs)) this.entries.delete(k);
+    }
+    // Still full (a flood of distinct keys): drop the oldest keys that aren't at their
+    // limit first, so a flood can't free a limited key; then the oldest of any.
+    for (const [k, hits] of this.entries) {
+      if (this.entries.size < this.maxEntries) return;
+      if (hits.filter((t) => now - t < this.windowMs).length < this.limit) this.entries.delete(k);
+    }
+    for (const k of this.entries.keys()) {
+      if (this.entries.size < this.maxEntries) return;
+      this.entries.delete(k);
+    }
+  }
+
+  /** Milliseconds until `key` may make another request; 0 when allowed now. */
+  retryAfter(key: string): number {
+    const now = this.now();
+    const hits = this.recent(key, now);
+    if (hits.length < this.limit) return 0;
+    // The oldest of the newest `limit` hits must leave the window first.
+    const oldest = hits[hits.length - this.limit] ?? now;
+    return oldest + this.windowMs - now;
+  }
+
+  /** Records a request by `key`, allowed or not. */
+  hit(key: string): void {
+    const now = this.now();
+    const hits = this.recent(key, now);
+    this.entries.delete(key);
+    if (this.entries.size >= this.maxEntries) this.prune(now);
+    hits.push(now);
+    // Only the newest `limit` hits matter for the decision.
+    this.entries.set(key, hits.slice(-this.limit));
+  }
+
+  /** Records the request and returns true when it's within the limit; false (nothing recorded) when over. */
+  take(key: string): boolean {
+    if (this.retryAfter(key) > 0) return false;
+    this.hit(key);
+    return true;
+  }
+}

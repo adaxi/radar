@@ -141,10 +141,14 @@ service/src/web/account-routes.ts   /signin, /signin/link, /welcome, /account, /
 ### Monthly email budget
 - **Covers:** R10
 - `mail_counts(month char(7) PK, sent int)`, `month` = `YYYY-MM` in UTC (R10.1, R10.5).
-- `MailBudget.reserve()` runs just before a link is created, in one statement:
-  `INSERT INTO mail_counts (month, sent) VALUES (?, 1) ON DUPLICATE KEY UPDATE sent =
-  IF(sent < cap, sent + 1, sent)`. MySQL reports 0 changed rows when the cap was already
-  reached → paused. So two requests at once can't both take the last slot.
+- `MailBudget.reserve()` runs just before a link is created, in two statements:
+  `INSERT INTO mail_counts (month, sent) VALUES (?, 0) ON DUPLICATE KEY UPDATE month =
+  month` makes sure the month's row exists, then `UPDATE mail_counts SET sent = sent + 1
+  WHERE month = ? AND sent < cap` checks and counts under the row lock: 1 row updated →
+  a slot taken, 0 → paused. So two requests at once can't both take the last slot, and
+  a cap of 0 refuses the first email. (One `INSERT … ON DUPLICATE KEY UPDATE sent =
+  IF(…)` can't tell: mysql2 connects with `CLIENT_FOUND_ROWS`, so an unchanged row
+  reports 1 affected row, like an insert.)
 - A reserved slot is kept even if sending fails (R10.1): the provider may have counted
   it, and erring low keeps us under the real allowance.
 - `MailBudget.paused()` reads this month's row. `GET /signin` shows, instead of the form
@@ -383,3 +387,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — Email through Scaleway TEM instead of Postmark (owner's provider); monthly email budget with `mail_counts` (R10).
 - 2026-12-12 — Approved by the owner.
 - 2026-12-12 — From T1: the migration is split into 0011 (adds only) and 0012 (drops the secrets and old sessions, with T6), because the code before T6 still signs in with secrets.
+- 2026-12-12 — T4: `reserve()` uses an ensure-row insert then a guarded `UPDATE`; the single `INSERT … ON DUPLICATE KEY UPDATE` can't detect a refusal because mysql2 sets `CLIENT_FOUND_ROWS`.

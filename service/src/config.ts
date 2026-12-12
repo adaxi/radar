@@ -13,7 +13,23 @@ const EnvSchema = z.object({
   RADAR_ADSBLOL_KEY: z.string().optional(),
   RADAR_AERODATABOX_KEY: z.string().optional(),
   RADAR_OFFLINE_ALERT_MIN: z.coerce.number().int().min(1).default(60),
+  // Sign-in emails (010 design "Configuration", arch D10, D11).
+  RADAR_MAIL: z.enum(["scaleway", "log"]).default("scaleway"),
+  RADAR_SCW_SECRET_KEY: z.string().optional(),
+  RADAR_SCW_PROJECT_ID: z.string().optional(),
+  RADAR_SCW_REGION: z.string().regex(/^[a-z]+-[a-z]+$/).default("fr-par"),
+  RADAR_MAIL_FROM: z.string().optional(),
+  RADAR_MAIL_MONTHLY_CAP: z.coerce.number().int().min(0).default(200),
+  RADAR_CAPTCHA: z.enum(["turnstile", "off"]).default("turnstile"),
+  RADAR_TURNSTILE_SITE_KEY: z.string().optional(),
+  RADAR_TURNSTILE_SECRET: z.string().optional(),
 });
+
+export type MailConfig =
+  | { kind: "log" }
+  | { kind: "scaleway"; secretKey: string; projectId: string; region: string; from: string };
+
+export type CaptchaConfig = { kind: "off" } | { kind: "turnstile"; siteKey: string; secret: string };
 
 export type Config = {
   dbUrl: string;
@@ -29,6 +45,10 @@ export type Config = {
   aerodataboxKey: string | undefined;
   /** A device offline longer than this is flagged on the dashboard (007 R5.4). */
   offlineAlertMin: number;
+  mail: MailConfig;
+  /** Sign-in emails per calendar month (UTC) before sending pauses (010 R10.2). */
+  mailMonthlyCap: number;
+  captcha: CaptchaConfig;
 };
 
 export class ConfigError extends Error {}
@@ -40,6 +60,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError(`Invalid environment:\n${lines.join("\n")}`);
   }
   const e = parsed.data;
+  const missing = (names: (keyof typeof e)[]) => names.filter((n) => !e[n]);
+  const problems: string[] = [];
+  if (e.RADAR_MAIL === "scaleway") {
+    for (const n of missing(["RADAR_SCW_SECRET_KEY", "RADAR_SCW_PROJECT_ID", "RADAR_MAIL_FROM"])) {
+      problems.push(`  ${n}: required unless RADAR_MAIL=log`);
+    }
+  }
+  if (e.RADAR_CAPTCHA === "turnstile") {
+    for (const n of missing(["RADAR_TURNSTILE_SITE_KEY", "RADAR_TURNSTILE_SECRET"])) {
+      problems.push(`  ${n}: required unless RADAR_CAPTCHA=off`);
+    }
+  } else if (e.RADAR_MAIL !== "log") {
+    // Without the check anyone could make the service send email (arch D11).
+    problems.push("  RADAR_CAPTCHA: off is only allowed with RADAR_MAIL=log");
+  }
+  if (problems.length) throw new ConfigError(`Invalid environment:\n${problems.join("\n")}`);
   return {
     dbUrl: e.RADAR_DB_URL,
     publicUrl: e.RADAR_PUBLIC_URL.replace(/\/+$/, ""),
@@ -52,5 +88,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adsblolKey: e.RADAR_ADSBLOL_KEY,
     aerodataboxKey: e.RADAR_AERODATABOX_KEY || undefined,
     offlineAlertMin: e.RADAR_OFFLINE_ALERT_MIN,
+    mail:
+      e.RADAR_MAIL === "log"
+        ? { kind: "log" }
+        : {
+            kind: "scaleway",
+            secretKey: e.RADAR_SCW_SECRET_KEY!,
+            projectId: e.RADAR_SCW_PROJECT_ID!,
+            region: e.RADAR_SCW_REGION,
+            from: e.RADAR_MAIL_FROM!,
+          },
+    mailMonthlyCap: e.RADAR_MAIL_MONTHLY_CAP,
+    captcha:
+      e.RADAR_CAPTCHA === "off"
+        ? { kind: "off" }
+        : { kind: "turnstile", siteKey: e.RADAR_TURNSTILE_SITE_KEY!, secret: e.RADAR_TURNSTILE_SECRET! },
   };
 }

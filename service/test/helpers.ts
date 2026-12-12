@@ -21,6 +21,9 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     adsblolKey: undefined,
     aerodataboxKey: undefined,
     offlineAlertMin: 60,
+    mail: { kind: "log" },
+    mailMonthlyCap: 200,
+    captcha: { kind: "off" },
     ...overrides,
   };
 }

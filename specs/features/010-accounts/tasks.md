@@ -19,7 +19,7 @@ in T6, so the service stays usable until then. T12 deploys it.
     (R8.4), no shares and no owner (R8.6), and the foreign keys exist in
     `information_schema`; `down` then `up` again works.
 
-- [ ] **T2 — Email addresses and the hourly limiter**
+- [x] **T2 — Email addresses and the hourly limiter**
   - Covers: R1.11, NFR2
   - Do: `accounts/email.ts` `normaliseEmail()`; `WindowLimiter` (N per hour per key,
     bounded memory) next to `FailureLimiter` in `web/rateLimit.ts`.
@@ -27,7 +27,7 @@ in T6, so the service stays usable until then. T12 deploys it.
     limit); `test/web/units.test.ts` (5 per address, 20 per IP, window slides, memory
     bounded).
 
-- [ ] **T3 — Mailer: Scaleway TEM, log and capture**
+- [x] **T3 — Mailer: Scaleway TEM, log and capture**
   - Covers: R1.10, NFR5, arch D10
   - Depends on: T1
   - Do: `mail/mailer.ts` with `ScalewayMailer` (one `fetch`, 10 s timeout, non-2xx =
@@ -39,17 +39,17 @@ in T6, so the service stays usable until then. T12 deploys it.
     JSON body shape with `project_id`; 4xx, 5xx and timeout → failure; email body has the
     link and "15 minutes" (NFR5); `test/config.test.ts` (missing key refused unless log).
 
-- [ ] **T4 — Monthly email budget**
+- [x] **T4 — Monthly email budget**
   - Covers: R10.1, R10.2, R10.5
   - Depends on: T1
-  - Do: `mail/budget.ts` `MailBudget` with `reserve()` (one `INSERT … ON DUPLICATE KEY
-    UPDATE`) and `paused()`, UTC month from the injected clock; env
+  - Do: `mail/budget.ts` `MailBudget` with `reserve()` (ensure the month's row, then one
+    guarded `UPDATE`, design "Monthly email budget") and `paused()`, UTC month from the injected clock; env
     `RADAR_MAIL_MONTHLY_CAP` (default 200); one warning log when the cap is reached.
   - Verify: `test/mail/budget.int.test.ts`: cap 2 → third reserve refused; 10 concurrent
     reserves with cap 3 → exactly 3 succeed; a new `MailBudget` on the same DB sees the
     count (R10.5); next month (fake clock) reserves again; default 200 (R10.2).
 
-- [ ] **T5 — Turnstile verifier**
+- [x] **T5 — Turnstile verifier**
   - Covers: R1.12, R1.13, arch D11
   - Do: `accounts/turnstile.ts` `TurnstileVerifier.verify(token, ip)` (siteverify POST,
     10 s timeout, checks `success`, `action = signin`, `hostname`); results `pass` /
@@ -188,3 +188,4 @@ in T6, so the service stays usable until then. T12 deploys it.
 - 2026-12-12 — Approved by the owner.
 - 2026-12-12 — T1 and T6: migration split into 0011 (adds, T1) and 0012 (drops secrets and old sessions, T6); see the design changelog.
 - 2026-12-12 — T1 done: `test/accounts/migration.int.test.ts` (5 tests); health test updated for 0011 and the new foreign keys; 200 tests pass. Found on the way: the gateway could send a config push before `hello.ok` to a reconnecting device (a flaky pairing test); `hello.ok` now goes out before any await.
+- 2026-12-12 — T2–T5 done: `test/accounts/units.test.ts`, `test/web/units.test.ts` (WindowLimiter), `test/mail/mailer.test.ts`, `test/mail/budget.int.test.ts`, `test/accounts/turnstile.test.ts`, `test/config.test.ts`. T4's `reserve()` changed to two statements (design changelog). Config for T3–T5 is read now but nothing uses it until T6.
