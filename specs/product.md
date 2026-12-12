@@ -1,7 +1,7 @@
 # radar — Product
 
 Status: Approved
-Last updated: 2026-12-09
+Last updated: 2026-12-12
 
 ## Problem
 Planes fly over the house all day and there's no glanceable way to see what they are.
@@ -20,7 +20,9 @@ someone else's home and is configured, updated and extended entirely over the in
 | Recipient | Get the device online, change what it shows, follow their own flights | Lives with the device; non-technical; uses a phone browser |
 | Owner / maker | Configure, monitor, update and extend the device without ever touching it | Remote; technical; hosts the radar service |
 
-The owner and the recipient have the **same configuration rights** (007).
+Everyone signs in with their own account by email (010). The owner is an **admin** and can
+manage every account and device; the recipient is a **user** and manages the devices they
+own or that were shared with them, with the same configuration rights on them as the owner (007).
 
 ## System overview
 The system has two parts:
@@ -49,6 +51,7 @@ Consequences:
 - Cycling between screens, with nearby flights taking priority (001).
 - Wi-Fi setup and moving to a new network without cable or tools (005).
 - A self-hosted web service where owner and recipient configure the device (007).
+- Personal accounts with sign-in links sent by email, and admin/user roles (010).
 - Remote firmware updates and adding new screen types remotely (008).
 - A device emulator in the browser, for testing and showing screens without hardware (009).
 
@@ -57,7 +60,8 @@ Consequences:
 - Touch or button interaction on the device itself (none in the BOM).
 - Historical charts, alerts, notifications.
 - Battery operation.
-- A public multi-tenant SaaS: one owner hosts the service for their own devices.
+- A commercial multi-tenant SaaS (billing, plans, per-account quotas). Anyone may create an
+  account (010), but the service is one owner's self-hosted install.
 
 ## Constraints
 **Hardware (fixed)**
@@ -107,12 +111,13 @@ Consequences:
 | 007 | radar service (remote management) | `features/007-radar-service/` | Done |
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · device code written · needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
+| 010 | Accounts and sign-in by email | `features/010-accounts/` | Requirements approved · design next |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).
 - [x] One device or several → several (007).
 - [x] Recipient may trigger firmware updates and setup mode → yes (007 R6, 008 R1).
-- [x] Logins → shared secrets for now, no email (007 R2).
+- [x] Logins → shared secrets at first (007 R2), replaced by accounts with email sign-in links (010).
 - [x] Power supply → taken care of outside the specs.
 - [x] Night brightness → covered by the configurable brightness and night schedule (001 R5).
 - [x] Location, watch radius, altitude limits → all configurable (007).
@@ -134,8 +139,12 @@ Consequences:
 | Callsign | Flight identifier broadcast by the aircraft, e.g. `BEL3PL` |
 | HUB75 | The parallel interface the LED panel uses |
 | OTA | Over-the-air firmware update |
+| Account | A person's login to the radar service, identified by their email address (010) |
+| Sign-in link | A single-use link sent by email that signs the browser in (010) |
+| Admin / user | The two account roles: admins manage everything, users their own devices (010) |
 
 ## Changelog
 - 2026-12-09 — Draft created; reworked for a remote, unattended device.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Feature 009 (device emulator) added at owner request.
+- 2026-12-12 — Feature 010 (accounts and sign-in by email) added at owner request; replaces the shared secrets of 007 R2. Anyone with an email may create an account; the SaaS non-goal reworded to match.

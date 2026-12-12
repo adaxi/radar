@@ -48,7 +48,7 @@ that I can debug screens and behaviour.
 
 ### R4 — Access
 **Acceptance criteria**
-1. The emulator page SHALL be available to the admin only (linking a device is an admin action, 007 R3.4).
+1. The emulator page SHALL be available to admins only (010 R3), although any account may link a device (007 R3.4).
 
 ## Non-functional requirements
 - **NFR1 (fidelity):** For the same screens, configuration and time, the emulator and the firmware SHALL show the same screen; differences are bugs in one of them.
@@ -61,3 +61,4 @@ that I can debug screens and behaviour.
 ## Changelog
 - 2026-12-09 — Drafted from owner request ("an emulated device to test views from my browser").
 - 2026-12-09 — Approved.
+- 2026-12-12 — R4.1 reworded for accounts (010): still admin-only, by the owner's choice; linking is no longer admin-only.

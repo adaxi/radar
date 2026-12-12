@@ -1,12 +1,12 @@
 # 007 radar service (remote management) — Requirements
 
 Status: Approved
-Last updated: 2026-12-10
+Last updated: 2026-12-12
 
 ## Summary
 A web application the owner self-hosts (Docker + MySQL). It manages one or more devices,
 fetches all their data and builds their screens. The owner and the recipient both sign in
-to it to configure a device, see whether it's healthy, and send it commands. It's the only
+to it (010) to configure a device, see whether it's healthy, and send it commands. It's the only
 way to change settings once a device has left the owner's hands.
 
 ## Assumptions & dependencies
@@ -30,6 +30,9 @@ infrastructure, so that I control it and its data.
 6. The service SHALL work behind a reverse proxy that terminates TLS.
 
 ### R2 — Access with shared secrets
+> **Deprecated (2026-12-12):** replaced by 010 (accounts and sign-in by email). R2.6 and
+> R2.7 carry over as 010 R1.8 and NFR6 below; the rest is withdrawn.
+
 **User story:** As the owner, I want a simple way for me and the recipient to get in, so
 that we can both configure the display without accounts, emails or invites.
 
@@ -48,12 +51,12 @@ link each one before or after I hand it over.
 
 **Acceptance criteria**
 1. The service SHALL manage any number of devices, each with its own name, configuration, secret and status.
-2. The admin SHALL see a list of all devices with their online status.
-3. The admin SHALL be able to register a device and provision its device credential before handover (e.g. during flashing).
-4. WHEN an unlinked device shows a pairing code (005 R4.4), the admin entering that code SHALL link the device to the service.
+2. Each signed-in account SHALL see a list of the devices it owns or is a member of (010 R4.3, R7.1) with their online status.
+3. An admin SHALL be able to register a device and provision its device credential before handover (e.g. during flashing).
+4. WHEN an unlinked device shows a pairing code (005 R4.4), any signed-in account entering that code SHALL link the device to the service, owned by that account (010 R4.2).
 5. Pairing codes SHALL expire after 15 minutes.
-6. The admin SHALL be able to revoke a device's credential; a revoked device SHALL fall back to showing a pairing code.
-7. The admin SHALL be able to remove a device after confirming it. WHEN a device is removed, the service SHALL delete its configuration and history, status, logs and commands, sign out everyone signed in with its device secret, and, if it is still connected, make it fall back to showing a pairing code.
+6. The owner of a device (010 R4.3) SHALL be able to revoke its credential; a revoked device SHALL fall back to showing a pairing code.
+7. The owner of a device (010 R4.3) SHALL be able to remove it after confirming it. WHEN a device is removed, the service SHALL delete its configuration and history, status, logs and commands, and, if it is still connected, make it fall back to showing a pairing code.
 
 ### R7 — Screen building
 **User story:** As a household member, I want the screens to be up to date, so that what I
@@ -106,20 +109,21 @@ fix common problems remotely.
 
 ## Non-functional requirements
 - **NFR1 (security):** All traffic between users, devices and the service SHALL use HTTPS/TLS.
-- **NFR2 (security):** Device secrets SHALL be long and randomly generated, and stored hashed; device credentials SHALL be revocable and unique per device.
-- **NFR3 (security):** Sign-in SHALL be rate-limited against brute force.
+- **NFR2 (security):** Device credentials SHALL be long, randomly generated, stored hashed, revocable and unique per device.
+- **NFR3 (security):** Sign-in SHALL be rate-limited (010 NFR2).
 - **NFR4 (security):** Secrets (API keys, Wi-Fi passwords) SHALL never be shown back in the UI once saved.
 - **NFR5 (footprint):** The service SHALL run comfortably on a small VPS or home server (≤ 512 MB RAM).
+- **NFR6 (usability):** The UI SHALL be usable on a phone browser (was R2.7).
 
 ## Out of scope
 - Database backups (owner's MySQL setup).
 - Public sign-up, billing, multi-tenant SaaS.
 - Native mobile apps.
-- Individual user accounts, invites, password resets and email (may replace shared secrets later).
+- Invites, passwords and email other than sign-in links (010 out of scope).
 
 ## Open questions
 - [x] One device or several → several (R3).
-- [x] Accounts/email → shared secrets for now (R2).
+- [x] Accounts/email → shared secrets at first (R2), then accounts with email sign-in links (010).
 - [x] Recipient can put the device into setup mode → yes (R6.2).
 
 ## Changelog
@@ -130,3 +134,4 @@ fix common problems remotely.
 - 2026-12-09 — Owner request: time zone dropdown (R4.8), map location picker (R4.9, R4.10). Approved by owner.
 - 2026-12-09 — Owner request: in-place list editing (R4.11) and lists of allowed values (R4.12). Approved by owner.
 - 2026-12-10 — Owner request: rotation section with drag and drop (R4.13), defaults for new devices (R4.14). Approved by owner.
+- 2026-12-12 — Owner request: shared secrets replaced by accounts with email sign-in links (010). R2 deprecated; R3.2, R3.4, R3.6 and R3.7 now refer to the device's owner and members (010 R4, R9); NFR2/NFR3 reworded; phone UI moved to NFR6. Approved by the owner with 010.
