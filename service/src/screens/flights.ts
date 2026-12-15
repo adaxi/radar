@@ -70,7 +70,7 @@ const WHITE = rgb(255, 255, 255);
 const ORANGE = rgb(255, 130, 60);
 const CREAM = rgb(255, 225, 190);
 const WARM_GREY = rgb(170, 140, 120);
-const PINK = rgb(255, 110, 150);
+const RED = rgb(240, 70, 45);
 
 /** The panel font has no accented letters: `Zürich` → `Zurich` (002 R2.11). */
 export function plain(text: string): string {
@@ -132,7 +132,7 @@ export async function renderFlight(ctx: DeviceContext<Settings>, a: Aircraft, ro
 
   const parts = [a.altFt !== undefined ? altitudeText(a.altFt, imperial) : undefined, a.gsKt !== undefined ? speedText(a.gsKt, imperial) : undefined]
     .filter((p): p is string => !!p);
-  if (parts.length) c.text(font, parts.join("  "), 2, 56, { color: PINK });
+  if (parts.length) c.text(font, parts.join("  "), 2, 56, { color: RED });
   return layers;
 }
 
