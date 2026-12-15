@@ -14,8 +14,9 @@ the flights you're following.
 ## What it shows
 
 - **The plane overhead.** As soon as an aircraft enters the area around your home, it takes
-  over the screen: airline logo, flight number, route (BRU → LHR), aircraft type, altitude
-  and speed. Several planes take turns.
+  over the screen: airline logo and name, flight number, where it comes from and goes to
+  (BRU Brussels, LHR London), aircraft type, altitude and speed. Names too long for the
+  panel scroll. Several planes take turns.
 - **Flights you follow.** Enter up to three flight numbers, for example a friend's flight
   home, and follow them from anywhere in the world: scheduled and expected times, delays,
   and the moment it takes off and lands.

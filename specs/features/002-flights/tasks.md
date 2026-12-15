@@ -54,13 +54,24 @@ Design: ./design.md (Approved)
   - Verify: `test/screens/flights/logo.test.ts` (aspect kept, fallback text, failing URL
     retried only after 1 h); golden image with logo.
 
+- [x] **T6 — City and airline names (layout A)**
+  - Covers: R2.7–R2.11
+  - Depends on: T4, 001/T4 (scrolling on the panel)
+  - Do: read `municipality` for origin and destination in `providers/adsbdb.ts`; layout A in
+    `screens/flights.ts`; names wider than their line become a scrolling layer; accents
+    folded before drawing.
+  - Verify: `test/screens/flights.test.ts`: goldens for short names, long names (scrolling
+    layers, base line empty) and accented names; at most 4 layers; route without cities
+    shows codes only. Emulator check; on the panel, the scroll of a long name.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
 | R1.1, R1.3–R1.5 | T2 |
 | R1.2 | T1 |
 | R2.1–R2.4 | T3 |
-| R2.5–R2.7 | T4 |
+| R2.5–R2.7 | T4 (R2.7 also T6) |
+| R2.8–R2.11 | T6 |
 | R3.1 | T2 |
 | R3.2 | T4 |
 | R4.1, R4.2 | T3 |
@@ -74,3 +85,5 @@ Design: ./design.md (Approved)
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Done in M3; checked live in the emulator with real data.
+- 2026-12-15 — T6 added for layout A (R2.8–R2.11).
+- 2026-12-15 — T6 done: `test/screens/flights.test.ts` (4 new tests, goldens updated, `flight-long-names` added); scroll checked in the emulator. Still to see on the panel: a long name scrolling (with 001/T4).

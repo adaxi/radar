@@ -47,20 +47,36 @@ aircraft and pushes it; the device's rotation does the rest (001).
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│ ┌──────┐  SN2093                       (font 8×13, white)      │
-│ │ LOGO │  BRU → LHR                    (font 6×10, amber)      │
+│ ┌──────┐ SN2093                        (5×7 at ×2, white)      │
+│ │ LOGO │ A320                          (5×7, grey)             │
 │ │24×24 │                                                       │
 │ └──────┘                                                       │
-│ A320neo                                (font 5×7, grey)        │
-│ 10 975 m   820 km/h   ↗                (font 5×7, cyan)        │
+│ BRU Brussels                           (code amber, city white)│
+│ LHR London                                                     │
+│ Brussels Airlines                      (5×7, grey)             │
+│ 1 448 m  462 km/h                      (5×7, cyan)             │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-- **Covers:** R2.1–R2.7, R6.3, product NFR (text ≥ 7 px, 001 NFR4)
-- Field priority when space runs out (R2.7): logo → flight number → route → type →
-  altitude → speed. The renderer lays out in this order and drops from the end;
-  text wider than its box becomes a scrolling layer (001 R4.2) instead of being dropped
-  when it's one of the first three.
+- **Covers:** R2.1–R2.11, R6.3, product NFR (text ≥ 7 px, 001 NFR4)
+- Rows (top edge of each line): flight number y 2 (×2, or ×1 at y 6 when too wide,
+  R2.7), type y 18 beside the logo, origin y 29, destination y 38, airline y 47,
+  altitude and speed y 56. Airport codes at x 2, city names at x 26; the airline line
+  starts at x 2. Each row keeps its place when a field is unknown (R2.6), so the screen
+  doesn't jump between planes.
+- City names are adsbdb's `municipality` for each airport (R2.8); the airline name comes
+  from the same route lookup (R2.9). A route cached before this change has no city until
+  the cache expires at midnight UTC (R4.1); the codes still show.
+- Long names (R2.10): a city or airline name wider than its line (cities: 102 px from
+  x 26, airline: 126 px from x 2) is drawn on its own layer, one line high, with a 24 px
+  gap after the text so the loop reads cleanly, scrolling at 20 px/s. The base layer
+  leaves that line empty. At most three such layers, so a screen never exceeds the
+  4-layer limit (arch §4). Names that fit are static.
+- Accents (R2.11): text is folded to what the font has (Unicode NFD, combining marks
+  removed: `Zürich` → `Zurich`) before measuring and drawing.
+- Field priority when space runs out (R2.7): logo → flight number → route → city names
+  → airline name → type → altitude → speed. Every field has its own row, so nothing is
+  dropped for space today; the order decides what goes first if rows are ever shared.
 - Units from config (m/ft, km/h/kt) (R2.5). Unknown fields omitted (R2.6).
 - Fonts: BDF bitmap fonts. Available now: `glcd-5x7` (Adafruit GFX classic font, BSD),
   drawn at integer scales. Larger/smaller faces (e.g. Spleen / Tom Thumb / 6x10 from X11 misc-fixed, all
@@ -106,3 +122,4 @@ aircraft and pushes it; the device's rotation does the rest (001).
 - 2026-12-09 — Approved.
 - 2026-12-09 — Primary source changed to adsb.fi after verification (sources.md).
 - 2026-12-09 — Airline logo source: Jxck-S/airline-logos (owner decision).
+- 2026-12-15 — Layout A: city names, airline line and type beside the logo; long names scroll on their own layer; accents folded (R2.8–R2.11).

@@ -1,7 +1,7 @@
 # 002 Flight info — Requirements
 
 Status: Approved
-Last updated: 2026-12-09
+Last updated: 2026-12-15
 
 ## Summary
 Show information about aircraft flying near the configured location, so a household
@@ -38,7 +38,11 @@ I can satisfy my curiosity at a glance.
 4. The flight screen SHALL show the aircraft type (e.g. `A320`) when known.
 5. The flight screen SHALL show altitude and ground speed in configured units.
 6. IF a field is unknown, THEN the system SHALL omit it rather than show a placeholder error.
-7. IF not all fields fit on the panel, THEN the system SHALL keep them in this priority order and drop from the end: airline logo, flight number, route, aircraft type, altitude, ground speed.
+7. IF not all fields fit on the panel, THEN the system SHALL keep them in this priority order and drop from the end: airline logo, flight number, route, city names, airline name, aircraft type, altitude, ground speed.
+8. The flight screen SHALL show the name of the origin and destination cities when known, each on its own line next to its airport code (e.g. `BRU Brussels`, `LHR London`).
+9. The flight screen SHALL show the airline's name when known (e.g. `Brussels Airlines`), in addition to its logo.
+10. IF a city or airline name is wider than its line, THEN the system SHALL scroll that line horizontally (001 R4.2) rather than cut it or let it overlap other text.
+11. WHERE a name contains letters the panel font can't draw (e.g. `Zürich`, `Málaga`), the system SHALL show them without their accents (`Zurich`, `Malaga`) rather than as unknown characters.
 
 ### R3 — Freshness
 **User story:** As a household member, I want the information to be current, so that I
@@ -85,6 +89,7 @@ recognise the airline instantly without reading.
 - [x] Watch radius and altitude limits → configurable (R1.1, R1.3; settings in 007 R4.1).
 - [x] Paid API acceptable? → No, free sources only (NFR2).
 - [x] Airline logos or text? → Logos, with text fallback (R6).
+- [x] Show city and airline names? → Yes, one line per airport plus an airline line, layout A of the 2026-12-15 proposals (R2.8–R2.11).
 
 ## Changelog
 - 2026-12-09 — Draft created.
@@ -93,3 +98,5 @@ recognise the airline instantly without reading.
 - 2026-12-09 — Configuration references moved from 005 to 007.
 - 2026-12-09 — Service builds screens: logo cache (R6.4) and NFR3 moved to the service.
 - 2026-12-09 — Approved.
+- 2026-12-15 — City names (R2.8), airline name (R2.9), scrolling of long names (R2.10) and accent folding (R2.11) added; R2.7 priority order extended.
+- 2026-12-15 — Approved.

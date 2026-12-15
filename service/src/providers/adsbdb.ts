@@ -3,7 +3,7 @@ import type { Http } from "./http.js";
 
 // Callsign → airline and route, from adsbdb (002 R2, R4; specs/sources.md).
 
-export type Airport = { iata: string | undefined; icao: string; name: string; lat: number; lon: number };
+export type Airport = { iata: string | undefined; icao: string; name: string; city: string | undefined; lat: number; lon: number };
 export type Route = {
   callsignIata: string | undefined;
   airline: { name: string; icao: string; iata: string | undefined } | undefined;
@@ -11,7 +11,7 @@ export type Route = {
   destination: Airport | undefined;
 };
 
-type RawAirport = { iata_code?: string | null; icao_code: string; name: string; latitude: number; longitude: number };
+type RawAirport = { iata_code?: string | null; icao_code: string; name: string; municipality?: string | null; latitude: number; longitude: number };
 type RawRoute = {
   callsign_iata?: string | null;
   airline?: { name: string; icao: string; iata?: string | null } | null;
@@ -20,7 +20,9 @@ type RawRoute = {
 };
 
 const airport = (a?: RawAirport | null): Airport | undefined =>
-  a ? { iata: a.iata_code ?? undefined, icao: a.icao_code, name: a.name, lat: a.latitude, lon: a.longitude } : undefined;
+  a
+    ? { iata: a.iata_code ?? undefined, icao: a.icao_code, name: a.name, city: a.municipality || undefined, lat: a.latitude, lon: a.longitude }
+    : undefined;
 
 /** Milliseconds until the next UTC midnight: routes are cached for the rest of the day (002 R4.1). */
 export function untilMidnight(now: number): number {

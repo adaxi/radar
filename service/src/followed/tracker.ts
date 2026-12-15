@@ -52,7 +52,7 @@ export const departureAt = (s: Schedule | null): number | undefined => s?.depart
 function routeFrom(s: Schedule): Route | null {
   const ap = (m: Schedule["departure"]) =>
     m.airport.icao && m.airport.lat !== undefined && m.airport.lon !== undefined
-      ? { iata: m.airport.iata, icao: m.airport.icao, name: m.airport.name ?? m.airport.icao, lat: m.airport.lat, lon: m.airport.lon }
+      ? { iata: m.airport.iata, icao: m.airport.icao, name: m.airport.name ?? m.airport.icao, city: undefined, lat: m.airport.lat, lon: m.airport.lon }
       : undefined;
   const origin = ap(s.departure);
   const destination = ap(s.arrival);

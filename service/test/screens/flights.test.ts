@@ -3,7 +3,9 @@ import { AdsbClient, parseAircraft, type Aircraft } from "../../src/providers/ad
 import { untilMidnight } from "../../src/providers/adsbdb.js";
 import { Http } from "../../src/providers/http.js";
 import { createProviders, type LogoSource } from "../../src/providers/index.js";
-import { airlineLogoUrls, altitudeText, flightsScreen, overhead, renderFlight, speedText, typeName } from "../../src/screens/flights.js";
+import { airlineLogoUrls, altitudeText, flightsScreen, overhead, plain, renderFlight, speedText, typeName } from "../../src/screens/flights.js";
+import { composeLayers } from "../../src/render/compose.js";
+import type { Route as FlightRoute } from "../../src/providers/adsbdb.js";
 import { GeneralSettings } from "../../src/settings/schema.js";
 import { fakeFetch, fixture, screenContext, type Route } from "../context.js";
 import { expectGolden } from "../golden.js";
@@ -129,12 +131,58 @@ describe("flights screen (002 R2, R3, R4, R6)", () => {
     const ctx = ctxWith(routes);
     const bel = aircraft.find((a) => a.callsign === "BEL2UE")!;
     const route = await ctx.providers.routes.route("BEL2UE");
-    expectGolden("flight-full", await renderFlight(ctx, bel, route));
+    expectGolden("flight-full", composeLayers(await renderFlight(ctx, bel, route)));
     const sas = aircraft.find((a) => a.callsign === "SAS35D")!;
-    expectGolden("flight-no-route-no-logo", await renderFlight(ctx, sas, null));
+    expectGolden("flight-no-route-no-logo", composeLayers(await renderFlight(ctx, sas, null)));
     const imperial = ctxWith(routes, { units: "imperial" });
-    expectGolden("flight-imperial", await renderFlight(imperial, bel, route));
+    expectGolden("flight-imperial", composeLayers(await renderFlight(imperial, bel, route)));
     const odd: Aircraft = { ...bel, callsign: "N123456", type: undefined, gsKt: undefined };
-    expectGolden("flight-private-minimal", await renderFlight(ctx, odd, null));
+    expectGolden("flight-private-minimal", composeLayers(await renderFlight(ctx, odd, null)));
+  });
+
+  // 002 T6: layout A, city and airline names.
+  it("shows each airport's code and city, the airline and the type (R2.2, R2.8, R2.9)", async () => {
+    const ctx = ctxWith(routes);
+    const bel = aircraft.find((a) => a.callsign === "BEL2UE")!;
+    const route = (await ctx.providers.routes.route("BEL2UE"))!;
+    expect([route.origin?.city, route.destination?.city, route.airline?.name]).toEqual(["Brussels", "London", "Brussels Airlines"]);
+    const layers = await renderFlight(ctx, bel, route);
+    expect(layers).toHaveLength(1); // everything fits: nothing scrolls
+  });
+
+  const long: FlightRoute = {
+    callsignIata: "LX2350",
+    airline: { name: "Swiss International Air Lines", icao: "SWR", iata: "LX" },
+    origin: { iata: "ZRH", icao: "LSZH", name: "Zurich Airport", city: "Zürich", lat: 47.46, lon: 8.55 },
+    destination: { iata: "SCQ", icao: "LEST", name: "Santiago Airport", city: "Santiago de Compostela", lat: 42.9, lon: -8.41 },
+  };
+
+  it("scrolls a city or airline name too long for its line, at most 4 layers (R2.10, arch §4)", async () => {
+    const ctx = ctxWith(routes);
+    const bel = aircraft.find((a) => a.callsign === "BEL2UE")!;
+    const layers = await renderFlight(ctx, bel, long);
+    const scrolling = layers.filter((l) => l.scroll);
+    // Santiago de Compostela (destination line) and the airline; Zurich fits.
+    expect(scrolling.map((l) => [l.x, l.y])).toEqual([[26, 38], [2, 47]]);
+    expect(scrolling.every((l) => l.canvas.height === 8 && l.canvas.width > 128 - l.x)).toBe(true);
+    expect(layers.length).toBeLessThanOrEqual(4);
+    // The base layer leaves those lines empty, so nothing is drawn twice.
+    const base = layers[0]!.canvas;
+    for (const l of scrolling) for (let x = l.x; x < 128; x++) for (let y = l.y; y < l.y + 7; y++) expect(base.get(x, y)).toBe(0);
+    expectGolden("flight-long-names", composeLayers(layers));
+  });
+
+  it("drops accents the font can't draw (R2.11)", () => {
+    expect(plain("Zürich")).toBe("Zurich");
+    expect(plain("Málaga")).toBe("Malaga");
+    expect(plain("São Paulo")).toBe("Sao Paulo");
+  });
+
+  it("shows only the codes when the route has no cities (R2.6)", async () => {
+    const ctx = ctxWith(routes);
+    const bel = aircraft.find((a) => a.callsign === "BEL2UE")!;
+    const noCities: FlightRoute = { ...long, origin: { ...long.origin!, city: undefined }, destination: { ...long.destination!, city: undefined } };
+    const layers = await renderFlight(ctx, bel, noCities);
+    expect(layers.filter((l) => l.scroll).map((l) => l.y)).toEqual([47]); // only the airline scrolls
   });
 });

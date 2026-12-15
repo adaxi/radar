@@ -3,7 +3,7 @@ import { distanceKm, type Aircraft } from "../providers/adsb.js";
 import type { Route } from "../providers/adsbdb.js";
 import { Canvas, centerX, measureText, rgb } from "../render/canvas.js";
 import { FONT_5X7, loadFont } from "../render/font.js";
-import type { DeviceContext, Screen, ScreenType } from "./types.js";
+import type { DeviceContext, Layer, Screen, ScreenType } from "./types.js";
 
 // Planes overhead (002): one priority screen per aircraft in the watch area, nearest first.
 
@@ -70,15 +70,35 @@ const AMBER = rgb(255, 180, 40);
 const GREY = rgb(150, 150, 150);
 const CYAN = rgb(90, 210, 255);
 
+/** The panel font has no accented letters: `Zürich` → `Zurich` (002 R2.11). */
+export function plain(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+const SCROLL_PX_PER_S = 20;
+const SCROLL_GAP = 24; // blank after a scrolling name, so the loop reads cleanly
+
 /**
- * Renders one aircraft. Layout (002 design): logo + flight number (×2) + route on top,
- * type, then altitude and speed. Unknown fields are left out (R2.6); a flight number too
- * wide for ×2 is drawn at ×1 rather than dropped (R2.7).
+ * Renders one aircraft (002 design "Screen layout"): logo, flight number (×2) and type on
+ * top; one line per airport, code and city; the airline; altitude and speed. Unknown
+ * fields are left out (R2.6); a flight number too wide for ×2 is drawn at ×1 (R2.7). A
+ * city or airline name wider than its line gets its own scrolling layer (R2.10).
  */
-export async function renderFlight(ctx: DeviceContext<Settings>, a: Aircraft, route: Route | null): Promise<Canvas> {
+export async function renderFlight(ctx: DeviceContext<Settings>, a: Aircraft, route: Route | null): Promise<Layer[]> {
   const font = loadFont(FONT_5X7);
   const c = new Canvas();
+  const layers: Layer[] = [{ x: 0, y: 0, canvas: c }];
   const imperial = ctx.general.units === "imperial";
+
+  /** Draws `text` at (x, y) if it fits in `width`; otherwise adds a scrolling layer for it. */
+  const line = (text: string, x: number, y: number, width: number, color: number) => {
+    const s = plain(text);
+    const w = measureText(font, s);
+    if (w - 1 <= width) return void c.text(font, s, x, y, { color });
+    const strip = new Canvas(w + SCROLL_GAP, 8);
+    strip.text(font, s, 0, 0, { color });
+    layers.push({ x, y, canvas: strip, scroll: { px_per_s: SCROLL_PX_PER_S } });
+  };
 
   const icao = route?.airline?.icao ?? a.callsign?.match(/^([A-Z]{3})\d/)?.[1];
   const logo = icao ? await ctx.providers.logos.image("airline_logo", icao, airlineLogoUrls(icao), 24, 24) : undefined;
@@ -94,17 +114,24 @@ export async function renderFlight(ctx: DeviceContext<Settings>, a: Aircraft, ro
   const big = measureText(font, flight, 2) - 2 <= 128 - textX;
   c.text(font, flight, textX, big ? 2 : 6, { color: WHITE, scale: big ? 2 : 1 });
 
-  const from = route?.origin?.iata ?? route?.origin?.icao;
-  const to = route?.destination?.iata ?? route?.destination?.icao;
-  if (from && to) c.text(font, `${from} → ${to}`, textX, 19, { color: AMBER });
-
   const type = typeName(a.type);
-  if (type) c.text(font, type, 2, 34, { color: GREY });
+  if (type) c.text(font, type, textX, 18, { color: GREY });
+
+  // One line per airport: code, then city (R2.2, R2.8).
+  [route?.origin, route?.destination].forEach((ap, i) => {
+    const code = ap?.iata ?? ap?.icao;
+    if (!code) return;
+    const y = 29 + i * 9;
+    c.text(font, code, 2, y, { color: AMBER });
+    if (ap?.city) line(ap.city, 26, y, 128 - 26, WHITE);
+  });
+
+  if (route?.airline?.name) line(route.airline.name, 2, 47, 128 - 2, GREY); // R2.9
 
   const parts = [a.altFt !== undefined ? altitudeText(a.altFt, imperial) : undefined, a.gsKt !== undefined ? speedText(a.gsKt, imperial) : undefined]
     .filter((p): p is string => !!p);
-  if (parts.length) c.text(font, parts.join("  "), 2, 46, { color: CYAN });
-  return c;
+  if (parts.length) c.text(font, parts.join("  "), 2, 56, { color: CYAN });
+  return layers;
 }
 
 export const flightsScreen: ScreenType<typeof settings> = {
@@ -130,7 +157,7 @@ export const flightsScreen: ScreenType<typeof settings> = {
         id: `flight:${a.hex}`,
         class: "priority",
         ttlMs,
-        layers: [{ x: 0, y: 0, canvas: await renderFlight(ctx, a, route) }],
+        layers: await renderFlight(ctx, a, route),
       });
     }
     return screens;
