@@ -60,3 +60,7 @@ Check, and note the results below:
 - 2026-12-10, step 1: board matches the `lolin_s3` target (16 MB flash, 8 MB PSRAM), so
   `partitions.csv` and the pin map stay as they are. It came with Espressif's factory
   firmware (USB ID `303a:4001`).
+- 2026-12-15, step 2: the panel shows the flight, weather and crypto screens. A loose G1
+  jumper (panel pin 2 → GPIO 5) left the top half without green (white looked purple) and
+  drew faint horizontal trails left of lit pixels; reseating it fixed both. The clock
+  settings in `src/panel.cpp` (10 MHz, `clkphase = false`) are fine as they are.
