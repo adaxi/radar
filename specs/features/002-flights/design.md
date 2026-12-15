@@ -48,17 +48,20 @@ aircraft and pushes it; the device's rotation does the rest (001).
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │ ┌──────┐ SN2093                        (5×7 at ×2, white)      │
-│ │ LOGO │ A320                          (5×7, grey)             │
+│ │ LOGO │ A320                          (5×7, warm grey)        │
 │ │24×24 │                                                       │
 │ └──────┘                                                       │
-│ BRU Brussels                           (code amber, city white)│
+│ BRU Brussels                     (code orange, city cream)     │
 │ LHR London                                                     │
-│ Brussels Airlines                      (5×7, grey)             │
-│ 1 448 m  462 km/h                      (5×7, cyan)             │
+│ Brussels Airlines                      (5×7, warm grey)        │
+│ 1 448 m  462 km/h                      (5×7, pink)             │
 └────────────────────────────────────────────────────────────────┘
 ```
 
 - **Covers:** R2.1–R2.11, R6.3, product NFR (text ≥ 7 px, 001 NFR4)
+- Colours ("sunset", chosen 2026-12-15): flight number white `#FFFFFF`, codes orange
+  `#FF823C`, cities cream `#FFE1BE`, type and airline warm grey `#AA8C78`, altitude and
+  speed pink `#FF6E96`.
 - Rows (top edge of each line): flight number y 2 (×2, or ×1 at y 6 when too wide,
   R2.7), type y 18 beside the logo, origin y 29, destination y 38, airline y 47,
   altitude and speed y 56. Airport codes at x 2, city names at x 26; the airline line
@@ -123,3 +126,4 @@ aircraft and pushes it; the device's rotation does the rest (001).
 - 2026-12-09 — Primary source changed to adsb.fi after verification (sources.md).
 - 2026-12-09 — Airline logo source: Jxck-S/airline-logos (owner decision).
 - 2026-12-15 — Layout A: city names, airline line and type beside the logo; long names scroll on their own layer; accents folded (R2.8–R2.11).
+- 2026-12-15 — Colours changed to the "sunset" scheme (owner's choice among six renders).

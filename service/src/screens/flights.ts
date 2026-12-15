@@ -65,10 +65,12 @@ export function speedText(gsKt: number, imperial: boolean): string {
   return imperial ? `${Math.round(gsKt)} kt` : `${Math.round(gsKt * KMH_PER_KT)} km/h`;
 }
 
+// "Sunset" colours (002 design "Screen layout").
 const WHITE = rgb(255, 255, 255);
-const AMBER = rgb(255, 180, 40);
-const GREY = rgb(150, 150, 150);
-const CYAN = rgb(90, 210, 255);
+const ORANGE = rgb(255, 130, 60);
+const CREAM = rgb(255, 225, 190);
+const WARM_GREY = rgb(170, 140, 120);
+const PINK = rgb(255, 110, 150);
 
 /** The panel font has no accented letters: `Zürich` → `Zurich` (002 R2.11). */
 export function plain(text: string): string {
@@ -115,22 +117,22 @@ export async function renderFlight(ctx: DeviceContext<Settings>, a: Aircraft, ro
   c.text(font, flight, textX, big ? 2 : 6, { color: WHITE, scale: big ? 2 : 1 });
 
   const type = typeName(a.type);
-  if (type) c.text(font, type, textX, 18, { color: GREY });
+  if (type) c.text(font, type, textX, 18, { color: WARM_GREY });
 
   // One line per airport: code, then city (R2.2, R2.8).
   [route?.origin, route?.destination].forEach((ap, i) => {
     const code = ap?.iata ?? ap?.icao;
     if (!code) return;
     const y = 29 + i * 9;
-    c.text(font, code, 2, y, { color: AMBER });
-    if (ap?.city) line(ap.city, 26, y, 128 - 26, WHITE);
+    c.text(font, code, 2, y, { color: ORANGE });
+    if (ap?.city) line(ap.city, 26, y, 128 - 26, CREAM);
   });
 
-  if (route?.airline?.name) line(route.airline.name, 2, 47, 128 - 2, GREY); // R2.9
+  if (route?.airline?.name) line(route.airline.name, 2, 47, 128 - 2, WARM_GREY); // R2.9
 
   const parts = [a.altFt !== undefined ? altitudeText(a.altFt, imperial) : undefined, a.gsKt !== undefined ? speedText(a.gsKt, imperial) : undefined]
     .filter((p): p is string => !!p);
-  if (parts.length) c.text(font, parts.join("  "), 2, 56, { color: CYAN });
+  if (parts.length) c.text(font, parts.join("  "), 2, 56, { color: PINK });
   return layers;
 }
 
