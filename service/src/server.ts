@@ -100,6 +100,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   // Feeds the pusher each device's saved settings (007 R4).
   const settings = new SettingsService(new ConfigStore(db, registry), registry, gateway, pusher, devices, app.log);
   providers.followed.onExpired = (deviceId, entry) => settings.removeFollowed(deviceId, entry);
+  providers.followed.onLog = (msg) => app.log.info(msg);
 
   // Liveness + DB check for monitoring and orchestration (007 R1.5).
   app.get("/healthz", async (_req, reply) => {

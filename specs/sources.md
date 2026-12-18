@@ -7,8 +7,8 @@ Checked: 2026-12-09, by calling each API from the dev machine. Fixtures recorded
 
 | Source | Endpoint tried | Result | Key | Limits | Terms |
 |--------|----------------|--------|-----|--------|-------|
-| **adsb.fi open data** | `/api/v3/lat/{lat}/lon/{lon}/dist/{nm}` (≤ 250 NM), `/api/v2/callsign/{cs}` | ✅ 200, readsb JSON (`ac[]` with `flight`, `t`, `desc`, `alt_baro` incl. `"ground"`, `gs`, `lat`, `lon`) | None | 1 req/s per IP; 400/401/403/404/429 count toward it | Personal, non-commercial use only |
-| **adsb.lol** | `/v2/point/{lat}/{lon}/{nm}`, `/v2/callsign/{cs}` | ✅ 200, same readsb format | Optional `x-api-key` | **500 requests/day per IP** without key; free "adhoc" key 1 000/day; feeders 7 200/day | ODbL 1.0 |
+| **adsb.fi open data** | `/api/v3/lat/{lat}/lon/{lon}/dist/{nm}` (≤ 250 NM), `/api/v2/callsign/{cs}`, `/api/v2/hex/{hex}` | ✅ 200, readsb JSON (`ac[]` with `flight`, `t`, `desc`, `alt_baro` incl. `"ground"`, `gs`, `lat`, `lon`) | None | 1 req/s per IP; 400/401/403/404/429 count toward it | Personal, non-commercial use only |
+| **adsb.lol** | `/v2/point/{lat}/{lon}/{nm}`, `/v2/callsign/{cs}`, `/v2/hex/{hex}` | ✅ 200, same readsb format | Optional `x-api-key` | **500 requests/day per IP** without key; free "adhoc" key 1 000/day; feeders 7 200/day | ODbL 1.0 |
 | airplanes.live | `/v2/point/...` | ❌ 403 "Missing or invalid API key" | Now required | Unknown | Unknown |
 | OpenSky Network | `/api/states/all?lamin…` | ✅ 200 anonymously | Optional (OAuth client) | 400 credits/day anonymous | Non-commercial |
 | **adsbdb** | `/v0/callsign/{cs}`, `/v0/airline/{iata or icao}` | ✅ 200. Callsign → airline (name, ICAO, IATA) + origin/destination (IATA, ICAO, lat/lon). Airline lookup works with IATA **and** ICAO; `SN` returns two ICAO codes (`BEL`, `DAT`) | None | Not stated | Free |
@@ -24,6 +24,10 @@ Checked: 2026-12-09, by calling each API from the dev machine. Fixtures recorded
    a 10 s poll (8 640/day). While on fallback the service polls every 3 minutes
    (≈ 480/day). A free adhoc key (1 000/day) allows ~90 s.
 3. **Followed flights:** adsb.fi `/v2/callsign/{cs}` works; same fallback rules.
+   Checked 2026-12-18: adsb.fi `/api/v2/hex/{hex}` and adsb.lol `/v2/hex/{hex}` both answer
+   200 in the same readsb format (`ac[]`, incl. `track`); used once a followed flight is
+   found by route (006 R7). Recorded: `followed/adsbfi-v2-hex-440db0-recorded.json`
+   (U27618 flying as `EJU94WL`).
 4. **Flight number → callsign:** adsbdb airline lookup works. When an IATA code maps to
    several ICAO codes (`SN` → `BEL`, `DAT`), try `/v0/callsign/{ICAO}{number}` for each and
    use the first that has a route; otherwise default to the first.

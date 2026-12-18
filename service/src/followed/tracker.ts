@@ -3,6 +3,7 @@ import type { AdsbDb, Route } from "../providers/adsbdb.js";
 import type { AeroDataBox, Schedule } from "../providers/aerodatabox.js";
 import type { ProviderCache } from "../providers/cache.js";
 import type { Db } from "../store/db.js";
+import { airborneWindow, expectedPosition, routeEnds, searchByRoute } from "./search.js";
 import { advance, localMidnight, newTrack, pollEveryMs, type Sighting, type TrackState } from "./track.js";
 
 // Follows the flights people entered (006): resolves flight numbers to callsigns, polls
@@ -18,6 +19,8 @@ export type Tracked = {
   /** Scheduled and expected times, when a schedule key is set (006 R2.4). */
   schedule: Schedule | null;
   state: TrackState;
+  /** Transponder address of the aircraft found by route (006 R7.3), when it flies under another callsign. */
+  hex?: string | undefined;
 };
 export type Resolved = { callsign: string; route: Route | null };
 
@@ -27,6 +30,9 @@ const IATA_TO_ICAO: Record<string, string> = {
   EK: "UAE", QR: "QTR", DL: "DAL", UA: "UAL", AA: "AAL", IB: "IBE", VY: "VLG", TB: "JAF", HV: "TRA", W6: "WZZ",
   SK: "SAS", AY: "FIN", LO: "LOT", TP: "TAP", AZ: "ITY", EI: "EIN", EW: "EWG", A3: "AEE", LG: "LGL", BT: "BTI",
 };
+
+/** How often the area search may run per followed flight while it isn't found (006 R7.4, NFR2). */
+export const SEARCH_EVERY_MS = 5 * 60_000;
 
 export const flightKey = (e: FollowEntry) => `${e.flight_no}:${e.date}`;
 
@@ -64,6 +70,8 @@ export class FollowedTracker {
   private readonly resolving = new Map<string, Promise<Resolved | null>>();
   /** Called once when a flight is done; the server removes it from the device's settings. */
   onExpired: (deviceId: string, entry: FollowEntry) => Promise<void> = async () => {};
+  /** Diagnostic lines (e.g. which aircraft the area search matched); the server logs them. */
+  onLog: (msg: string) => void = () => {};
 
   constructor(
     private readonly adsb: AdsbClient,
@@ -114,6 +122,13 @@ export class FollowedTracker {
     return out;
   }
 
+  /** Transponder addresses matched by the area search on a device, also skipped by "planes overhead" (006 R3.3, R7.3). */
+  hexes(deviceId: string): string[] {
+    const out: string[] = [];
+    for (const [k, e] of this.entries) if (k.startsWith(`${deviceId}|`) && e.state.hex) out.push(e.state.hex);
+    return out;
+  }
+
   /** Advances every followed flight of a device; polls those whose turn it is. */
   async update(deviceId: string, follows: FollowEntry[], timeZone: string, lingerMs: number, leadMs = 3 * 3600_000): Promise<Tracked[]> {
     const out: Tracked[] = [];
@@ -148,9 +163,22 @@ export class FollowedTracker {
       const before = JSON.stringify(e.state);
       e.state = advance(e.state, { ...input, sighting: undefined });
       const every = pollEveryMs(e.state.phase);
-      if (every !== undefined && e.callsign && this.now() - e.lastPoll >= every) {
+      if (every !== undefined && (e.state.hex || e.callsign) && this.now() - e.lastPoll >= every) {
         e.lastPoll = this.now();
-        const seen = await this.poll(e.callsign).catch(() => undefined);
+        // Found by route before (006 R7.3): follow that aircraft, whatever its callsign.
+        let seen = e.state.hex
+          ? await this.pollHex(e.state.hex).catch(() => undefined)
+          : await this.poll(e.callsign!).catch(() => undefined);
+        if (seen === null && !e.state.hex && e.state.phase === "active") {
+          // Not under its callsign: maybe under another one (006 R7.1, R7.2).
+          const found = await this.search(key, e);
+          if (found) {
+            this.onLog(`followed ${entry.flight_no} found by route as ${found.callsign ?? "?"} (hex ${found.hex})`);
+            e.state = { ...e.state, hex: found.hex };
+            seen = found.sighting;
+          }
+        }
+        // Only a sighting moves the flight on: never departed on the schedule alone (R7.4).
         if (seen !== undefined) e.state = advance(e.state, { ...input, sighting: seen });
       }
       if (JSON.stringify(e.state) !== before) await this.save(deviceId, key, e);
@@ -159,7 +187,7 @@ export class FollowedTracker {
         await this.onExpired(deviceId, entry);
         continue;
       }
-      out.push({ key, entry, callsign: e.callsign, route: e.route, schedule: e.schedule, state: e.state });
+      out.push({ key, entry, callsign: e.callsign, route: e.route, schedule: e.schedule, state: e.state, hex: e.state.hex });
     }
     return out;
   }
@@ -169,6 +197,33 @@ export class FollowedTracker {
     return this.cache.get("followed-position", callsign, 25_000, async () => {
       const a = await this.adsb.byCallsign(callsign);
       return a ? sighting(a, this.now()) : null;
+    });
+  }
+
+  /** Same per transponder address (006 R7.3). */
+  private pollHex(hex: string): Promise<Sighting | null> {
+    return this.cache.get("followed-position", `hex:${hex}`, 25_000, async () => {
+      const a = await this.adsb.byHex(hex);
+      return a ? sighting(a, this.now()) : null;
+    });
+  }
+
+  /**
+   * The area search of 006 R7: only while the flight should be in the air (R7.1) and its
+   * two ends are known (R7.5); at most once per 5 minutes per flight, whichever devices
+   * follow it (R7.4, NFR2). A failed search counts as "not found" until the next one.
+   */
+  private async search(key: string, e: Entry): Promise<{ hex: string; callsign: string | undefined; sighting: Sighting } | null> {
+    const ends = routeEnds(e.route);
+    if (!ends) return null;
+    const now = this.now();
+    const win = airborneWindow(e.schedule, ends);
+    if (!win || now < win.from || now >= win.to) return null;
+    const at = expectedPosition(now, e.schedule, ends);
+    if (!at) return null;
+    return this.cache.get("followed-search", key, SEARCH_EVERY_MS, async () => {
+      const found = await searchByRoute(this.adsb, this.routes, at, ends).catch(() => null);
+      return found ? { hex: found.aircraft.hex, callsign: found.aircraft.callsign, sighting: sighting(found.aircraft, found.at) } : null;
     });
   }
 

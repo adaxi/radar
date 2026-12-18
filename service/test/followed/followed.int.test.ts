@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeDevice } from "../../src/devtools/fake-device.js";
+import { createProviders } from "../../src/providers/index.js";
 import { fakeFetch, fixture, type Route } from "../context.js";
-import { signInAs, DEFAULT_ROUTES, startDb, startServer, stopDb, type Running, type TestDb } from "../helpers.js";
+import { signInAs, DEFAULT_ROUTES, startDb, startServer, stopDb, testConfig, type Running, type TestDb } from "../helpers.js";
 
 // 006 R1.4, R1.5, R4.4 end to end: entered in settings, tracked, removed when over.
 const H = 3600_000;
@@ -107,6 +108,40 @@ describe("followed flights in the service", () => {
       .toBe(0);
     const history = await s.app.inject({ url: `/d/${id}/history`, headers: { cookie: admin } });
     expect(history.body).toContain("radar (SN2093 is over)");
+    d.close();
+  });
+
+  it("006 R7.3: keeps the hex found by route across a restart and polls by it", async () => {
+    const d = new FakeDevice(s.wsUrl, "700000000003");
+    await d.connect();
+    d.hello();
+    const id = (await s.gateway.claim((await d.waitFor("pair.code")).code, "Attic"))!;
+    // U27618 flew as EJU94WL on 2026-12-18 (see other-callsign.test.ts).
+    const T = Date.UTC(2026, 11, 18, 22, 30);
+    const f = fakeFetch([
+      { match: /aerodatabox/, body: fixture("followed/aerodatabox-U27618.json") },
+      { match: /adsbdb\.com\/v0\/airline\/U2/, body: fixture("followed/adsbdb-airline-U2.json") },
+      { match: /adsbdb\.com\/v0\/callsign\/EZY7618$/, body: fixture("followed/adsbdb-callsign-EZY7618.json") },
+      { match: /adsbdb\.com\/v0\/callsign\/EJU94WL$/, body: fixture("followed/adsbdb-callsign-EJU94WL.json") },
+      { match: /adsbdb\.com\/v0\/callsign\//, body: fixture("flights/adsbdb-callsign-unknown.json") },
+      { match: /adsb\.fi\/api\/v2\/callsign\//, body: { ac: [] } },
+      { match: /adsb\.fi\/api\/v2\/hex\/440db0$/, body: fixture("followed/adsbfi-v2-hex-440db0-recorded.json") },
+      { match: /adsb\.fi\/api\/v3\/lat\//, body: fixture("followed/adsbfi-v3-area-U27618.json") },
+    ]);
+    let at = T;
+    const boot = () => createProviders({ config: testConfig({ aerodataboxKey: "k" }), db: t.db, fetch: f.fetch, now: () => at, sleep: async () => undefined });
+    const flights = [{ flight_no: "U27618", date: "2026-12-18" }];
+    const first = (await boot().followed.update(id, flights, "Europe/Brussels", H))[0]!;
+    expect(first.hex).toBe("440db0");
+
+    at = T + 6 * 60_000; // past the shared 5-minute search answer
+    const before = f.calls.length;
+    const again = (await boot().followed.update(id, flights, "Europe/Brussels", H))[0]!;
+    expect(again.hex).toBe("440db0");
+    expect(again.state.phase).toBe("airborne");
+    const after = f.calls.slice(before);
+    expect(after.some((u) => u.endsWith("/v2/hex/440db0"))).toBe(true);
+    expect(after.some((u) => u.includes("/v3/lat/"))).toBe(false);
     d.close();
   });
 });

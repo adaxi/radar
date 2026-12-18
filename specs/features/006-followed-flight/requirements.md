@@ -75,9 +75,21 @@ takes off or lands, so that I know the traveller is on their way or has arrived.
 3. The interruption SHALL last a configured time (default 30 s), after which the previous rotation resumes.
 4. IF a takeoff or landing is detected during the night window with the display off (001 R5.3), THEN the system SHALL NOT turn the display on for it.
 
+### R7 — Flights that use another callsign
+**User story:** As a household member, I want a followed flight to be found even when the
+airline flies it under a radio callsign unrelated to its flight number (e.g. easyJet U27618
+flying as `EJU94WL`), so that the screen doesn't stay at "not yet departed" while it flies.
+
+**Acceptance criteria**
+1. IF a followed flight can't be found by its callsign WHILE it is expected in the air (after its expected departure, or after its scheduled departure when no estimate is known, and before its expected arrival), THEN the system SHALL look for it among the aircraft near its expected position on the route between origin and destination.
+2. The system SHALL accept a candidate only when its own route (from the route lookup, 002 R4) has the same origin and destination as the followed flight.
+3. WHEN a candidate is accepted, the system SHALL follow that aircraft by its transponder address (hex) for the rest of the flight, and show it as airborne with takeoff (R6) as usual.
+4. IF no candidate matches, THEN the system SHALL try again at most every 5 minutes, and SHALL NOT mark the flight as departed on the schedule alone.
+5. IF the route (origin and destination) isn't known, THEN the system SHALL NOT search by area.
+
 ## Non-functional requirements
 - **NFR1 (cost):** The system SHALL use only free data sources (free sign-up keys allowed).
-- **NFR2 (memory):** Followed-flight lookups SHALL be by callsign / flight number, never by downloading worldwide traffic.
+- **NFR2 (memory):** Followed-flight lookups SHALL be by callsign, flight number or transponder address, plus at most one area search within 250 NM of the flight's expected position per 5 minutes (R7); never by downloading worldwide traffic.
 
 ## Out of scope
 - Map of the flight's path.
@@ -95,3 +107,4 @@ takes off or lands, so that I know the traveller is on their way or has arrived.
 - 2026-12-09 — Takeoff/landing interruptions added (R6); open questions closed.
 - 2026-12-09 — Approved.
 - 2026-12-09 — R3.2 follows the 001 R3.2 change: the followed flight comes right after the planes in the shared cycle.
+- 2026-12-18 — R7 added and NFR2 widened: easyJet U27618 flew as `EJU94WL` while the tracker looked for `EZY7618` and showed "not yet departed" (owner approved).

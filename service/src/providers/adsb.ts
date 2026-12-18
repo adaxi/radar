@@ -13,6 +13,8 @@ export type Aircraft = {
   onGround: boolean;
   /** Knots. */
   gsKt: number | undefined;
+  /** Degrees true, direction of travel; undefined when unknown. */
+  trackDeg: number | undefined;
   lat: number;
   lon: number;
   /** Seconds since the last message, from the feed. */
@@ -26,6 +28,7 @@ type Raw = {
   desc?: string;
   alt_baro?: number | "ground";
   gs?: number;
+  track?: number;
   lat?: number;
   lon?: number;
   seen?: number;
@@ -42,6 +45,7 @@ export function parseAircraft(raw: Raw): Aircraft | undefined {
     altFt: typeof raw.alt_baro === "number" ? raw.alt_baro : undefined,
     onGround: raw.alt_baro === "ground",
     gsKt: raw.gs,
+    trackDeg: typeof raw.track === "number" ? raw.track : undefined,
     lat: raw.lat,
     lon: raw.lon,
     seenS: raw.seen_pos ?? raw.seen ?? 0,
@@ -163,17 +167,26 @@ export class AdsbClient {
    * The aircraft flying with this callsign right now, or null when none is (006 R5;
    * per-callsign only, never a worldwide download, 006 NFR2).
    */
-  async byCallsign(callsign: string): Promise<Aircraft | null> {
-    const cs = encodeURIComponent(callsign.trim().toUpperCase());
+  byCallsign(callsign: string): Promise<Aircraft | null> {
+    return this.lookup(`callsign/${encodeURIComponent(callsign.trim().toUpperCase())}`);
+  }
+
+  /** The aircraft with this transponder address (hex), or null when it isn't in the air data (006 R7.3). */
+  byHex(hex: string): Promise<Aircraft | null> {
+    return this.lookup(`hex/${encodeURIComponent(hex.trim().toLowerCase())}`);
+  }
+
+  /** One aircraft lookup: adsb.fi `/v2/…` spaced like the area queries, adsb.lol `/v2/…` when it fails. */
+  private async lookup(path: string): Promise<Aircraft | null> {
     let body: { ac?: Raw[]; aircraft?: Raw[] };
     try {
       const slot = Math.max(this.now(), this.nextPrimarySlot);
       this.nextPrimarySlot = slot + 1100;
       if (slot > this.now()) await this.sleep(slot - this.now());
-      body = await this.http.json(`${this.primaryUrl}/v2/callsign/${cs}`);
+      body = await this.http.json(`${this.primaryUrl}/v2/${path}`);
     } catch {
       const headers: Record<string, string> = this.opts.adsblolKey ? { "x-api-key": this.opts.adsblolKey } : {};
-      body = await this.http.json(`${this.fallbackUrl}/v2/callsign/${cs}`, headers);
+      body = await this.http.json(`${this.fallbackUrl}/v2/${path}`, headers);
     }
     const all = parseAll(body.ac ?? body.aircraft ?? []);
     return all.sort((a, b) => a.seenS - b.seenS)[0] ?? null;

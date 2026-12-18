@@ -1,0 +1,9 @@
+{"ac":[
+{"hex":"440db0","type":"adsb_icao","flight":"EJU94WL ","r":"OE-IDX","t":"A320","desc":"AIRBUS A-320","alt_baro":35025,"alt_geom":35425,"gs":433.4,"ias":265,"tas":454,"mach":0.784,"wd":326,"ws":113,"oat":-52,"tat":-25,"track":238.88,"track_rate":0.00,"roll":0.00,"mag_heading":250.66,"true_heading":253.21,"baro_rate":-64,"geom_rate":-64,"squawk":"6754","emergency":"none","category":"A3","nav_qnh":1012.8,"nav_altitude_mcp":35008,"lat":42.266266,"lon":4.171355,"nic":8,"rc":186,"seen_pos":0.097,"version":2,"nic_baro":1,"nac_p":9,"nac_v":1,"sil":3,"sil_type":"perhour","gva":2,"sda":3,"alert":0,"spi":0,"mlat":[],"tisb":[],"messages":31595,"seen":0.1,"rssi":-21.5}
+]
+,"msg": "No error"
+,"now": 1797633170001
+,"total": 1
+,"ctime": 1797633170001
+,"ptime": 0
+}

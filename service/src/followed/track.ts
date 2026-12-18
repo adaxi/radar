@@ -15,6 +15,11 @@ export type TrackState = {
   takeoffAt: number | undefined;
   landedAt: number | undefined;
   events: TrackEvent[];
+  /**
+   * Transponder address of the aircraft found by the area search (006 R7.3), polled
+   * instead of the callsign from then on; kept with the state so a restart keeps it.
+   */
+  hex?: string | undefined;
 };
 
 export const newTrack = (): TrackState => ({ phase: "waiting", lastSeen: undefined, takeoffAt: undefined, landedAt: undefined, events: [] });

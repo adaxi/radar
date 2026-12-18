@@ -61,6 +61,21 @@ Design: ./design.md (Approved)
   - Verify: `test/followed/schedule.test.ts` (parsing, leg choice, call budget, back-off,
     no key → no calls), golden images with times, delayed and cancelled.
 
+- [x] **T7 — Flights that use another callsign**
+  - Covers: R7.1–R7.5, NFR2 (also R3.3 by hex)
+  - Depends on: T2, T4, T6
+  - Do: `followed/search.ts` (airborne window, expected position counted back from the
+    arrival, candidates heading for the destination, match on both ends); tracker searches
+    once per 5 min per flight through the shared cache, stores the hex in the state, polls
+    `AdsbClient.byHex` afterwards; `flights` skips matched hexes; readsb `track` parsed.
+  - Verify: `test/followed/other-callsign.test.ts` with fixtures from the 2026-12-18 case
+    (`followed/adsbfi-v3-area-U27618.json` with EJU94WL and decoys EJU79BC NCE→PMI,
+    EJU37XD MAD→LIS, EJU94YB MXP→LIS; adsbdb routes; recorded `adsbfi-v2-hex-440db0-recorded.json`):
+    finds EJU94WL then polls by hex, decoys rejected, ≤ 15 lookups, no search without route /
+    before expected departure / after arrival, ≤ 1 area query per 5 min across two devices,
+    airborne with one takeoff event, never departed on schedule alone, planes overhead skips
+    the hex; `test/followed/followed.int.test.ts` hex kept across a restart.
+
 ## Coverage check
 | Requirement | Tasks |
 |-------------|-------|
@@ -72,8 +87,9 @@ Design: ./design.md (Approved)
 | R5.1, R5.2 | T2 |
 | R5.3 | T3 |
 | R6.1–R6.4 | T5 |
+| R7.1–R7.5 | T7 |
 | NFR1 | T0 |
-| NFR2 | T2 |
+| NFR2 | T2, T7 |
 
 ## Changelog
 - 2026-12-09 — Draft created.
@@ -81,3 +97,4 @@ Design: ./design.md (Approved)
 - 2026-12-09 — T0–T5 done without a schedule provider (no owner decision; times omitted, ETA from distance and speed). Tests: `test/followed/*`. The recorded real-flight timeline is replaced by a scripted one.
 - 2026-12-10 — T6 added: owner chose the optional AeroDataBox key. Done.
 - 2026-12-10 — T6: real answer recorded (`aerodatabox-SN2093-recorded.json`); it showed SN2093 flies as BEL2AH, so tracking now uses the schedule's callsign.
+- 2026-12-18 — T7 added for R7 / widened NFR2 (owner go-ahead 2026-12-18). Done.

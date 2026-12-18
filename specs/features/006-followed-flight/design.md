@@ -3,7 +3,7 @@
 Status: Approved
 Requirements: ./requirements.md (Approved)
 Architecture: ../../architecture.md
-Last updated: 2026-12-09
+Last updated: 2026-12-18
 
 ## Overview
 Screen type `followed` in the service. Each followed flight is a row in
@@ -28,7 +28,7 @@ landing produce one-off `event` screens.
 stateDiagram-v2
   [*] --> Waiting: saved
   Waiting --> Active: now ≥ departure − 3 h (or 00:00 on date)
-  Active --> Airborne: callsign seen, not on ground → TAKEOFF event
+  Active --> Airborne: callsign (or hex found by route, R7) seen, not on ground → TAKEOFF event
   Airborne --> Landed: on ground / low near destination / lost near destination 10 min → LANDED event
   Landed --> Expired: landed + 1 h
   Active --> Expired: date + 1 day, never seen
@@ -69,11 +69,59 @@ stateDiagram-v2
 
 ## Polling
 - **Covers:** R5, NFR1, NFR2
-- Airborne: adsb.fi `/api/v2/callsign/{cs}` every 30 s (≤ 60 s, R5.1). Per-callsign
-  lookup only, never worldwide downloads (NFR2).
+- Airborne: adsb.fi `/api/v2/callsign/{cs}` (or `/api/v2/hex/{hex}` once found by route,
+  R7.3) every 30 s (≤ 60 s, R5.1). Per-callsign / per-hex lookups plus the bounded area
+  search of R7, never worldwide downloads (NFR2).
 - Active, not airborne: every 5 min (R5.2) — catches takeoff within 5 min.
 - Screen `expires_at = last_seen + 5 min`, `stale_style` set → stays visible with a stale
   marker after that (R5.3, 001 store rules).
+
+## Flights that use another callsign
+- **Covers:** R7.1–R7.5, NFR2, R3.3
+- Real case (2026-12-18): easyJet U27618 NCE → LIS was polled as `EZY7618` (adsbdb's only
+  ICAO code for `U2`, and adsbdb knows that route); adsb.fi had no such callsign and
+  AeroDataBox gave no `callSign`. The plane flew as `EJU94WL` (hex `440db0`, easyJet Europe),
+  found by an area query; adsbdb `/v0/callsign/EJU94WL` → NCE → LIS. Its airline (`EJU`)
+  differs from the derived one (`EZY`), so matching is on the **route**, not the airline;
+  nearby easyJet aircraft had other routes (NCE → PMI, MAD → LIS, MXP → LIS, GVA → OPO…),
+  so **both** ends must match.
+- **When (R7.1, R7.5):** the flight is `active` (not yet seen), the callsign poll just
+  answered "no aircraft" (a failed poll doesn't count), origin and destination are known
+  (adsbdb route, else the schedule's airports), and now is inside the airborne window:
+  from the expected (else scheduled) departure to the expected (else scheduled) arrival.
+  Without an arrival time the window ends after taxi + distance at 800 km/h + 1 h. Without
+  a departure time (no schedule key or answer) there is no window → no search.
+- **Where:** a point on the great circle origin → destination. Distance still to fly is
+  counted back from the arrival time at 800 km/h; without an arrival time, distance flown
+  is counted from the departure + 15 min taxi. Clamped to the route. Counting back from the
+  arrival rather than taking the elapsed fraction of the scheduled block time is a
+  deliberate choice: on 2026-12-18 the departure stayed "scheduled 20:10Z" while the plane
+  really left around 22:05Z and the arrival was revised to 23:50Z; the elapsed-fraction
+  estimate lands ~640 km from the plane (outside the 463 km search radius), counting back
+  from the arrival ~200 km.
+- **Search (R7.1, R7.2, NFR2):** one area query of 250 NM (463 km) around that point
+  through the ADS-B client (`near()`: same 1.1 s spacing on adsb.fi and adsb.lol fallback as
+  the flights screen). Candidates: airborne, with a callsign and a track within 60° of the
+  bearing from the aircraft to the destination; nearest to the estimated point first; at most
+  15 route lookups (adsbdb, cached per day like 002 R4). The first whose origin **and**
+  destination equal the followed flight's wins — ICAO codes compared, IATA when an ICAO code
+  is missing. Its sighting from the area answer feeds the state machine at once →
+  `airborne` + TAKEOFF event as usual (R7.3, R6.1).
+- **Rate (R7.4, NFR2):** the search answer (found or not) is in the shared provider cache
+  per flight (`flight_no:date`) for 5 min → one area query per 5 minutes per followed flight
+  whichever devices follow it; a failing search counts as "not found" for those 5 minutes.
+  Active polling is every 5 min anyway (R5.2).
+- **After a match (R7.3):** the hex is stored in the flight's state (`followed_state.state`
+  JSON, field `hex`) so a restart keeps it, and the flight is polled by `byHex` from then on
+  (adsb.fi `/api/v2/hex/{hex}`, fallback adsb.lol `/v2/hex/{hex}`, same spacing; shared per
+  hex every 25 s like callsign polls). The schedule's `callSign` is still preferred over the
+  derived callsign before a match. The screen keeps showing the flight number, airline and
+  route; the real callsign only appears in a service log line
+  (`followed U27618 found by route as EJU94WL (hex 440db0)`).
+- **Never on the schedule alone (R7.4):** only a sighting moves `active` → `airborne`; a
+  schedule status (Departed, Delayed…) never does.
+- **Planes overhead (R3.3):** the `flights` type also skips aircraft whose hex is a matched
+  followed flight's (`FollowedTracker.hexes()`), besides the followed callsigns.
 
 ## Screen layout (128×64)
 
@@ -130,3 +178,6 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
 - 2026-12-09 — Sources updated after verification: adsb.fi callsign endpoint; multi-ICAO airlines.
 - 2026-12-10 — Schedule times: AeroDataBox with an optional key (owner decision); `lead_h` setting back.
 - 2026-12-10 — Real AeroDataBox answer recorded; ADS-B polling uses the schedule's `callSign`.
+- 2026-12-18 — "Flights that use another callsign" added for R7 and the widened NFR2 (U27618
+  flew as `EJU94WL`): area search around the estimated position, match on both route ends,
+  then poll by hex. Status stays Approved: owner go-ahead 2026-12-18.
