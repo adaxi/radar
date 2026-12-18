@@ -281,3 +281,7 @@ button.icon[data-act="remove"]:hover { color: var(--error); border-color: var(--
 .accounts th { color: var(--muted); font-weight: 600; }
 .accounts tr:last-child td { border-bottom: 0; }
 .admin-device p { margin: 0 4px; overflow-wrap: anywhere; }
+
+/* Which build is running (007 R1.7) */
+.build { margin: 2rem auto 1rem; padding: 0 1rem; max-width: 60rem; font-size: 0.8rem; color: var(--muted, #888); text-align: center; }
+.build a { color: inherit; }

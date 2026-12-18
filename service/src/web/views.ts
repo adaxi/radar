@@ -6,6 +6,7 @@ import type { DeviceStatus } from "../status/health.js";
 import type { AccountRow, AssetRow, CommandRow, DeviceRow, FirmwareRow, LogRow } from "../store/schema.js";
 import { assetUrl, SERVICE_VERSION } from "./assets.js";
 import { html, raw, type SafeHtml } from "./html.js";
+import { BUILD, shortCommit } from "../version.js";
 
 /** The "Wave" mark, drawn with the palette's colours (007 design "Look and feel"). */
 const MARK = html`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16A8 8 0 0 1 19 16Z" style="fill:var(--primary)"/><path d="M13 16A8 8 0 0 0 29 16Z" style="fill:var(--spark)"/></svg>`;
@@ -17,6 +18,15 @@ const NAV: [Section, string, string][] = [
   ["logos", "/assets", "Logos"],
   ["firmware", "/firmware", "Firmware"],
 ];
+
+/** Which build is running (007 R1.7): version, commit (linked) and build time. */
+function buildFooter(): SafeHtml {
+  const short = shortCommit(BUILD.commit);
+  const commit = short === BUILD.commit ? html`${short}` : html`<a href="https://github.com/adaxi/radar/commit/${BUILD.commit}">${short}</a>`;
+  const at = BUILD.builtAt ? new Date(BUILD.builtAt) : undefined;
+  const built = at && !Number.isNaN(at.getTime()) ? html` · built ${at.toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+  return html`<footer class="build">radar ${BUILD.version} · ${commit}${built}</footer>`;
+}
 
 export function layout(
   title: string,
@@ -69,6 +79,7 @@ ${
 </header>`
 }
 <main>${body}</main>
+${opts.signedIn && !opts.bare ? buildFooter() : ""}
 </body>
 </html>`;
 }

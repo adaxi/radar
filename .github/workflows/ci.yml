@@ -81,5 +81,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Shown in the service's footer and /healthz (007 R1.7).
+          build-args: |
+            RADAR_COMMIT=${{ github.sha }}
+            RADAR_BUILT_AT=${{ github.event.head_commit.timestamp }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

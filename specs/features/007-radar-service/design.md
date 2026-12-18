@@ -208,3 +208,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-12 — Access section and `RADAR_ADMIN_SECRET` superseded by 010 (accounts).
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described. Access keeps the session cookie, CSRF rule and layout.
 - 2026-12-18 — Live log lines (011 R2.4) bypass `device_logs`; panel timing is an admin-only config section (011 R1.2).
+- 2026-12-18 — Version and commit (R1.7): CI passes the commit SHA and its time as build args (`RADAR_COMMIT`, `RADAR_BUILT_AT`) into the image; `src/version.ts` reads them with `package.json`'s version (`dev` for local builds). Signed-in pages show a footer "radar 0.1.0 · abc1234 · built …" linking to the commit; `/healthz` adds `version` and `commit`.

@@ -18,6 +18,7 @@ import { DeviceHealth } from "./status/health.js";
 import { LiveLog, type LiveLogOptions } from "./status/livelog.js";
 import { ConfigStore } from "./settings/store.js";
 import { sha256 } from "./crypto.js";
+import { BUILD } from "./version.js";
 import { ping, type Db } from "./store/db.js";
 import { DeviceRepo } from "./store/devices.js";
 import { registerWeb } from "./web/routes.js";
@@ -105,7 +106,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   // Liveness + DB check for monitoring and orchestration (007 R1.5).
   app.get("/healthz", async (_req, reply) => {
     const dbOk = await ping(db);
-    return reply.code(dbOk ? 200 : 503).send({ status: dbOk ? "ok" : "degraded", db: dbOk });
+    return reply.code(dbOk ? 200 : 503).send({ status: dbOk ? "ok" : "degraded", db: dbOk, version: BUILD.version, commit: BUILD.commit });
   });
 
   const firmware = new FirmwareReleases(db, config.dataDir, config.firmwarePublicKey);

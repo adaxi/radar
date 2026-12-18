@@ -5,6 +5,7 @@ import { createDb, type Db } from "../src/store/db.js";
 import { migrateToLatest } from "../src/store/migrate.js";
 import { MySqlContainer, type StartedMySqlContainer } from "@testcontainers/mysql";
 import { testConfig } from "./helpers.js";
+import { SERVICE_VERSION } from "../src/web/assets.js";
 
 // 007 R1.3–R1.5: empty database is migrated on start; /healthz reflects DB reachability.
 describe("health and migrations (MySQL)", () => {
@@ -52,7 +53,7 @@ describe("health and migrations (MySQL)", () => {
     const { app } = await buildServer({ db, config: testConfig() });
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: "ok", db: true });
+    expect(res.json()).toEqual({ status: "ok", db: true, version: SERVICE_VERSION, commit: "dev" }); // 007 R1.7: local build
     await app.close();
   });
 
@@ -61,7 +62,7 @@ describe("health and migrations (MySQL)", () => {
     await container.stop();
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.statusCode).toBe(503);
-    expect(res.json()).toEqual({ status: "degraded", db: false });
+    expect(res.json()).toMatchObject({ status: "degraded", db: false });
     await app.close();
   });
 });

@@ -9,6 +9,11 @@ RUN npm run build && npm prune --omit=dev
 
 # Runtime stage (007 R1.1, NFR5).
 FROM node:22-alpine
+# Which build is running (007 R1.7): CI passes the commit and its time.
+ARG RADAR_COMMIT=dev
+ARG RADAR_BUILT_AT=
+ENV RADAR_COMMIT=$RADAR_COMMIT \
+    RADAR_BUILT_AT=$RADAR_BUILT_AT
 ENV NODE_ENV=production \
     NODE_OPTIONS=--max-old-space-size=256 \
     RADAR_DATA_DIR=/data

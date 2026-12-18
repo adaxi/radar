@@ -28,6 +28,7 @@ infrastructure, so that I control it and its data.
 4. WHEN the service starts against an empty or older database, it SHALL create or migrate the schema automatically.
 5. The service SHALL expose a health endpoint for monitoring and container orchestration.
 6. The service SHALL work behind a reverse proxy that terminates TLS.
+7. The service SHALL show the version and the commit it was built from, on every signed-in page and in the health endpoint's answer, so the owner can tell which build is running.
 
 ### R2 — Withdrawn
 Sign-in and access: 010.
@@ -123,3 +124,4 @@ fix common problems remotely.
 - 2026-12-10 — Owner request: rotation section with drag and drop (R4.13), defaults for new devices (R4.14). Approved by owner.
 - 2026-12-12 — Owner request: shared secrets replaced by accounts with email sign-in links (010). R2 deprecated; R3.2, R3.4, R3.6 and R3.7 now refer to the device's owner and members (010 R4, R9); NFR2/NFR3 reworded; phone UI moved to NFR6. Approved by the owner with 010.
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described. R2 withdrawn.
+- 2026-12-18 — R1.7 added at the owner's request: version and commit shown on signed-in pages and in `/healthz`.
