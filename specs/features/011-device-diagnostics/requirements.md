@@ -28,7 +28,7 @@ can fix flicker, ghosting or corruption without building and flashing new firmwa
 2. IF the viewer isn't an admin, THEN the service SHALL neither show the panel timing settings nor accept changes to them, also for the device's owner and members.
 3. WHEN an admin saves panel timing settings, the device SHALL apply them within 30 s while connected, without a firmware update; the panel MAY go dark for up to 2 s while it switches.
 4. The device SHALL keep the last applied panel timing settings across restarts and use them from power-on.
-5. IF the device restarts 3 times within 5 minutes after a panel timing change, THEN it SHALL go back to the previous settings and report that it did (as 008 R3.1).
+5. IF the device crashes (panic or watchdog reset, not a power cut) 3 times within 5 minutes after a panel timing change, THEN it SHALL go back to the previous settings and report that it did (as 008 R3.1).
 6. Panel timing changes SHALL be recorded in the device's history like other configuration changes (007 R4.6), and SHALL be restorable from it.
 
 ### R2 — Live log
@@ -64,3 +64,4 @@ see what it is doing while I test it, without a USB cable.
 - 2026-12-18 — R1.7 (older firmware) dropped before approval: no device runs older firmware in production. Live log confirmed admins only.
 - 2026-12-18 — Approved.
 - 2026-12-18 — Design note, wording unchanged: R1.5's "restarts" are read as crashes (panic or watchdog), as in 008 R3.1, so unplugging never reverts panel timing (design "Spec notes").
+- 2026-12-18 — R1.5 reworded: only crashes count toward the revert, not power cuts (owner).
