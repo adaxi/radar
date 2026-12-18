@@ -17,7 +17,8 @@ transitions and applies brightness.
   buffering on, colour depth 8 bits/channel reduced to 6 if refresh drops below 120 Hz.
 - Framebuffer in internal RAM via the DMA driver; screen bitmaps and decompression
   buffers in PSRAM.
-- I2S/LCD clock starts at 10 MHz (safe on 20 cm jumpers, arch §11), tunable via config.
+- I2S/LCD clock at 8 MHz, the driver's lowest (arch §11). 10 MHz corrupted the far half of
+  the panel once warm (bench, 2026-12-18); set in `firmware/src/panel.cpp`.
 - Refresh ≥ 120 Hz → no visible flicker, also on phone cameras at normal brightness (R1.2).
 - Boot screen (built into firmware): "radar" logo + firmware version, drawn before Wi-Fi
   starts → < 1 s after power-on (R1.3).
@@ -110,3 +111,4 @@ GPIO 0 is kept free for the BOOT button (005 R3.5).
 - 2026-12-09 — Rotation follows the R3.2 change: planes join the cycle.
 - 2026-12-10 — Scroll-loop stretching is applied when a screen is stored, in the firmware and the emulator alike.
 - 2026-12-10 — Device-drawn screens listed; status reason moved to y=34 (it overlapped the big line), in the emulator too.
+- 2026-12-18 — Panel clock 10 → 8 MHz: after a few minutes warm, the half of the panel furthest from the input showed corrupted bands (test pattern) while the near half stayed clean.

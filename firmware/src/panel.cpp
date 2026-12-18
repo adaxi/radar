@@ -39,7 +39,7 @@ void begin() {
                                   pins::B,  pins::C,  pins::D,  pins::E,  pins::LAT, pins::OE, pins::CLK};
   HUB75_I2S_CFG cfg(::panel::WIDTH, ::panel::HEIGHT, 1, gpio);
   cfg.double_buff = true;
-  cfg.i2sspeed = HUB75_I2S_CFG::HZ_10M;  // safe on 20 cm jumpers (arch §11)
+  cfg.i2sspeed = HUB75_I2S_CFG::HZ_8M;  // 10 MHz corrupted the far half once warm (001 design)
   cfg.clkphase = false;
   matrix = new MatrixPanel_I2S_DMA(cfg);
   matrix->begin();
