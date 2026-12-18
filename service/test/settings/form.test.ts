@@ -3,7 +3,7 @@ import { z } from "zod";
 import { helloScreen } from "../../src/screens/hello.js";
 import { createRegistry } from "../../src/screens/registry.js";
 import type { ScreenType } from "../../src/screens/types.js";
-import { fieldErrors, fieldLabel, parseForm, renderForm, toJsonSchema } from "../../src/settings/form.js";
+import { fieldErrors, fieldLabel, keepAdminOnly, parseForm, renderForm, toJsonSchema, withoutAdminOnly } from "../../src/settings/form.js";
 import { buildConfigSchema, defaultConfig, deviceConfig, enabledTypes } from "../../src/settings/schema.js";
 
 const weatherLike: ScreenType = {
@@ -37,7 +37,7 @@ describe("config schema (007 R4.1)", () => {
     doc.screens.hello = { ...doc.screens.hello!, enabled: true, position: 5 };
     expect(enabledTypes(doc, registry)).toEqual(["demo", "hello"]);
     const dc = deviceConfig(doc, registry);
-    expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "rotation", "timezone", "tz_posix", "update_window", "wifi"]);
+    expect(Object.keys(dc).sort()).toEqual(["brightness", "max_current_a", "night", "panel", "rotation", "timezone", "tz_posix", "update_window", "wifi"]);
     expect(dc.rotation.order).toEqual(["demo", "hello"]);
   });
 
@@ -176,3 +176,51 @@ describe("generated form (007 R4.2)", () => {
   });
 });
 
+// 011 R1.1, R1.2: panel timing, admins only.
+describe("panel timing settings (011 R1)", () => {
+  it("defaults to 8 MHz, the driver's own blanking and normal clock phase, and reaches the device (R1.1)", () => {
+    const doc = defaultConfig(registry);
+    expect(doc.panel).toEqual({ clock_mhz: 8, clock_phase: "normal" });
+    expect(deviceConfig(doc, registry).panel).toEqual({ clock_mhz: 8, latch_blanking: 0, clock_phase: "normal" });
+    const set = schema.parse({ ...doc, panel: { clock_mhz: 16, latch_blanking: 3, clock_phase: "inverted" } });
+    expect(deviceConfig(set as typeof doc, registry).panel).toEqual({ clock_mhz: 16, latch_blanking: 3, clock_phase: "inverted" });
+  });
+
+  it("accepts only 8, 10, 16 or 20 MHz and blanking 1–8 (R1.1)", () => {
+    const doc = defaultConfig(registry);
+    for (const panel of [{ clock_mhz: 12 }, { latch_blanking: 0 }, { latch_blanking: 9 }, { clock_phase: "sideways" }]) {
+      const r = schema.safeParse({ ...doc, panel });
+      expect(r.success).toBe(false);
+      expect(Object.keys(fieldErrors(r.error!))[0]).toMatch(/^panel\./);
+    }
+  });
+
+  it("renders the clock as a select and parses it back to a number (R1.1)", () => {
+    const doc = { ...defaultConfig(registry), panel: { clock_mhz: 10 as const, clock_phase: "normal" as const } };
+    const out = renderForm(json, doc).value;
+    expect(out).toMatch(/<select id="f-panel-clock_mhz" name="panel.clock_mhz"><option value="8">8<\/option><option value="10" selected>10<\/option>/);
+    expect(out).toContain('name="panel.latch_blanking" value=""'); // empty = the driver's own
+    const parsed = parseForm(json, { "panel.clock_mhz": "20", "panel.latch_blanking": "", "panel.clock_phase": "inverted" }, doc) as { panel: unknown };
+    expect(parsed.panel).toEqual({ clock_mhz: 20, clock_phase: "inverted" });
+  });
+
+  it("leaves the section out of the form for anyone who isn't an admin (R1.2)", () => {
+    const user = withoutAdminOnly(json);
+    expect(Object.keys(user.properties!)).not.toContain("panel");
+    expect(renderForm(user, defaultConfig(registry)).value).not.toMatch(/name="panel\.|Panel timing/);
+    expect(renderForm(json, defaultConfig(registry)).value).toContain("Panel timing");
+  });
+
+  it("keeps the current panel values whatever someone who isn't an admin submits (R1.2)", () => {
+    const current = { ...defaultConfig(registry), panel: { clock_mhz: 10 as const, latch_blanking: 2, clock_phase: "normal" as const } };
+    const forged = parseForm(withoutAdminOnly(json), { "panel.clock_mhz": "20", "general.brightness": "30" }, current) as Record<string, unknown>;
+    expect(forged.panel).toBeUndefined(); // not even parsed
+    const kept = schema.parse(keepAdminOnly(json, { ...forged, panel: { clock_mhz: 20 } }, current));
+    expect(kept.panel).toEqual(current.panel);
+    expect(kept.general.brightness).toBe(30);
+  });
+
+  it("labels panel changes for the history (R1.6)", () => {
+    expect(fieldLabel(json, "panel.clock_mhz")).toBe("Panel timing › Clock speed (MHz)");
+  });
+});

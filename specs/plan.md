@@ -1,7 +1,7 @@
 # radar — Build plan
 
 Status: Approved
-Last updated: 2026-12-12
+Last updated: 2026-12-18
 
 The order in which feature tasks are built. Task ids are `<feature>/T<n>`, e.g. `007/T3`
 = task T3 in `features/007-radar-service/tasks.md`. Each milestone ends with something
@@ -87,9 +87,23 @@ Personal accounts with sign-in by email (010). Can run before or after M5.
 **Done when:** on radar.adaxisoft.be the owner signs in by email and finds the board in
 their account, and a second account can be given a shared device.
 
+## M7 — Device diagnostics
+Panel timing from the settings and a live log in the browser, for admins (011). Can run
+after M6.
+
+| Task | What |
+|------|------|
+| 011/T1–T4 | Admin-only panel timing settings; live log protocol, page and stream; emulator streams its log |
+| 011/T5–T7 | Firmware: panel driver from the config with crash revert, live log, 0.3.0 |
+| 011/T8 | Bench check on the real panel |
+
+**Done when:** on the bench an admin changes the panel clock from the settings and watches
+the device's log live in the browser, without a USB cable.
+
 ## Changelog
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-12 — M6 (accounts, 010) added.
 - 2026-12-12 — M5 handover: share the device by email (010 R9) instead of giving a device secret.
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.
+- 2026-12-18 — M7 (device diagnostics, 011) added.

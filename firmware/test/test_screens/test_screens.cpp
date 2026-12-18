@@ -68,8 +68,9 @@ void test_parses_every_service_message() {
       TEST_ASSERT_EQUAL_STRING("show_screen", m.name.c_str());
       TEST_ASSERT_EQUAL_STRING("weather", m.doc["screen"].as<const char*>());
     }
+    if (m.type == protocol::Type::LogLive) TEST_ASSERT_EQUAL(30, m.forS);  // 011 R2.2
   }
-  TEST_ASSERT_EQUAL(8, types.size());
+  TEST_ASSERT_EQUAL(9, types.size());
 }
 
 void test_rejects_bad_messages() {

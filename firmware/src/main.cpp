@@ -51,10 +51,13 @@ void setup() {
   // bench: with the 4 KB default, internal RAM ran down to ~1 KB once screens arrived.
   heap_caps_malloc_extmem_enable(512);
   slog::memory("at start");
-  panel::begin();  // boot screen first (001 R1.3)
-  slog::memory("after panel");
+  // The crash check comes before the panel: a revert (008 R3.1) must also bring back the
+  // previous panel timing, which the panel starts with (011 R1.4, R1.5). LittleFS mounts in
+  // a few tens of ms, so the boot screen still shows well within 1 s (001 R1.3).
   storage::begin();
   bool forceSetup = health::atBoot();
+  panel::begin(app.safeMode ? devconfig::Panel{} : devconfig::panelOf(storage::loadConfig()));  // boot screen (001 R1.3)
+  slog::memory("after panel");
   updater::begin();
 
   // A hung task restarts the device after 30 s (001 NFR3).

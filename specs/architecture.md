@@ -2,7 +2,7 @@
 
 Status: Approved
 Requirements: product.md and features/*/requirements.md (all Approved)
-Last updated: 2026-12-12
+Last updated: 2026-12-18
 
 Cross-cutting design shared by every feature. Feature `design.md` files refer to the
 sections here (e.g. "arch §4") instead of repeating them.
@@ -137,7 +137,7 @@ its length.
 | S→D | `hello.ok {device_id, server_time}` | Token accepted; full sync follows |
 | S→D | `auth.invalid` | Token unknown/revoked or presented by other hardware → device deletes it; pairing follows |
 | S→D | `pair.code {code, expires_at}` / `pair.ok {device_id, token}` | 007 R3.4, R3.5; a new code replaces an expired one while connected |
-| S→D | `config {version, doc}` | Device-relevant config (rotation, brightness, night, tz, Wi-Fi list) |
+| S→D | `config {version, doc}` | Device-relevant config (rotation, brightness, night, tz, Wi-Fi list, panel timing — 011 R1) |
 | S→D | `screen.put {screen}` + binary layers | Add/replace a screen (005 R4.6) |
 | S→D | `screen.del {id}` | Remove a screen |
 | S→D | `playlist {ids[]}` | Order of normal screens |
@@ -145,7 +145,9 @@ its length.
 | D→S | `ack {id, ok, err?}` | Result of config/cmd (007 R6.3) |
 | D→S | `ota.progress {version, pct}` | Firmware download/install progress (008 R1.5); `hello` may carry `rolled_back_from` (008 R2.3) |
 | D→S | `status {...}` every 60 s | fw, rssi, ssid, uptime, heap, reset reason, current screen (007 R5) |
-| D→S | `log {lvl, msg, t}` batched | 007 R5.2 |
+| D→S | `log {entries[{lvl, msg, t}]}` batched | 007 R5.2 |
+| S→D | `log.live {for_s}` | Stream the log for `for_s` s (≤ 60; 0 stops); renewed every 10 s while a live log page is open (011 R2) |
+| D→S | `log {live: true, entries[], dropped}` | Live log lines, ≤ 50/s, not stored; `dropped` = lines dropped since the last batch (011 R2.4, R2.7) |
 | both | ping/pong every 20 s | Dead-connection detection |
 
 On (re)connect the service sends a full sync (config + all current screens), so the
@@ -277,3 +279,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-12 — D10: Scaleway TEM instead of Postmark; §7 `mail_counts` (010 R10).
 - 2026-12-12 — §8: request logs redact sign-in link tokens; addresses only in email-sending errors (010 T6).
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.
+- 2026-12-18 — §6: `config` carries panel timing; `log.live` and live `log` batches (011).

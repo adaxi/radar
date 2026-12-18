@@ -108,3 +108,4 @@ flowchart LR
 - 2026-12-10 — Owner request: the emulator opens in a new tab.
 - 2026-12-10 — Owner request: the emulator page has no site header and no link back to the devices.
 - 2026-12-10 — The emulator performs a pretend firmware update (008): downloads the image from its own origin with the device token, checks the SHA-256, reports progress, reconnects as `emulator-<version>`. It installs at once (no update window) and leaves the signature check to the real firmware.
+- 2026-12-18 — The emulator answers `log.live` (011): its log lines (now also screens, playlist and connection) stream to the live log page, 50 a second at most; it ignores `config.panel`.

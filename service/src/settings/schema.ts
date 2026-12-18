@@ -79,6 +79,30 @@ export const WifiNetwork = z.object({
     .meta({ title: "Password", writeOnly: true }),
 });
 
+/**
+ * How the device drives its HUB75 panel (011 R1.1). Admins only (R1.2): the form leaves
+ * `adminOnly` sections out for everyone else, and their saves keep the current values.
+ */
+export const PanelSettings = z
+  .object({
+    clock_mhz: z
+      .literal([8, 10, 16, 20])
+      .default(8)
+      .meta({ title: "Clock speed (MHz)", description: "Lower is more forgiving of long wires; 8 is the default" }),
+    latch_blanking: z
+      .number()
+      .int()
+      .min(1)
+      .max(8)
+      .optional()
+      .meta({ title: "Blanking around each row switch (clock cycles)", description: "1–8. Empty = the driver's own for the chosen speed" }),
+    clock_phase: z
+      .enum(["normal", "inverted"])
+      .default("normal")
+      .meta({ title: "Clock phase" }),
+  })
+  .prefault({});
+
 function screenEntry(typeSettings: z.ZodType, enabled: boolean, position: number) {
   return z
     .object({
@@ -109,6 +133,12 @@ export function buildConfigSchema(registry: ScreenTypeRegistry) {
       .max(8)
       .default([])
       .meta({ title: "Wi-Fi networks", description: "The device tries these, strongest first", addLabel: "Add network" }),
+    panel: PanelSettings.meta({
+      title: "Panel timing",
+      description:
+        "Admins only. How the device drives the LED panel: change these to fix flicker, ghosting or corruption. The panel may go dark for up to 2 seconds while it switches. If the device then crashes 3 times within 5 minutes, it goes back to the previous timing.",
+      adminOnly: true,
+    }),
   });
 }
 
@@ -117,6 +147,7 @@ export type ConfigDoc = {
   general: z.infer<typeof GeneralSettings>;
   screens: Record<string, { enabled: boolean; position: number; duration_s?: number | undefined; settings: unknown }>;
   wifi: z.infer<typeof WifiNetwork>[];
+  panel: z.infer<typeof PanelSettings>;
 };
 
 export function defaultConfig(registry: ScreenTypeRegistry): ConfigDoc {
@@ -143,5 +174,7 @@ export function deviceConfig(doc: ConfigDoc, registry: ScreenTypeRegistry) {
     rotation: { ...g.rotation, order: enabledTypes(doc, registry) },
     update_window: { start: g.updates.window_start, end: g.updates.window_end },
     wifi: doc.wifi,
+    // 011 R1.1; 0 = the driver's own blanking for the chosen speed.
+    panel: { clock_mhz: doc.panel.clock_mhz, latch_blanking: doc.panel.latch_blanking ?? 0, clock_phase: doc.panel.clock_phase },
   };
 }

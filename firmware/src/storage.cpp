@@ -89,6 +89,8 @@ void promoteConfig() {
   LittleFS.rename("/config.pending", "/config.good");
 }
 void dropPendingConfig() { LittleFS.remove("/config.pending"); }
+std::string pendingConfig() { return readFile("/config.pending"); }
+std::string goodConfig() { return readFile("/config.good"); }
 std::string loadConfig() {
   std::string s = readFile("/config.pending");
   return s.empty() ? readFile("/config.good") : s;

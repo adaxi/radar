@@ -40,7 +40,7 @@ void begin() {
     if (version.empty()) version = desc.version;
     if (storage::text("rb_ver") != version) {
       rolledBack = version;
-      slog::event("rolled back from firmware %s", version.c_str());
+      slog::warn("rolled back from firmware %s", version.c_str());
     }
   }
 }
@@ -51,7 +51,7 @@ std::string rolledBackFrom() {
 }
 
 static void fail(const std::string& id, const std::string& why) {
-  slog::event("update failed: %s", why.c_str());
+  slog::error("update failed: %s", why.c_str());
   {
     std::lock_guard<std::mutex> g(app.lock);
     app.updatingPct = -1;
@@ -208,7 +208,7 @@ void checkImage(bool serviceAnswered, int64_t uptimeMs) {
       esp_ota_mark_app_valid_cancel_rollback();
       break;
     case ota::ImageAction::RollBack:
-      slog::event("new firmware never reached the service, rolling back");
+      slog::warn("new firmware never reached the service, rolling back");
       esp_ota_mark_app_invalid_rollback_and_reboot();
       break;
     case ota::ImageAction::None:

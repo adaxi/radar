@@ -189,4 +189,54 @@ describe("browser emulator", () => {
     await a.close();
     await b.close();
   });
+
+  it("streams its log to the live log page: lines, Pause/Resume/Clear, dropped lines, offline and back (011 R2.1, R2.5–R2.7)", async () => {
+    const ctx = await signedIn();
+    const { page: device } = await openEmulator(ctx);
+    const id = (await s.gateway.claim((await emu<string>(device, "pairCode()"))!, "Live"))!;
+    await expect.poll(() => emu<string>(device, "connection()")).toBe("online");
+
+    const page = await ctx.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`/d/${id}`);
+    await page.getByRole("link", { name: "Live log" }).click(); // R2.1
+    await page.waitForURL(`**/d/${id}/log/live`);
+    const state = page.locator("#live-state");
+    const lines = page.locator("#live-lines li");
+    await expect.poll(() => state.textContent()).toBe("Live");
+
+    // A line the device writes shows with its time, level and message within 2 s (R2.2, R2.5).
+    await device.evaluate(`window.__radarEmu.note("radar emulator says hi", "w")`);
+    const hi = lines.filter({ hasText: "radar emulator says hi" });
+    await expect.poll(() => hi.count(), { timeout: 2000 }).toBe(1);
+    expect(await hi.locator("b").textContent()).toBe("warning");
+    expect(await hi.locator("time").textContent()).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/);
+
+    // Pause holds new lines, Resume shows them, Clear empties the list (R2.5).
+    await page.getByRole("button", { name: "Pause" }).click();
+    await device.evaluate(`window.__radarEmu.note("while paused")`);
+    await expect.poll(() => page.locator("#live-held").textContent()).toMatch(/[1-9]\d* new lines? waiting/);
+    expect(await lines.filter({ hasText: "while paused" }).count()).toBe(0);
+    await page.getByRole("button", { name: "Resume" }).click();
+    expect(await lines.filter({ hasText: "while paused" }).count()).toBe(1);
+    await page.getByRole("button", { name: "Clear" }).click();
+    expect(await lines.count()).toBe(0);
+
+    // More than 50 lines in a second: the excess is dropped and counted (R2.7).
+    await device.evaluate(`(() => { for (let i = 0; i < 80; i++) window.__radarEmu.note("burst " + i); })()`);
+    await expect.poll(() => page.locator("#live-dropped").textContent()).toMatch(/^\d+ lines dropped by the device/);
+    expect(await lines.filter({ hasText: "burst" }).count()).toBeLessThanOrEqual(50);
+    await page.waitForTimeout(1100); // the next second has room again
+
+    // Offline, then back: the page says so and carries on without a reload (R2.6).
+    await device.getByRole("button", { name: "Go offline" }).click();
+    await expect.poll(() => state.textContent()).toMatch(/device is offline/);
+    await device.getByRole("button", { name: "Reconnect" }).click();
+    await expect.poll(() => state.textContent()).toBe("Live");
+    await device.evaluate(`window.__radarEmu.note("back again")`);
+    await expect.poll(() => lines.filter({ hasText: "back again" }).count()).toBe(1);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
 });

@@ -12,7 +12,8 @@ export type JsonSchema = {
   properties?: Record<string, JsonSchema>;
   required?: string[];
   items?: JsonSchema;
-  enum?: string[];
+  /** Allowed values; numbers too (`z.literal([8, 10])`), rendered as a select either way. */
+  enum?: (string | number)[];
   minimum?: number;
   maximum?: number;
   minLength?: number;
@@ -29,6 +30,8 @@ export type JsonSchema = {
   addLabel?: string;
   /** Render an object's fields inline, without a box of its own. */
   flatten?: boolean;
+  /** A top-level section only admins see and change (011 R1.2), from `meta({ adminOnly })`. */
+  adminOnly?: boolean;
 };
 
 export type Suggestions = Record<string, { value: string; label: string }[]>;
@@ -51,6 +54,33 @@ function last(v: string | string[] | undefined): string | undefined {
 const fid = (path: string) => `f-${path.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 const get = (obj: unknown, key: string): unknown =>
   obj && typeof obj === "object" ? (obj as Record<string, unknown>)[key] : undefined;
+
+/** The form for someone who isn't an admin: without the admin-only sections (011 R1.2). */
+export function withoutAdminOnly(schema: JsonSchema): JsonSchema {
+  const props = Object.entries(schema.properties ?? {}).filter(([, p]) => !p.adminOnly);
+  return { ...schema, properties: Object.fromEntries(props), required: (schema.required ?? []).filter((k) => props.some(([p]) => p === k)) };
+}
+
+/** Top-level keys of the admin-only sections. */
+export function adminOnlyKeys(schema: JsonSchema): string[] {
+  return Object.entries(schema.properties ?? {})
+    .filter(([, p]) => p.adminOnly)
+    .map(([k]) => k);
+}
+
+/**
+ * A document from someone who isn't an admin, with the admin-only sections taken from
+ * `current` whatever was submitted (011 R1.2): their save never changes them.
+ */
+export function keepAdminOnly<T extends object>(schema: JsonSchema, submitted: T, current: unknown): T {
+  const out: Record<string, unknown> = { ...(submitted as Record<string, unknown>) };
+  for (const k of adminOnlyKeys(schema)) {
+    const v = get(current, k);
+    if (v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return out as T;
+}
 
 function label(s: JsonSchema, key: string): string {
   return s.title ?? key.replace(/_/g, " ");
@@ -93,7 +123,7 @@ function leaf(s: JsonSchema, path: string, key: string, value: unknown, errors: 
     return html`<label for="${id}">${label(s, key)}</label><select id="${id}" name="${path}"${invalid}>${opts}</select>${hint}${errorFor(path, errors)}`;
   }
   if (s.enum) {
-    const opts = s.enum.map((o) => html`<option value="${o}"${o === value ? html` selected` : ""}>${o}</option>`);
+    const opts = s.enum.map((o) => html`<option value="${o}"${o === value || String(o) === value ? html` selected` : ""}>${o}</option>`);
     return html`<label for="${id}">${label(s, key)}</label><select id="${id}" name="${path}"${invalid}>${opts}</select>${hint}${errorFor(path, errors)}`;
   }
   if (s.type === "integer" || s.type === "number") {

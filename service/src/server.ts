@@ -15,6 +15,7 @@ import { createRegistry, defaultTypes, type ScreenTypeRegistry } from "./screens
 import { SettingsService } from "./settings/service.js";
 import { Commands, type CommandOptions } from "./status/commands.js";
 import { DeviceHealth } from "./status/health.js";
+import { LiveLog, type LiveLogOptions } from "./status/livelog.js";
 import { ConfigStore } from "./settings/store.js";
 import { sha256 } from "./crypto.js";
 import { ping, type Db } from "./store/db.js";
@@ -37,6 +38,7 @@ export type ServerDeps = {
   gateway?: Partial<Omit<GatewayOptions, "devices" | "log">>;
   registry?: ScreenTypeRegistry;
   commands?: CommandOptions;
+  liveLog?: LiveLogOptions;
   /** Replaces the real HTTP client for data providers (tests use fixtures). */
   fetch?: Fetch;
   providers?: Providers;
@@ -53,6 +55,7 @@ export type Server = {
   settings: SettingsService;
   health: DeviceHealth;
   commands: Commands;
+  liveLog: LiveLog;
   firmware: FirmwareReleases;
   rollout: FirmwareRollout;
 };
@@ -129,6 +132,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
   const health = new DeviceHealth(db, gateway, app.log, now);
   health.start();
   const commands = new Commands(db, gateway, app.log, { now, ...deps.commands });
+  const liveLog = new LiveLog(gateway, deps.liveLog); // 011 R2
   // Accounts and sign-in by email (010).
   const sessions = new SessionStore(db, now);
   const links = new SignInLinks(db, now);
@@ -150,6 +154,7 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     rollout,
     health,
     commands,
+    liveLog,
     pusher,
     assets,
     shares: new ShareStore(db),
@@ -177,9 +182,10 @@ export async function buildServer(deps: ServerDeps): Promise<Server> {
     pusher.stop();
     health.stop();
     commands.stop();
+    liveLog.stop();
     clearInterval(assetTimer);
   });
-  return { app, gateway, pusher, settings, health, commands, firmware, rollout };
+  return { app, gateway, pusher, settings, health, commands, liveLog, firmware, rollout };
 }
 
 type LoggerOption = Exclude<FastifyServerOptions["logger"], undefined>;

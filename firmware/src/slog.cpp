@@ -18,21 +18,64 @@ static constexpr bool SHOW_PASSWORD = false;
 #endif
 
 static std::mutex out;
+static std::mutex liveLock;
+static livelog::Stream live;
 static diag::Snapshot last;
 
-static void line(const char* text) {
+static void print(const char* text) {
   uint32_t ms = millis();
   std::lock_guard<std::mutex> g(out);
   Serial.printf("[%5u.%03u] %s\n", static_cast<unsigned>(ms / 1000), static_cast<unsigned>(ms % 1000), text);
 }
 
-void event(const char* fmt, ...) {
+/** To the live log while the service asks for it (011 R2.2); device time, or ms since start before the clock is set. */
+static void mirror(char lvl, const char* text) {
+  int64_t up = millis();
+  int64_t unix = nowMs();
+  std::lock_guard<std::mutex> g(liveLock);
+  live.add(up, unix > 0 ? unix : up, lvl, text);
+}
+
+static void line(char lvl, const char* text) {
+  print(text);
+  mirror(lvl, text);
+}
+
+static void vline(char lvl, const char* fmt, va_list ap) {
   char buf[200];
+  vsnprintf(buf, sizeof buf, fmt, ap);
+  line(lvl, buf);
+}
+
+void event(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(buf, sizeof buf, fmt, ap);
+  vline('i', fmt, ap);
   va_end(ap);
-  line(buf);
+}
+
+void warn(const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  vline('w', fmt, ap);
+  va_end(ap);
+}
+
+void error(const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  vline('e', fmt, ap);
+  va_end(ap);
+}
+
+void liveRequest(int forS) {
+  std::lock_guard<std::mutex> g(liveLock);
+  live.request(forS, millis());
+}
+
+bool liveTake(std::vector<livelog::Entry>& outLines, uint32_t& dropped) {
+  std::lock_guard<std::mutex> g(liveLock);
+  return live.take(outLines, dropped);  // after it stopped (R2.3), lines from its last moments still go out once
 }
 
 static const char* reasonText(wifi::Reason r) {
@@ -89,16 +132,20 @@ static diag::Snapshot take() {
 }
 
 void memory(const char* what) {
-  event("memory %s: internal %u free (min %u, largest %u), psram %u free", what,
+  char buf[200];
+  snprintf(buf, sizeof buf, "memory %s: internal %u free (min %u, largest %u), psram %u free", what,
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+  line('d', buf);
 }
 
 void poll() {
   diag::Snapshot now = take();
-  for (const auto& l : diag::changes(last, now, SHOW_PASSWORD)) line(l.c_str());
+  for (const auto& l : diag::changes(last, now, SHOW_PASSWORD)) print(l.c_str());
+  // The live log never gets the setup password, not even from the bench build (011 NFR2).
+  for (const auto& l : diag::changes(last, now, false)) mirror('i', l.c_str());
   last = now;
 }
 

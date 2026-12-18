@@ -14,9 +14,21 @@ import { encodePng } from "../render/encode.js";
 import type { ScreenPusher } from "../screens/pusher.js";
 import { COMMANDS, type CommandName, type Commands } from "../status/commands.js";
 import type { DeviceHealth, LogLevel } from "../status/health.js";
+import type { LiveEvent, LiveLog } from "../status/livelog.js";
 import { blockedReason } from "../screens/gating.js";
 import type { ScreenTypeRegistry } from "../screens/registry.js";
-import { fieldErrors, fieldLabel, parseForm, renderForm, toJsonSchema, type FormBody, type Suggestions } from "../settings/form.js";
+import {
+  adminOnlyKeys,
+  fieldErrors,
+  fieldLabel,
+  keepAdminOnly,
+  parseForm,
+  renderForm,
+  toJsonSchema,
+  withoutAdminOnly,
+  type FormBody,
+  type Suggestions,
+} from "../settings/form.js";
 import { buildConfigSchema, type ConfigDoc } from "../settings/schema.js";
 import { diffConfig } from "../settings/diff.js";
 import type { SettingsService } from "../settings/service.js";
@@ -42,6 +54,7 @@ export type WebDeps = Omit<AccountDeps, "now"> & {
   rollout: FirmwareRollout;
   health: DeviceHealth;
   commands: Commands;
+  liveLog: LiveLog;
   pusher: ScreenPusher;
   assets: AssetStore;
   shares: ShareStore;
@@ -77,6 +90,9 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     return out;
   };
   const formSchema = toJsonSchema(configSchema);
+  // Panel timing and any other admin-only section stay out of everyone else's form (011 R1.2).
+  const userFormSchema = withoutAdminOnly(formSchema);
+  const ADMIN_ONLY = adminOnlyKeys(formSchema);
 
   app.get<{ Params: { "*": string } }>("/static/web/*", async (req, reply) => {
     const mod = webModule(req.params["*"]);
@@ -127,6 +143,11 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
 
   // Admin pages (firmware, logos, emulator) answer other accounts as if they didn't exist.
   const isAdmin = (req: FastifyRequest) => req.session?.role === "admin";
+
+  const formFor = (req: FastifyRequest) => (isAdmin(req) ? formSchema : userFormSchema);
+  /** Changes someone may see: no admin-only settings for anyone else (011 R1.2). */
+  const visibleChanges = <C extends { path: string }>(req: FastifyRequest, changes: C[]): C[] =>
+    isAdmin(req) ? changes : changes.filter((c) => !ADMIN_ONLY.includes(c.path.split(".")[0]!));
 
   const requireSession = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!req.session) return toSignIn(req, reply);
@@ -435,6 +456,51 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     },
   );
 
+  // ---- Live log (011 R2), admins only -------------------------------------------------
+
+  /** A device page only admins may see; anyone else gets the 404 page, as for other admin pages (R2.8). */
+  const requireAdminDevice = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
+    await requireDevice(req, reply);
+    if (reply.sent) return reply;
+    if (!isAdmin(req)) return send(reply, views.notFoundPage(), 404);
+  };
+
+  app.get<{ Params: { id: string } }>("/d/:id/log/live", { preHandler: requireAdminDevice }, async (req, reply) =>
+    send(reply, views.liveLogPage(req.device!, await timeZoneOf(req.device!.id))),
+  );
+
+  // Server-Sent Events: `state` first, then `lines` as the device sends them (R2.2, R2.6). Nothing is kept (R2.4).
+  const streams = new Set<() => void>();
+  app.addHook("preClose", async () => {
+    for (const end of [...streams]) end();
+  });
+  app.get<{ Params: { id: string } }>("/d/:id/log/live/stream", { preHandler: requireAdminDevice }, async (req, reply) => {
+    const res = reply.raw;
+    reply.hijack();
+    res.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store",
+      "x-accel-buffering": "no", // nginx: don't buffer the stream
+      connection: "keep-alive",
+    });
+    const write = (e: LiveEvent) => {
+      const { kind, ...data } = e;
+      res.write(`event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    res.write("retry: 2000\n\n");
+    const unsubscribe = deps.liveLog.subscribe(req.device!.id, write);
+    // A comment now and then keeps proxies from closing a quiet stream.
+    const ping = setInterval(() => res.write(": ping\n\n"), 15_000);
+    const end = () => {
+      clearInterval(ping);
+      unsubscribe();
+      streams.delete(end);
+      if (!res.writableEnded) res.end();
+    };
+    streams.add(end);
+    req.raw.on("close", end);
+  });
+
   // Revoke the device's credential: it disconnects and shows a pairing code again (007 R3.6).
   // Settings and history stay; entering the new code links the same device back.
   app.post<{ Params: { id: string }; Body: { confirm?: string } }>("/d/:id/unlink", { preHandler: requireOwner }, async (req, reply) => {
@@ -463,7 +529,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const notFound = (req.query.notfound ?? "").split(",").filter((f) => /^[A-Z0-9]{3,9}$/.test(f));
       return send(
         reply,
-        views.settingsPage(req.device!, renderForm(formSchema, doc, {}, await suggest(), lockedFor(req.device!)), version, { saved, notFound }, isAdmin(req)),
+        views.settingsPage(req.device!, renderForm(formFor(req), doc, {}, await suggest(), lockedFor(req.device!)), version, { saved, notFound }, isAdmin(req)),
       );
     },
   );
@@ -476,7 +542,10 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       const body = req.body ?? {};
       const baseVersion = Number(Array.isArray(body.base_version) ? body.base_version[0] : body.base_version) || 0;
       const current = await deps.settings.current(device.id);
-      const submitted = parseForm(formSchema, body, current.doc);
+      const form = formFor(req);
+      const parsedForm = parseForm(form, body, current.doc) as object;
+      // Someone who isn't an admin keeps the current admin-only values, whatever they sent (011 R1.2).
+      const submitted = isAdmin(req) ? parsedForm : keepAdminOnly(formSchema, parsedForm, current.doc);
       const parsed = configSchema.safeParse(submitted);
       const locked = lockedFor(device);
       const errors = parsed.success ? {} : fieldErrors(parsed.error);
@@ -489,20 +558,20 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
       }
       if (!parsed.success || Object.keys(errors).length) {
         // Nothing is saved; the form comes back with field-level messages (007 R4.3).
-        const form = renderForm(formSchema, submitted, errors, await suggest(), locked);
-        return send(reply, views.settingsPage(device, form, baseVersion, { invalid: true }, isAdmin(req)), 400);
+        const page = renderForm(form, submitted, errors, await suggest(), locked);
+        return send(reply, views.settingsPage(device, page, baseVersion, { invalid: true }, isAdmin(req)), 400);
       }
       const author = authorOf(req);
       const result = await deps.settings.save(device.id, parsed.data as ConfigDoc, author, baseVersion);
       if (!result.ok) {
         // Someone saved in between: keep this person's edits on screen, show what the other
         // person changed, don't overwrite (007 R4.7).
-        const form = renderForm(formSchema, submitted, {}, await suggest(), locked);
+        const page = renderForm(form, submitted, {}, await suggest(), locked);
         const base = await deps.settings.version(device.id, baseVersion);
         const latest = (await deps.settings.history(device.id))[0];
-        const changes = diffConfig(base, result.conflict.doc).map((c) => ({ ...c, label: fieldLabel(formSchema, c.path) }));
+        const changes = visibleChanges(req, diffConfig(base, result.conflict.doc)).map((c) => ({ ...c, label: fieldLabel(formSchema, c.path) }));
         const conflict = { by: latest?.author ?? "Someone", changes };
-        return send(reply, views.settingsPage(device, form, result.conflict.version, { conflict }, isAdmin(req)), 409);
+        return send(reply, views.settingsPage(device, page, result.conflict.version, { conflict }, isAdmin(req)), 409);
       }
       // Saved either way; flights that can't be found yet only get a warning (006 R1.4).
       const followed = ((parsed.data as ConfigDoc).screens.followed?.settings as { flights?: { flight_no: string }[] } | undefined)?.flights ?? [];
@@ -525,7 +594,7 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
           author: v.author,
           createdAt: v.createdAt,
           current: i === 0,
-          changes: diffConfig(versions[i + 1]?.doc ?? (await deps.settings.version(req.device!.id, 0)), v.doc).map((c) => ({
+          changes: visibleChanges(req, diffConfig(versions[i + 1]?.doc ?? (await deps.settings.version(req.device!.id, 0)), v.doc)).map((c) => ({
             ...c,
             label: fieldLabel(formSchema, c.path),
           })),
@@ -549,9 +618,11 @@ export function registerWeb(app: FastifyInstance, deps: WebDeps): void {
     async (req, reply) => {
       const device = req.device!;
       const version = Number(req.params.version);
-      const doc = Number.isInteger(version) ? await deps.settings.version(device.id, version) : undefined;
-      if (!doc) return send(reply, views.notFoundPage(), 404);
+      const old = Number.isInteger(version) ? await deps.settings.version(device.id, version) : undefined;
+      if (!old) return send(reply, views.notFoundPage(), 404);
       const current = await deps.settings.current(device.id);
+      // Admins restore panel timing too (011 R1.6); anyone else keeps the current one (R1.2).
+      const doc = isAdmin(req) ? old : keepAdminOnly(formSchema, old, current.doc);
       // Restoring = saving an old version again, so it stays in the history too.
       const who = authorOf(req);
       const author = { ...who, name: `${who.name.slice(0, 40)} (restored v${version})` };

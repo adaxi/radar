@@ -1,4 +1,5 @@
 import type { ScreenMeta, ServiceMessage } from "../protocol/messages.js";
+import { LiveStream, type LiveLevel } from "../shared/livelog.js";
 import { extendForScroll } from "../shared/rotation.js";
 
 // The emulator's stand-in for the firmware `net` task (009 R1, R3.3): speaks the device
@@ -11,6 +12,7 @@ export type DeviceConfig = {
   brightness?: number;
   night?: { enabled: boolean; start: string; end: string; brightness: number; off: boolean };
   rotation?: { duration_s: number; flight_priority: boolean; order: string[] };
+  // `panel` (011 R1) is ignored: a browser has no panel timing.
 };
 
 export type Connection = "connecting" | "pairing" | "online" | "offline";
@@ -59,6 +61,9 @@ export class EmulatorClient {
   private timer: number | undefined;
   private manualOffline = false;
   private readonly startedAt = Date.now();
+  /** Live log (011 R2): log lines mirrored while a live log page is open. */
+  private readonly live = new LiveStream();
+  private liveTimer: number | undefined;
   private memoryHwId: string | undefined;
   private memoryToken: string | undefined;
 
@@ -122,11 +127,13 @@ export class EmulatorClient {
     this.ws = ws;
     ws.onopen = () => {
       this.backoffMs = 1000;
+      this.note("service: connected");
       this.send({ type: "hello", hw_id: this.hwId, fw: this.fw, caps: ["scroll", "slide", "emulator"] });
     };
     ws.onmessage = (ev) => void this.receive(ev.data as string | ArrayBuffer);
     ws.onclose = () => {
       if (this.ws !== ws) return;
+      if (this.connection !== "offline") this.note("service: connection lost", "w");
       this.connection = "offline";
       this.changed();
       if (!this.manualOffline) {
@@ -175,9 +182,26 @@ export class EmulatorClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  private note(line: string): void {
+  /** One log line: the inspector shows it, and it goes to an open live log page (011 R2.2). */
+  note(line: string, lvl: LiveLevel = "i"): void {
     this.log.unshift(`${new Date().toLocaleTimeString()} ${line}`);
     this.log.length = Math.min(this.log.length, 50);
+    const now = Date.now();
+    this.live.add(now, { t: now, lvl, msg: line.slice(0, 500) });
+  }
+
+  /** Sends queued live lines every 250 ms while streaming; stops by itself 30 s after the last request (R2.3). */
+  private streamLive(forS: number): void {
+    this.live.request(forS, Date.now());
+    if (this.liveTimer !== undefined) return;
+    this.liveTimer = window.setInterval(() => {
+      const batch = this.live.take();
+      if (batch) this.send({ type: "log", live: true, ...batch });
+      if (!this.live.active(Date.now()) && !batch) {
+        window.clearInterval(this.liveTimer);
+        this.liveTimer = undefined;
+      }
+    }, 250);
   }
 
   private changed(): void {
@@ -198,8 +222,9 @@ export class EmulatorClient {
           offset += l.bytes;
         }
         this.screens.set(meta.id, { meta: { ...meta, duration_ms: extendForScroll(meta.duration_ms, meta.layers) }, layers });
+        this.note(`screen ${meta.id} received (${data.byteLength} bytes)`);
       } catch {
-        this.note(`could not decode ${meta.id}`);
+        this.note(`could not decode ${meta.id}`, "w");
       }
       return this.changed();
     }
@@ -233,17 +258,22 @@ export class EmulatorClient {
         return;
       case "screen.del":
         this.screens.delete(msg.id);
+        this.note(`screen ${msg.id} removed`);
         break;
       case "playlist":
         this.playlist = msg.ids;
+        this.note(`playlist: ${msg.ids.length} screens`);
         break;
+      case "log.live":
+        this.streamLive(msg.for_s); // 011 R2.2
+        return;
       case "cmd": {
         const result = await Promise.resolve(this.onCommand(msg.name, msg.args ?? {})).catch((err: unknown) => ({
           ok: false,
           err: String(err),
         }));
         this.send({ type: "ack", id: msg.id, ...result });
-        this.note(`command ${msg.name}: ${result.ok ? "done" : result.err}`);
+        this.note(`command ${msg.name}: ${result.ok ? "done" : result.err}`, result.ok ? "i" : "w");
         break;
       }
     }

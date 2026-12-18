@@ -10,6 +10,7 @@
 #include "canvas.h"
 #include "device_screens.h"
 #include "pins.h"
+#include "slog.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "0.0.0"
@@ -18,6 +19,7 @@
 namespace panel {
 
 static MatrixPanel_I2S_DMA* matrix = nullptr;
+static devconfig::Panel running;  // the timing `matrix` was started with (011 R1)
 // Three 16 KB frames: in PSRAM, since internal RAM is what Wi-Fi, TLS and task stacks
 // need (bench: 11 KB internal left with them in .bss). Allocated in begin().
 static ui::Canvas *next, *prev, *shown;
@@ -31,18 +33,60 @@ static ui::Canvas* psramCanvas() {
   return p ? new (p) ui::Canvas() : new ui::Canvas();  // no PSRAM: internal, as before
 }
 
-void begin() {
+static HUB75_I2S_CFG::clk_speed speedOf(int mhz) {
+  switch (mhz) {
+    case 10: return HUB75_I2S_CFG::HZ_10M;
+    case 16: return HUB75_I2S_CFG::HZ_16M;
+    case 20: return HUB75_I2S_CFG::HZ_20M;
+    default: return HUB75_I2S_CFG::HZ_8M;  // the default: 10 MHz corrupted the far half once warm (001 design)
+  }
+}
+
+/** Builds and starts the driver with `p` (011 R1.1); false if it can't start (DMA memory). */
+static bool startDriver(const devconfig::Panel& p) {
+  HUB75_I2S_CFG::i2s_pins gpio = {pins::R1, pins::G1, pins::B1, pins::R2, pins::G2,  pins::B2, pins::A,
+                                  pins::B,  pins::C,  pins::D,  pins::E,  pins::LAT, pins::OE, pins::CLK};
+  // latch_blanking 0 = the driver picks its own for the speed (devconfig::effectiveLatch).
+  HUB75_I2S_CFG cfg(::panel::WIDTH, ::panel::HEIGHT, 1, gpio, HUB75_I2S_CFG::SHIFTREG, HUB75_I2S_CFG::TYPE138, true, speedOf(p.clockMhz),
+                    static_cast<uint8_t>(p.latchBlanking), p.clockInverted);
+  matrix = new MatrixPanel_I2S_DMA(cfg);
+  if (!matrix->begin()) {
+    delete matrix;
+    matrix = nullptr;
+    return false;
+  }
+  running = p;
+  return true;
+}
+
+/** Stops the running driver and starts one with `p`; the panel is dark meanwhile (011 R1.3, ≤ 2 s). */
+static void restartDriver(const devconfig::Panel& p) {
+  int64_t t0 = millis();
+  if (matrix) {
+    matrix->stopDMAoutput();
+    delete matrix;
+    matrix = nullptr;
+  }
+  if (startDriver(p)) {
+    slog::event("panel timing: %s (dark %d ms)", devconfig::describe(p).c_str(), static_cast<int>(millis() - t0));
+  } else if (startDriver(devconfig::Panel{})) {
+    slog::error("panel timing %s didn't start, back to %s", devconfig::describe(p).c_str(), devconfig::describe(running).c_str());
+    running = p;  // don't retry the same values every frame; a new config tries again
+  } else {
+    slog::error("panel driver didn't start");
+    running = p;
+  }
+  lastDriver = -1;  // brightness is set again on the new driver
+}
+
+void begin(const devconfig::Panel& timing) {
   next = psramCanvas();
   prev = psramCanvas();
   shown = psramCanvas();
-  HUB75_I2S_CFG::i2s_pins gpio = {pins::R1, pins::G1, pins::B1, pins::R2, pins::G2,  pins::B2, pins::A,
-                                  pins::B,  pins::C,  pins::D,  pins::E,  pins::LAT, pins::OE, pins::CLK};
-  HUB75_I2S_CFG cfg(::panel::WIDTH, ::panel::HEIGHT, 1, gpio);
-  cfg.double_buff = true;
-  cfg.i2sspeed = HUB75_I2S_CFG::HZ_8M;  // 10 MHz corrupted the far half once warm (001 design)
-  cfg.clkphase = false;
-  matrix = new MatrixPanel_I2S_DMA(cfg);
-  matrix->begin();
+  bool ok = startDriver(timing) || startDriver(devconfig::Panel{});
+  running = timing;  // even if it fell back: retried only when a new config changes it
+  if (!ok) return;   // the service link doesn't need the panel (011 NFR3)
+  slog::event("panel timing: %s", devconfig::describe(running).c_str());
   matrix->setBrightness8(96);
   devscreens::boot(*next, FW_VERSION);  // drawn before Wi-Fi starts (001 R1.3)
   matrix->drawRGBBitmap(0, 0, next->px, ui::W, ui::H);
@@ -123,6 +167,16 @@ static void task(void*) {
       tm local;
       localtime_r(&s, &local);
       minute = local.tm_hour * 60 + local.tm_min;
+    }
+    devconfig::Panel want;
+    {
+      std::lock_guard<std::mutex> g(app.lock);
+      if (!app.safeMode) want = app.config.panel;  // safe mode: always the defaults (011 NFR3)
+    }
+    if (!devconfig::same(want, running)) restartDriver(want);  // 011 R1.3
+    if (!matrix) {
+      delay(100);
+      continue;
     }
     int maxPct;
     bool blank;

@@ -54,6 +54,7 @@ Consequences:
 - Personal accounts with sign-in links sent by email, and admin/user roles (010).
 - Remote firmware updates and adding new screen types remotely (008).
 - A device emulator in the browser, for testing and showing screens without hardware (009).
+- Diagnostics for admins: panel timing settings and a live device log in the browser (011).
 
 **Out of scope (non-goals)**
 - Receiving ADS-B radio signals locally (no SDR; data comes from the internet).
@@ -112,6 +113,7 @@ Consequences:
 | 008 | Remote updates & new screens | `features/008-remote-updates/` | T1, T5, T6 done · device code written · needs the board |
 | 009 | Device emulator | `features/009-device-emulator/` | Done |
 | 010 | Accounts and sign-in by email | `features/010-accounts/` | Built (T1–T11) · deploy to radar.adaxisoft.be pending (T12) |
+| 011 | Device diagnostics (panel timing, live log) | `features/011-device-diagnostics/` | Built (T1–T7) · bench check on the panel pending (T8) |
 
 ## Open questions
 - [x] Who builds screens → the service (see System overview).

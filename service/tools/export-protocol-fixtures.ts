@@ -96,6 +96,7 @@ function sampleConfig() {
   const doc = defaultConfig(registry);
   doc.general.night = { ...doc.general.night, enabled: true };
   doc.wifi = [{ ssid: "home", psk: "supersecret" }];
+  doc.panel = { clock_mhz: 10, latch_blanking: 3, clock_phase: "inverted" }; // 011 R1.1
   return deviceConfig(doc, registry);
 }
 
@@ -110,6 +111,7 @@ const samples: ServiceMessage[] = [
   { type: "screen.del", id: "weather" },
   { type: "playlist", ids: ["weather", "crypto:0"] },
   { type: "cmd", id: "cmd_1", name: "show_screen", args: { screen: "weather" } },
+  { type: "log.live", for_s: 30 }, // 011 R2.2
 ];
 writeFileSync(new URL("messages.jsonl", OUT), samples.map((m) => JSON.stringify(m)).join("\n") + "\n");
 console.log(`wrote ${new URL(".", OUT).pathname}`);

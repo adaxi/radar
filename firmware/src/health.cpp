@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "app.h"
+#include "devconfig.h"
 #include "net.h"
 #include "ota.h"
 #include "pins.h"
@@ -28,10 +29,14 @@ bool atBoot() {
   ota::Crashes c = ota::onBoot(storage::counter("crashes"), storage::hasPendingConfig(), crashed);
   storage::setCounter("crashes", c.store);
   if (c.boot == ota::Boot::RevertConfig) {
+    // Panel timing is part of the config (011 R1.5): say so when it goes back too.
+    devconfig::Panel tried = devconfig::panelOf(storage::pendingConfig());
+    devconfig::Panel back = devconfig::panelOf(storage::goodConfig());
     storage::markPendingBad();     // so the service re-sending it doesn't loop
     storage::dropPendingConfig();  // back to the last config that ran 5 minutes (008 R3.1)
     storage::setFlag("crash_cfg", false);
     app.bootNote = "config reverted after repeated crashes";
+    if (!devconfig::same(tried, back)) app.bootNote += "; panel timing back to " + devconfig::describe(back);
   }
   app.safeMode = c.boot == ota::Boot::SafeMode;
   if (app.safeMode) app.bootNote = "safe mode: still crashing after the config was reverted";

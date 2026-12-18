@@ -33,11 +33,16 @@ export const Status = z.object({
   screen: z.string().max(128).optional(),
 });
 
+export const LogEntry = z.object({ t: z.number().int(), lvl: z.enum(["e", "w", "i", "d"]), msg: z.string().max(500) });
+export type LogEntry = z.infer<typeof LogEntry>;
+
 export const Log = z.object({
   type: z.literal("log"),
-  entries: z
-    .array(z.object({ t: z.number().int(), lvl: z.enum(["e", "w", "i", "d"]), msg: z.string().max(500) }))
-    .max(100),
+  entries: z.array(LogEntry).max(100),
+  /** Live log lines (011 R2.2): passed to open live log pages, never stored (R2.4). */
+  live: z.boolean().optional(),
+  /** Live lines the device dropped since its last batch, over 50 a second (011 R2.7). */
+  dropped: z.number().int().nonnegative().optional(),
 });
 
 /** Firmware download/install progress (008 R1.5). */
@@ -85,7 +90,9 @@ export type ServiceMessage =
   | { type: "screen.put"; screen: ScreenMeta }
   | { type: "screen.del"; id: string }
   | { type: "playlist"; ids: string[] }
-  | { type: "cmd"; id: string; name: string; args?: Record<string, unknown> };
+  | { type: "cmd"; id: string; name: string; args?: Record<string, unknown> }
+  /** Stream the log as live `log` batches for `for_s` seconds (≤ 60, 0 stops), renewed while watched (011 R2.2, R2.3). */
+  | { type: "log.live"; for_s: number };
 
 export type ParseResult = { ok: true; msg: DeviceMessage } | { ok: false; error: string };
 

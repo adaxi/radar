@@ -34,6 +34,8 @@ bool hasPendingConfig();
 void promoteConfig();                     // pending → good
 void dropPendingConfig();                 // revert to good
 std::string loadConfig();                 // pending if any, else good, else ""
+std::string pendingConfig();              // just the pending one, or ""
+std::string goodConfig();                 // just the good one, or ""
 // The config reverted from (008 R3.1) is remembered, so the service re-sending it on
 // every connect doesn't start the crash loop again. Only the latest one.
 void markPendingBad();                    // call before dropPendingConfig()

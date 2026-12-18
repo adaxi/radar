@@ -185,7 +185,7 @@ void applyConfig(const std::string& json, bool fromService) {
   if (!devconfig::parse(doc.as<JsonVariantConst>(), cfg)) return;
   if (fromService) {
     if (storage::isBadConfig(json)) {  // crashed the device before: stay on the good one (008 R3.1)
-      slog::event("config ignored: it crashed the device before");
+      slog::warn("config ignored: it crashed the device before");
       return;
     }
     // Only a different config is pending; the service re-sends the same one on every connect.
@@ -229,6 +229,7 @@ static void handleCommand(const protocol::Message& m) {
     updater::offer(m.id, m.doc.as<JsonVariantConst>());
     return;  // the updater acks when it's done or has failed
   } else {
+    slog::warn("unknown command %s", name.c_str());
     send(protocol::ack(m.id, false, "unknown command"));
     return;
   }
@@ -265,7 +266,7 @@ static void handleText(const std::string& text) {
       break;
     }
     case protocol::Type::AuthInvalid:  // revoked (007 R3.6): forget the token, pair again
-      slog::event("service: token rejected, pairing again");
+      slog::warn("service: token rejected, pairing again");
       storage::setToken("");
       sock.close();
       break;
@@ -291,7 +292,7 @@ static void handleText(const std::string& text) {
         // on every connect, and if that is what crashes, safe mode would crash too. A new
         // one is stored and tried after a restart; the crash counter starts over for it.
         if (storage::isBadConfig(json)) {
-          slog::event("safe mode: config ignored, it crashed the device before");
+          slog::warn("safe mode: config ignored, it crashed the device before");
         } else if (json != storage::loadConfig()) {
           slog::event("safe mode: new config stored, restarting to try it");
           storage::saveConfig(json);
@@ -333,6 +334,9 @@ static void handleText(const std::string& text) {
     case protocol::Type::Cmd:
       handleCommand(m);
       break;
+    case protocol::Type::LogLive:
+      slog::liveRequest(m.forS);  // 011 R2.2, R2.3
+      break;
     default:
       break;
   }
@@ -348,7 +352,8 @@ static void handleBinary(const std::string& data) {
     ok = app.store.put(pendingMeta, bin, data.size());
   }
   if (ok) storage::saveScreen(pendingMeta.rot.id, pendingText, bin, data.size());
-  slog::event("screen %s %s (%u bytes)", pendingMeta.rot.id.c_str(), ok ? "received" : "rejected", static_cast<unsigned>(data.size()));
+  if (ok) slog::event("screen %s received (%u bytes)", pendingMeta.rot.id.c_str(), static_cast<unsigned>(data.size()));
+  else slog::warn("screen %s rejected (%u bytes)", pendingMeta.rot.id.c_str(), static_cast<unsigned>(data.size()));
 }
 
 /** Screens and playlist from flash, shown before the network is up (005 R5.1). */
@@ -400,7 +405,7 @@ static bool join(const std::string& ssid, const std::string& psk) {
     esp_task_wdt_reset();
     delay(100);
   }
-  slog::event("could not join %s (%s, reason %u)", ssid.c_str(), wrongPassword(lastDisconnect) ? "wrong password" : "no answer",
+  slog::warn("could not join %s (%s, reason %u)", ssid.c_str(), wrongPassword(lastDisconnect) ? "wrong password" : "no answer",
               static_cast<unsigned>(lastDisconnect));
   WiFi.disconnect(false, false);
   return false;
@@ -416,7 +421,7 @@ static bool joinSaved() {
   for (int i = 0; i < n; i++) seen.push_back({WiFi.SSID(i).c_str(), WiFi.RSSI(i)});
   WiFi.scanDelete();
   auto saved = storage::networks();
-  if (n < 0) slog::event("wifi scan failed (%d), retrying", n);  // the first one, right after start-up
+  if (n < 0) slog::warn("wifi scan failed (%d), retrying", n);  // the first one, right after start-up
   else slog::event("wifi scan: %d networks in range, %u saved", n, static_cast<unsigned>(saved.size()));
   for (const auto& c : wifi::candidates(saved, seen)) {
     if (join(c.ssid, c.psk)) {
@@ -449,7 +454,7 @@ static void enterSetupView(wifi::Reason why) {
 static void task(void*) {
   const Url url = parseUrl(storage::serviceUrl());
   int failures = 0;
-  int64_t nextAttempt = 0, nextStatus = 0, nextBackgroundJoin = 0, portalStopAt = 0;
+  int64_t nextAttempt = 0, nextStatus = 0, nextBackgroundJoin = 0, portalStopAt = 0, nextLive = 0;
   esp_task_wdt_add(nullptr);
 
   for (;;) {
@@ -537,7 +542,7 @@ static void task(void*) {
         nextAttempt = t + wifi::backoffMs(++failures);  // 005 R5.2
         IPAddress ip;
         bool dnsOk = WiFi.hostByName(url.host.c_str(), ip) == 1;
-        slog::event("service: can't reach %s:%d (%s), retry in %d s", url.host.c_str(), url.port, dnsOk ? "name resolves" : "name doesn't resolve",
+        slog::warn("service: can't reach %s:%d (%s), retry in %d s", url.host.c_str(), url.port, dnsOk ? "name resolves" : "name doesn't resolve",
                     static_cast<int>((nextAttempt - t) / 1000));
         std::lock_guard<std::mutex> g(app.lock);
         app.offline = dnsOk ? display::Offline::Service : display::Offline::Internet;  // 005 R5.4
@@ -553,7 +558,7 @@ static void task(void*) {
         else handleText(data);
       }
       if (r < 0) {
-        slog::event("service: connection lost");
+        slog::warn("service: connection lost");
         sock.close();
         nextAttempt = t + wifi::backoffMs(++failures);
       } else {
@@ -567,6 +572,14 @@ static void task(void*) {
           out.swap(outbox);
         }
         for (const auto& msg : out) sock.sendText(msg);
+        // Live log last, at most one batch every 200 ms (011 R2.2, NFR1): after everything
+        // else, on this core; the display task on core 1 never waits for it.
+        if (t >= nextLive && answered) {
+          nextLive = t + 200;
+          std::vector<livelog::Entry> lines;
+          uint32_t dropped;
+          if (slog::liveTake(lines, dropped)) sock.sendText(protocol::liveLog(lines, dropped));
+        }
         if (t >= nextStatus && answered) {
           sendStatus();
           nextStatus = t + 60000;  // 009 R3.3 / arch §6

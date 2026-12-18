@@ -103,7 +103,8 @@ export class DeviceHealth {
         .execute();
       await this.db.updateTable("devices").set({ last_seen: at, fw_current: status.fw }).where("id", "=", deviceId).execute();
       for (const w of this.waiters.get(deviceId) ?? []) w(status);
-    } else if (msg.type === "log" && msg.entries.length) {
+    } else if (msg.type === "log" && !msg.live && msg.entries.length) {
+      // Live lines only go to open live log pages (011 R2.4).
       await this.db
         .insertInto("device_logs")
         .values(

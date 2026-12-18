@@ -77,6 +77,9 @@ bool parse(const char* json, size_t len, Message& out) {
     out.id = doc["id"] | "";
     out.name = doc["name"] | "";
     out.doc.set(doc["args"]);
+  } else if (type == "log.live") {
+    out.type = Type::LogLive;
+    out.forS = doc["for_s"] | 0;
   } else {
     return false;
   }
@@ -125,6 +128,21 @@ std::string status(const Status& s) {
   doc["psram_free"] = s.psramFree;
   if (!s.resetReason.empty()) doc["reset_reason"] = s.resetReason;
   if (!s.screen.empty()) doc["screen"] = s.screen;
+  return serialize(doc);
+}
+
+std::string liveLog(const std::vector<livelog::Entry>& entries, uint32_t dropped) {
+  JsonDocument doc;
+  doc["type"] = "log";
+  doc["live"] = true;
+  JsonArray list = doc["entries"].to<JsonArray>();
+  for (const auto& e : entries) {
+    JsonObject o = list.add<JsonObject>();
+    o["t"] = e.t;
+    o["lvl"] = std::string(1, e.lvl);  // copied: a char array would be kept by pointer
+    o["msg"] = e.msg.size() > 500 ? e.msg.substr(0, 500) : e.msg;
+  }
+  doc["dropped"] = dropped;
   return serialize(doc);
 }
 

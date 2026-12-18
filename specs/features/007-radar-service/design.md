@@ -119,6 +119,7 @@ small Docker image.
 - **Covers:** R5
 - `status` messages update `device_status` and `devices.last_seen` (R5.1).
 - Logs stored in `device_logs`, shown newest first with a level filter; purged after 7 days (R5.2).
+  Live log batches (`log` with `live`, 011) are not stored: they only go to open live log pages.
 - Preview: the pusher keeps the last sent version of every screen per online device; the
   device reports the current screen id in `status` (also right after connecting), and on
   "Refresh" the service sends a `cmd status_now`, waits up to 3 s for the answer, and
@@ -206,3 +207,4 @@ Chosen by the owner on 2026-12-10 after a UI/UX review (Dusk palette, Wave mark)
 - 2026-12-10 — Unlinked devices are shown as unlinked (owner: unlinking "did nothing" — it worked, but nothing on screen changed).
 - 2026-12-12 — Access section and `RADAR_ADMIN_SECRET` superseded by 010 (accounts).
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described. Access keeps the session cookie, CSRF rule and layout.
+- 2026-12-18 — Live log lines (011 R2.4) bypass `device_logs`; panel timing is an admin-only config section (011 R1.2).

@@ -274,6 +274,8 @@ async function start(): Promise<void> {
       setup: () => (setup ? { apName: apName(), password: setup.password, qrSize: setup.qr.length } : undefined),
       pixel: (x: number, y: number) => panel.pixels[y * 128 + x],
       hwId: () => client.hwId,
+      /** Writes a log line, as the firmware's serial log would (011 R2). */
+      note: (msg: string, lvl: "e" | "w" | "i" | "d" = "i") => client.note(msg, lvl),
     },
   });
 

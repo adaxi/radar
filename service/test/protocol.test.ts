@@ -13,4 +13,11 @@ describe("parseDeviceMessage", () => {
     expect(parseDeviceMessage(JSON.stringify({ type: "nope" })).ok).toBe(false);
     expect(parseDeviceMessage(JSON.stringify({ type: "hello", hw_id: "XYZ", fw: "1" })).ok).toBe(false);
   });
+
+  it("accepts live log batches with a dropped count (011 R2.2, R2.7)", () => {
+    const live = { type: "log", live: true, dropped: 7, entries: [{ t: 1766073600000, lvl: "w", msg: "service: connection lost" }] };
+    expect(parseDeviceMessage(JSON.stringify(live))).toEqual({ ok: true, msg: live });
+    expect(parseDeviceMessage(JSON.stringify({ ...live, dropped: -1 })).ok).toBe(false);
+    expect(parseDeviceMessage(JSON.stringify({ ...live, entries: [{ t: 1, lvl: "x", msg: "" }] })).ok).toBe(false);
+  });
 });

@@ -13,6 +13,8 @@ const DEVICE_ROUTES: { method: "GET" | "POST"; url: string; body?: Record<string
   { method: "GET", url: "/d/:id/logs" },
   { method: "GET", url: "/d/:id/settings" },
   { method: "GET", url: "/d/:id/history" },
+  { method: "GET", url: "/d/:id/log/live" }, // 011 R2.8: admins only, so 404 for the owner too
+  { method: "GET", url: "/d/:id/log/live/stream" },
   { method: "POST", url: "/d/:id/firmware", body: { version: "9.9.9" } },
   { method: "POST", url: "/d/:id/preview" },
   { method: "POST", url: "/d/:id/commands", body: { name: "reboot" } },

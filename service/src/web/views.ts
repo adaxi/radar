@@ -452,6 +452,7 @@ ${
       <input type="hidden" name="name" value="${name}"><button class="secondary">${COMMAND_LABELS[name]}</button></form>`,
     )}
     <a class="button secondary" href="/d/${d.id}/setup-mode">Wi-Fi setup mode…</a>
+    ${opts.admin ? html`<a class="button secondary" href="/d/${d.id}/log/live">Live log</a>` : "" /* 011 R2.1, R2.8 */}
   </div>
   ${
     opts.screenIds.length
@@ -584,6 +585,25 @@ ${
 }
 <p class="muted">Kept for 7 days. Times are in the device's time zone (${timeZone}).</p>`,
     { signedIn: true, admin, section: "devices" },
+  );
+}
+
+/** The device's log as it happens (011 R2); /static/web/web-client/livelog.js does the rest. */
+export function liveLogPage(d: DeviceRow, timeZone: string): SafeHtml {
+  return layout(
+    `${d.name} live log`,
+    html`<p><a href="/d/${d.id}">← ${d.name}</a></p>
+<div class="row"><h1>Live log</h1><span class="live-state" id="live-state" role="status" data-state="connecting">Connecting…</span></div>
+<div class="controls">
+  <button type="button" class="secondary" id="live-pause">Pause</button>
+  <button type="button" class="secondary" id="live-clear">Clear</button>
+  <span class="muted" id="live-held" hidden></span>
+</div>
+<p class="banner warn" id="live-dropped" role="status" hidden></p>
+<ol class="logs card live-lines" id="live-lines" aria-live="off" data-stream="/d/${d.id}/log/live/stream" data-tz="${timeZone}"></ol>
+<p class="muted">The latest 1,000 lines, as the device writes them. Nothing here is stored: closing the page discards it (the <a href="/d/${d.id}/logs">device logs</a> are kept as before). Times are the device's, in its time zone (${timeZone}); "+12.345 s" means seconds since it started, before its clock was set.</p>
+<script type="module" src="/static/web/web-client/livelog.js"></script>`,
+    { signedIn: true, admin: true, section: "devices" },
   );
 }
 

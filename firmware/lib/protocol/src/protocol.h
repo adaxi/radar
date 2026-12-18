@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "livelog.h"
 #include "rotation.h"
 
 namespace protocol {
@@ -37,6 +38,7 @@ enum class Type {
   ScreenDel,
   Playlist,
   Cmd,
+  LogLive,  // `log.live {for_s}` (011 R2.2)
 };
 
 struct Message {
@@ -44,6 +46,7 @@ struct Message {
   std::string deviceId, code, token, id, name;
   int64_t serverTime = 0, expiresAt = 0;
   int configVersion = 0;
+  int forS = 0;  // log.live
   ScreenMeta screen;
   std::vector<std::string> ids;
   JsonDocument doc;  // config document or command args, kept as JSON
@@ -66,5 +69,8 @@ struct Status {
   uint32_t heapFree = 0, psramFree = 0;
 };
 std::string status(const Status& s);
+
+/** Live log lines (011 R2.2): `{type:"log", live:true, entries:[{t,lvl,msg}], dropped}`. */
+std::string liveLog(const std::vector<livelog::Entry>& entries, uint32_t dropped);
 
 }  // namespace protocol
