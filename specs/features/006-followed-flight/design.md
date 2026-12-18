@@ -101,9 +101,10 @@ stateDiagram-v2
   from the arrival ~200 km.
 - **Search (R7.1, R7.2, NFR2):** one area query of 250 NM (463 km) around that point
   through the ADS-B client (`near()`: same 1.1 s spacing on adsb.fi and adsb.lol fallback as
-  the flights screen). Candidates: airborne, with a callsign and a track within 60° of the
-  bearing from the aircraft to the destination; nearest to the estimated point first; at most
-  15 route lookups (adsbdb, cached per day like 002 R4). The first whose origin **and**
+  the flights screen). Candidates: airborne, with a callsign and a track within 30° of the
+  bearing from the aircraft to the destination, and within 150 km of the origin–destination
+  great circle (airways stray from it: U27618 flew 80 km off the Nice–Lisbon line); closest
+  to that line first, then to the estimated point; at most 15 route lookups (adsbdb, cached per day like 002 R4). The first whose origin **and**
   destination equal the followed flight's wins — ICAO codes compared, IATA when an ICAO code
   is missing. Its sighting from the area answer feeds the state machine at once →
   `airborne` + TAKEOFF event as usual (R7.3, R6.1).
@@ -181,3 +182,4 @@ List of `{flight_no, date}` (max 3) · `lead_h` (default 3) · `linger_after_lan
 - 2026-12-18 — "Flights that use another callsign" added for R7 and the widened NFR2 (U27618
   flew as `EJU94WL`): area search around the estimated position, match on both route ends,
   then poll by hex. Status stays Approved: owner go-ahead 2026-12-18.
+- 2026-12-18 — Candidate filter tightened after the first deploy still missed U27618: over Spain 58 of 148 aircraft were within 60° of Lisbon and EJU94WL came 30th by distance to the estimate, past the 15 lookups. Now track within 30° and within 150 km of the route, closest to the route first: 10 candidates, EJU94WL 6th (recorded airspace kept as a test fixture).

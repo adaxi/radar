@@ -12,9 +12,11 @@ export const SEARCH_RADIUS_KM = 250 * KM_PER_NM;
 /** Average speed of a jet en route, for estimates (design). */
 export const CRUISE_KMH = 800;
 /** A candidate's track must point within this of the bearing to the destination. */
-export const MAX_TRACK_OFF_DEG = 60;
+export const MAX_TRACK_OFF_DEG = 30;
 /** Route lookups per search, nearest candidates first. */
 export const MAX_LOOKUPS = 15;
+/** Airways stray from the great circle; further than this isn't the flight. */
+export const MAX_OFF_ROUTE_KM = 150;
 /** Taxi and climb before the plane is really on its way, when estimating from the departure. */
 const TAXI_MS = 15 * 60_000;
 
@@ -80,13 +82,30 @@ export function expectedPosition(now: number, s: Schedule | null, ends: Ends): {
   return alongGreatCircle(o.lat, o.lon, d.lat, d.lon, f);
 }
 
-/** Airborne aircraft heading roughly for the destination, nearest to `at` first (R7.1). */
-export function candidates(aircraft: Aircraft[], at: { lat: number; lon: number }, destination: Airport): Aircraft[] {
+/** Distance of a point from the great circle a → b, in km (cross-track distance). */
+export function offRouteKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }, p: { lat: number; lon: number }): number {
+  const d13 = distanceKm(a.lat, a.lon, p.lat, p.lon) / 6371;
+  const t13 = rad(bearingDeg(a.lat, a.lon, p.lat, p.lon));
+  const t12 = rad(bearingDeg(a.lat, a.lon, b.lat, b.lon));
+  return Math.abs(Math.asin(Math.sin(d13) * Math.sin(t13 - t12))) * 6371;
+}
+
+/**
+ * Airborne aircraft heading for the destination (track within MAX_TRACK_OFF_DEG) and
+ * flying along the route (within MAX_OFF_ROUTE_KM of the great circle), closest to the
+ * route first, then to `at` (R7.1). Recorded 2026-12-18 over Spain: 147 aircraft in range,
+ * 58 within 60° of Lisbon; EJU94WL (U27618) came 30th by distance to the estimate and
+ * flew the airways 80 km off the Nice–Lisbon line. With 30° and 150 km, 10 remain and it
+ * is 6th.
+ */
+export function candidates(aircraft: Aircraft[], at: { lat: number; lon: number }, ends: Ends): Aircraft[] {
+  const { origin, destination } = ends;
   return aircraft
     .filter((a) => !a.onGround && a.callsign && a.trackDeg !== undefined)
     .filter((a) => angleBetween(a.trackDeg!, bearingDeg(a.lat, a.lon, destination.lat, destination.lon)) <= MAX_TRACK_OFF_DEG)
-    .map((a) => ({ a, km: distanceKm(at.lat, at.lon, a.lat, a.lon) }))
-    .sort((x, y) => x.km - y.km)
+    .map((a) => ({ a, off: offRouteKm(origin, destination, a), km: distanceKm(at.lat, at.lon, a.lat, a.lon) }))
+    .filter((x) => x.off <= MAX_OFF_ROUTE_KM)
+    .sort((x, y) => x.off - y.off || x.km - y.km)
     .map((x) => x.a);
 }
 
@@ -106,12 +125,12 @@ export type Found = { aircraft: Aircraft; at: number };
 
 /**
  * One area query around the expected position, then route lookups (cached per day by
- * adsbdb) for at most MAX_LOOKUPS candidates, nearest first; the first with the same ends
+ * adsbdb) for at most MAX_LOOKUPS candidates, closest to the route first; the first with the same ends
  * wins. Null when none matches.
  */
 export async function searchByRoute(adsb: AdsbClient, routes: AdsbDb, at: { lat: number; lon: number }, ends: Ends): Promise<Found | null> {
   const area = await adsb.near(at.lat, at.lon, SEARCH_RADIUS_KM, 60_000);
-  for (const a of candidates(area.aircraft, at, ends.destination).slice(0, MAX_LOOKUPS)) {
+  for (const a of candidates(area.aircraft, at, ends).slice(0, MAX_LOOKUPS)) {
     const route = await routes.route(a.callsign!).catch(() => null);
     if (sameEnds(route, ends)) return { aircraft: a, at: area.at };
   }

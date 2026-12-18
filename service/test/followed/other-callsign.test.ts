@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { airborneWindow, candidates, expectedPosition, routeEnds, sameEnds } from "../../src/followed/search.js";
+import { airborneWindow, candidates, expectedPosition, MAX_LOOKUPS, routeEnds, sameEnds } from "../../src/followed/search.js";
 import { distanceKm, parseAircraft, type Aircraft } from "../../src/providers/adsb.js";
 import { pickLeg } from "../../src/providers/aerodatabox.js";
 import { createProviders, type LogoSource } from "../../src/providers/index.js";
@@ -95,11 +95,22 @@ describe("where U27618 should be (006 R7.1)", () => {
     expect(start.lon).toBeCloseTo(7.21587, 6);
   });
 
-  it("R7.1: keeps airborne aircraft heading for the destination, nearest first", () => {
+  it("R7.1: keeps airborne aircraft heading for the destination along the route, closest to the route first", () => {
     const all = AREA.ac.map((r) => parseAircraft(r as never)).filter((a): a is Aircraft => !!a);
     const at = expectedPosition(T, schedule, ends)!;
-    const kept = candidates(all, at, ends.destination).map((a) => a.callsign);
-    expect(kept).toEqual(["EJU37XD", "EJU79BC", "EJU94YB", "EJU94WL"]); // not the one heading away, on the ground or without callsign
+    const kept = candidates(all, at, ends).map((a) => a.callsign);
+    expect(kept).toEqual(["EJU94YB", "EJU94WL", "EJU37XD"]); // not EJU79BC (heading for Palma), nor the one heading away, on the ground or without callsign
+  });
+
+  it("R7.1: in crowded airspace, puts the flight on the route within the lookups (recorded 2026-12-18 23:00Z)", () => {
+    // 148 aircraft within 250 NM of the estimate over Spain, 58 roughly heading for Lisbon;
+    // EJU94WL (U27618) was 30th by distance to the estimate, so the first version never looked it up.
+    const crowded = fixture("followed/adsbfi-v3-area-U27618-crowded.json") as { ac: unknown[] };
+    const all = crowded.ac.map((r) => parseAircraft(r as never)).filter((a): a is Aircraft => !!a);
+    const at = expectedPosition(Date.UTC(2026, 11, 18, 23, 0, 44), schedule, ends)!;
+    const kept = candidates(all, at, ends).map((a) => a.callsign);
+    expect(kept.slice(0, MAX_LOOKUPS)).toContain("EJU94WL");
+    expect(kept.length).toBeLessThanOrEqual(MAX_LOOKUPS); // 58 heading roughly that way, 10 or so along the route
   });
 
   it("R7.2: matches both ends, by ICAO code, else IATA", () => {
@@ -122,7 +133,7 @@ describe("following U27618 when it flies as EJU94WL (006 R7)", () => {
     expect(w.calls.find((u) => u.includes("/v3/lat/"))).toMatch(/\/dist\/250$/); // NFR2: ≤ 250 NM
     expect(t.hex).toBe("440db0");
     expect(t.callsign).toBe("EZY7618"); // the screen still shows U27618 and its route
-    expect(w.lookups()).toEqual(["EJU37XD", "EJU79BC", "EJU94YB", "EJU94WL"]); // decoys looked up and rejected
+    expect(w.lookups()).toEqual(["EJU94YB", "EJU94WL"]); // the MXP→LIS decoy looked up and rejected first
     expect(w.lookups()).not.toContain("DLH1846");
 
     w.at(T + 30_000);
