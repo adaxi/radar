@@ -34,9 +34,12 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 
 export type TestDb = { container: StartedMySqlContainer; db: Db };
 
-/** Fresh MySQL 8.4 in Docker, migrated unless `migrate` is false. */
+/** Image the integration tests run on: MySQL 8.4, or e.g. `RADAR_TEST_DB=mariadb:10.11` (arch §7). */
+export const TEST_DB_IMAGE = process.env.RADAR_TEST_DB || "mysql:8.4";
+
+/** Fresh database in Docker, migrated unless `migrate` is false. */
 export async function startDb({ migrate = true } = {}): Promise<TestDb> {
-  const container = await new MySqlContainer("mysql:8.4").start();
+  const container = await new MySqlContainer(TEST_DB_IMAGE).start();
   // Same option as docker-compose.yml: plain connection on a private network.
   const db = createDb(`${container.getConnectionUri()}?allowPublicKeyRetrieval=true`);
   if (migrate) await migrateToLatest(db);

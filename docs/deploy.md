@@ -9,7 +9,7 @@ browsers reach it over HTTPS; devices only ever connect *out* to it (005 R4.1).
   service uses ~60–200 MB of RAM).
 - A domain name pointing at it, e.g. `radar.example.com`.
 - A reverse proxy that terminates TLS (Caddy or nginx examples below).
-- MySQL 8: the bundled `docker-compose.yml` runs one, or use your own.
+- MySQL 8 or MariaDB 10.11: the bundled `docker-compose.yml` runs MySQL, or use your own.
 - A Scaleway account for the sign-in emails (Transactional Email, step 3) and a
   Cloudflare account for the human check on the sign-in form (Turnstile, step 4). Both
   are free at this size. Your domain's DNS doesn't have to be on Cloudflare.
@@ -52,7 +52,7 @@ missing or doesn't fit (for example Scaleway keys missing while `RADAR_MAIL=scal
 quota the times stop updating until the next month; the rest keeps working. The free plan is for
 non-commercial use and asks you to credit AeroDataBox as the source.
 
-Using an external MySQL instead: set `RADAR_DB_URL` on the `radar` service to
+Using an external MySQL or MariaDB instead: set `RADAR_DB_URL` on the `radar` service to
 `mysql://user:pass@host:3306/radar?ssl={"rejectUnauthorized":true}` and remove the
 `mysql` service. The schema is created and migrated automatically at start-up.
 

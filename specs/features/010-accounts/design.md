@@ -455,3 +455,4 @@ Foreign keys are declared with `addForeignKeyConstraint` (arch §7).
 - 2026-12-12 — Owner confirmed the T7 re-pairing rule: hardware paired by someone with no access to its device gets a new device and the old one is removed (not transferred).
 - 2026-12-12 — The IAM permission set for sending is `TransactionalEmailEmailApiCreate` (Scaleway's permission-set reference); `TransactionalEmailEmailCreate` doesn't exist. Found when production answered 403.
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts are described. "Moving from shared secrets" replaced by "Migrations" (what 0011 and 0012 create).
+- 2026-12-28 — Moving a device (R7.2) locks the new owner's account with `FOR UPDATE` instead of `FOR SHARE`, which MariaDB rejects: every move failed there with an error page.

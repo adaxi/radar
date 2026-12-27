@@ -184,7 +184,8 @@ export class AccountStore {
     return this.db.transaction().execute(async (tx): Promise<MoveResult> => {
       const device = await tx.selectFrom("devices").select(["id", "owner_id"]).where("id", "=", deviceId).forUpdate().executeTakeFirst();
       if (!device) return { ok: false, error: "That device no longer exists." };
-      const to = await tx.selectFrom("accounts").select(["id", "email", "display_name"]).where("id", "=", toId).forShare().executeTakeFirst();
+      // FOR UPDATE, not FOR SHARE: MariaDB doesn't have the latter (arch §7).
+      const to = await tx.selectFrom("accounts").select(["id", "email", "display_name"]).where("id", "=", toId).forUpdate().executeTakeFirst();
       if (!to) return { ok: false, error: "That account no longer exists." };
       const toName = to.display_name ?? to.email;
       if (device.owner_id === to.id) return { ok: false, error: `${toName} already owns it.` };

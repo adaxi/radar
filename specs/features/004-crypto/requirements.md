@@ -48,7 +48,7 @@ recognise it at a glance.
 2. IF price data is older than 30 min, THEN the system SHALL treat the screen as stale and skip it.
 
 ## Non-functional requirements
-- **NFR1 (readability):** Prices SHALL be formatted to fit (e.g. `€84.2k`) rather than truncated.
+- **NFR1 (readability):** Prices of up to 5 digits before the decimal point SHALL be shown in full (e.g. `€84213`, not `€84.2k`); larger ones SHALL be shortened to fit (e.g. `€123k`) rather than truncated.
 - **NFR2 (cost):** The system SHALL use only free data sources that need no paid subscription.
 
 ## Out of scope
@@ -66,3 +66,4 @@ recognise it at a glance.
 - 2026-12-09 — List layout of 2–3 coins per screen (R1.4); sparklines dropped.
 - 2026-12-09 — Service builds screens: logo cache (R3.3) moved to the service.
 - 2026-12-09 — Approved.
+- 2026-12-28 — NFR1: prices are shown in full up to 5 digits, no longer shortened from 10 000 (owner request).

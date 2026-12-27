@@ -180,6 +180,12 @@ Device-owned tables (`config_versions`, `device_status`, `device_logs`, `command
 migration 0010: MySQL ignores `REFERENCES` written inline on a column, which is how the
 earlier migrations declared them. Use `addForeignKeyConstraint` for new ones.
 
+**MySQL 8 and MariaDB 10.11** are both supported; the integration tests run on each in CI
+(`RADAR_TEST_DB=mariadb:10.11 npm run test:int` locally). Use only SQL both accept: lock rows
+with `FOR UPDATE`, never `FOR SHARE` (a syntax error in MariaDB), and expect JSON columns to
+come back as strings from MariaDB. MariaDB also honours inline `REFERENCES`, so the five
+tables above have their foreign key twice there, with the same effect.
+
 From 0012 (010, accounts) migrations are forward-only: 0012, which creates the sessions
 table per account, has no `down`. Back up the database before updating.
 
@@ -280,3 +286,4 @@ Verified 2026-12-09 — results, limits and terms in [sources.md](sources.md).
 - 2026-12-12 — §8: request logs redact sign-in link tokens; addresses only in email-sending errors (010 T6).
 - 2026-12-12 — Removed the shared-secret model from the text; only accounts (010) are described.
 - 2026-12-18 — §6: `config` carries panel timing; `log.live` and live `log` batches (011).
+- 2026-12-28 — §7: MariaDB 10.11 supported and tested next to MySQL. Moving a device (010 R7.2) failed there because it used `FOR SHARE`.

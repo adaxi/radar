@@ -13,21 +13,19 @@ const SYMBOLS: Record<string, string> = { eur: "€", usd: "$", gbp: "£", jpy: 
 
 export type CoinIndex = { isKnown(id: string): boolean | undefined };
 
-/** Fits a price into ~7 characters (004 NFR1). */
+/** Fits a price into ~7 characters: whole up to 5 digits, shortened above (004 NFR1). */
 export function formatPrice(value: number, fiat: string): string {
   const sign = SYMBOLS[fiat] ?? "";
   const n =
     value >= 1e6
       ? `${(value / 1e6).toFixed(1)}M`
-      : value >= 1e5
+      : value >= 99_999.5 // would round to 6 digits
         ? `${Math.round(value / 1e3)}k`
-        : value >= 1e4
-          ? `${(value / 1e3).toFixed(1)}k`
-          : value >= 1000
-            ? `${Math.round(value)}`
-            : value >= 1
-              ? value.toFixed(2)
-              : value.toPrecision(4);
+        : value >= 1000
+          ? `${Math.round(value)}`
+          : value >= 1
+            ? value.toFixed(2)
+            : value.toPrecision(4);
   return `${sign}${n}`;
 }
 

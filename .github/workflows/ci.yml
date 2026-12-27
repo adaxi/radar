@@ -25,6 +25,25 @@ jobs:
       - run: npm run test:int # MySQL via Testcontainers (Docker is available on GitHub runners)
       - run: docker build -t radar-service .
 
+  # The same integration tests on MariaDB, which some installs use (arch §7).
+  mariadb:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: service/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:int
+        env:
+          RADAR_TEST_DB: mariadb:10.11
+
   firmware:
     runs-on: ubuntu-latest
     defaults:
@@ -45,10 +64,10 @@ jobs:
       - run: pio run -e lolin_s3_test # bench build with the deliberate hang/crash
 
   # Publishes the service image to GitHub's container registry, like adaxi/adaxisoft-api,
-  # but only for main and only after both test jobs pass.
+  # but only for main and only after every test job passes.
   image:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [service, firmware]
+    needs: [service, mariadb, firmware]
     runs-on: ubuntu-latest
     permissions:
       contents: read

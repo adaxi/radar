@@ -24,7 +24,7 @@ every device; coins are laid out 3 per screen, as many screens as needed.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│ (◎16) BTC     €84.2k      +2.1%      ← green                   │
+│ (◎16) BTC     €84213      +2.1%      ← green                   │
 │                                                                │
 │ (◎16) ETH     €3 105      −0.8%      ← red                     │
 │                                                                │
@@ -37,7 +37,7 @@ every device; coins are laid out 3 per screen, as many screens as needed.
   green/red (R1.2). If 2 coins remain for the last screen they get more spacing (R1.4).
 - Screens `crypto:0`, `crypto:1`, … in configured order (R1.5, R2.1); list changes take
   effect on the next build, no reboot (R2.3).
-- Price formatting to fit ~7 chars (NFR1): ≥ 100 000 → `€123k`; ≥ 10 000 → `€84.2k`;
+- Price formatting to fit ~7 chars (NFR1): ≥ 100 000 → `€123k`; ≥ 1 000 → whole, `€84213`;
   ≥ 1 → up to 2 decimals; < 1 → 4 significant digits (`€0.1234`).
 - No logo → symbol in the logo slot (R3.2).
 
@@ -60,3 +60,4 @@ supported list) · `refresh_min` (2–60, default 5).
 - 2026-12-09 — Draft created.
 - 2026-12-09 — Approved.
 - 2026-12-09 — Demo key made optional after verification (sources.md).
+- 2026-12-28 — Prices from 10 000 to 99 999 shown whole instead of as `€84.2k` (NFR1).

@@ -34,7 +34,10 @@ const build = async (ids: string[], fiat = "eur", now = Date.now()) => {
 describe("price formatting (004 NFR1)", () => {
   it.each([
     [123456, "eur", "€123k"],
-    [84213, "eur", "€84.2k"],
+    [84213, "eur", "€84213"],
+    [50049.6, "eur", "€50050"], // up to 5 digits, no "50k"
+    [99999.4, "eur", "€99999"],
+    [99999.6, "eur", "€100k"],
     [3105.4, "usd", "$3105"],
     [182.4, "gbp", "£182.40"],
     [0.12345, "eur", "€0.1235"],

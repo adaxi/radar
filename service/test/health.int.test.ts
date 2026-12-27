@@ -4,16 +4,20 @@ import { buildServer } from "../src/server.js";
 import { createDb, type Db } from "../src/store/db.js";
 import { migrateToLatest } from "../src/store/migrate.js";
 import { MySqlContainer, type StartedMySqlContainer } from "@testcontainers/mysql";
-import { testConfig } from "./helpers.js";
+import { TEST_DB_IMAGE, testConfig } from "./helpers.js";
 import { SERVICE_VERSION } from "../src/web/assets.js";
 
+/** Distinct and sorted here: MariaDB also honours the inline REFERENCES that MySQL ignores
+ *  (so migration 0010 doubles five keys there), and collates names differently (arch §7). */
+const keys = (rows: { t: string; rule: string }[]) => [...new Set(rows.map((r) => `${r.t}:${r.rule}`))].sort();
+
 // 007 R1.3–R1.5: empty database is migrated on start; /healthz reflects DB reachability.
-describe("health and migrations (MySQL)", () => {
+describe("health and migrations", () => {
   let container: StartedMySqlContainer;
   let db: Db;
 
   beforeAll(async () => {
-    container = await new MySqlContainer("mysql:8.4").start();
+    container = await new MySqlContainer(TEST_DB_IMAGE).start();
     db = createDb(`${container.getConnectionUri()}?allowPublicKeyRetrieval=true`);
   });
 
@@ -34,7 +38,7 @@ describe("health and migrations (MySQL)", () => {
     const { rows } = await sql<{ t: string; rule: string }>`
       select table_name as t, delete_rule as rule from information_schema.referential_constraints
       where constraint_schema = database() and referenced_table_name = 'devices' order by table_name`.execute(db);
-    expect(rows.map((r) => `${r.t}:${r.rule}`)).toEqual([
+    expect(keys(rows)).toEqual([
       "commands:CASCADE", "config_versions:CASCADE", "device_events:CASCADE", "device_logs:CASCADE", "device_shares:CASCADE",
       "device_status:CASCADE", "followed_state:CASCADE",
     ]);
@@ -44,7 +48,7 @@ describe("health and migrations (MySQL)", () => {
     const { rows } = await sql<{ t: string; rule: string }>`
       select table_name as t, delete_rule as rule from information_schema.referential_constraints
       where constraint_schema = database() and referenced_table_name = 'accounts' order by table_name`.execute(db);
-    expect(rows.map((r) => `${r.t}:${r.rule}`)).toEqual([
+    expect(keys(rows)).toEqual([
       "commands:SET NULL", "config_versions:SET NULL", "device_events:SET NULL", "devices:RESTRICT", "sessions:CASCADE",
     ]);
   });
